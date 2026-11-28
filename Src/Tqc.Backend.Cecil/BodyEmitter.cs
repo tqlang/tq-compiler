@@ -1237,6 +1237,31 @@ internal sealed class BodyEmitter
     /// <summary>The expression as a value of the expected type (converted if it takes a conversion).</summary>
     private TypeReference EmitValue(IrExpression expression, TypeReference? expected)
     {
+        // `[a, b, c]` of constants where an `[InlineArray]` is wanted: the value is made with its elements stored in place, with no array in between.
+        if (expression is IrArray { Elements: var constants } && constants.Length > 0 && constants.All(IsConstantElement)
+            && IsInlineArray(expected, out var wanted) && wanted.Length == constants.Length)
+        {
+            var value = NewTemp(expected!);
+            for (var i = 0; i < constants.Length; i++)
+            {
+                _il.Emit(OpCodes.Ldloca, value);
+                if (i != 0)
+                {
+                    _il.Emit(OpCodes.Ldc_I4, i);
+                    _il.Emit(OpCodes.Conv_I);
+                    _il.Emit(OpCodes.Sizeof, wanted.Element);
+                    _il.Emit(OpCodes.Mul);
+                    _il.Emit(OpCodes.Add);
+                }
+
+                EmitValue(constants[i], wanted.Element);
+                _il.Emit(OpCodes.Stobj, wanted.Element);
+            }
+
+            _il.Emit(OpCodes.Ldloc, value);
+            return expected!;
+        }
+
         var actual = Emit(expression, expected);
         if (actual == null)
         {
@@ -2463,6 +2488,26 @@ internal sealed class BodyEmitter
     /// <summary>`a ?? b`: the value of `a` if it has one, `b` if not (which is only evaluated then).</summary>
     private TypeReference EmitCoalesce(IrBinary binary)
     {
+        // A `?T` that is a variable is asked and read from the variable itself, which is not copied.
+        if (binary.Left is IrReference { Reference: LocalReference or ParameterReference } && TypeOfNode(binary.Left) is { } leftType
+            && IsNullableValue(leftType, out var held))
+        {
+            var heldInner = held.GenericArguments[0];
+            var otherwise = _il.Create(OpCodes.Nop);
+            var done = _il.Create(OpCodes.Nop);
+
+            EmitAddress(binary.Left);
+            _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", held, "get_HasValue", 0));
+            _il.Emit(OpCodes.Brfalse, otherwise);
+            EmitAddress(binary.Left);
+            _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", held, "get_Value", 0));
+            _il.Emit(OpCodes.Br, done);
+            _il.Append(otherwise);
+            EmitValue(binary.Right, heldInner);
+            _il.Append(done);
+            return heldInner;
+        }
+
         var type = EmitValue(binary.Left, null);
         var end = _il.Create(OpCodes.Nop);
 
@@ -4186,9 +4231,49 @@ internal sealed class BodyEmitter
         return target.Type;
     }
 
+    /// <summary>
+    /// `[a, b, c]` of constants that fills an array of the same length, as the elements of a block of memory: each is stored where it goes, so the array
+    /// that would be made to be copied does not exist. (Elements that are read from the array that is written, as in `a = [a[1], a[0]]`, are not constants:
+    /// they are all evaluated before the first is stored.)
+    /// </summary>
+    private bool TryEmitConstantElements(IrExpression source, (VariableDefinition Pointer, TypeReference Element, int Length) block)
+    {
+        if (source is not IrArray { Elements: var elements } || elements.Length != block.Length || !elements.All(IsConstantElement)) return false;
+
+        for (var i = 0; i < elements.Length; i++)
+        {
+            _il.Emit(OpCodes.Ldloc, block.Pointer);
+            if (i != 0)
+            {
+                _il.Emit(OpCodes.Ldc_I4, i);
+                _il.Emit(OpCodes.Conv_I);
+                _il.Emit(OpCodes.Sizeof, block.Element);
+                _il.Emit(OpCodes.Mul);
+                _il.Emit(OpCodes.Add);
+            }
+
+            EmitValue(elements[i], block.Element);
+            _il.Emit(OpCodes.Stobj, block.Element);
+        }
+
+        return true;
+    }
+
+    /// <summary>A literal, as written or as the type checker gave it the type of the elements (a conversion of a literal).</summary>
+    private static bool IsConstantElement(IrExpression element) =>
+        element is IrComptimeInt or IrComptimeDecimal or IrComptimeBool or IrConvert { Expression: IrComptimeInt or IrComptimeDecimal or IrComptimeBool };
+
     private TypeReference? EmitBlockAssign(IrAssign assign, (VariableDefinition Pointer, TypeReference Element, int Length) block, bool discard)
     {
         var slice = _owner.SliceOf(block.Element);
+
+        // Constants that are all of the array are stored in it.
+        if (TryEmitConstantElements(assign.Source, block))
+        {
+            SetAlive(assign.Target, true);
+            return discard ? null : EmitBlockSlice(block);
+        }
+
         var source = NewTemp(slice);
 
         // The source is evaluated first (a block that is declared in a loop may be the one it is read from).

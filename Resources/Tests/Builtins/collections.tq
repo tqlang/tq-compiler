@@ -164,6 +164,12 @@ func sumOf([]i32 view) i32 {
 
         first = [4, 5, 6]
         Test.assert(first[1], 5)
+
+        # What is written reads the array as it was: the elements are not constants, so they are all evaluated first.
+        let [2]i32 pair = [1, 2]
+        pair = [pair[1], pair[0]]
+        Test.assert(pair[0], 2)
+        Test.assert(pair[1], 1)
     }
 
     Test.newTestUnit("Builtins - stack arrays - an array of structs, and one of elements that are references")
