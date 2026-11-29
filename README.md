@@ -45,6 +45,14 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+## Language server
+
+`tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.
+
+- **Diagnostics:** when a file the editor has open changes (after 300 ms with no more changes), the project is analysed as `build_toml` does, up to the type checking, using the text the editor has in place of the files on disk; the errors are published for the file where they are, and cleared when fixed. The project is the nearest `build.toml` above the file, or the file of `tqc lsp --build-file=path`.
+- **Not yet:** semantic tokens, hover, go to definition and completion.
+- The standard output belongs to the protocol, so in this mode `Console.Out` is redirected to the error output.
+
 ## Símbolos de depuração (PDB)
 
 Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`PortablePdbWriterProvider` do Mono.Cecil, `CecilBackend.Write`); `Tq.Runtime.dll` não tem. É o que faz um stack trace do .NET mostrar `in arquivo.tq:line N` e o depurador parar nas linhas do `.tq`:

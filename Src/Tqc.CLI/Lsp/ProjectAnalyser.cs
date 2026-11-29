@@ -1,0 +1,96 @@
+using Tqc.Build.Model;
+using Tqc.Diagnostics;
+using Tqc.Dotnet;
+using Tqc.IR.ProgramMembers;
+using Tqc.IR.ProgramMembers.Primitive;
+using Tqc.Semantics;
+using Tqc.Syntax;
+
+namespace Tqc.CLI.Lsp;
+
+/// <summary>
+/// What `build_toml` does up to the end of the type checking, with no output: parses the modules of a project and reports what is
+/// wrong with them. The text of the files comes from the editor when it has them open.
+/// </summary>
+internal sealed class ProjectAnalyser
+{
+    // Reading the assemblies of a dotnet module is slow and what it gives does not change with the code, so it is done once.
+    private readonly Dictionary<string, IModule> _dotnetModules = [];
+
+    /// <summary>`readFile` gives the text of a Tq file. Throws when the build file cannot be read.</summary>
+    public DiagnosticBag Analyse(string manifestFile, Func<string, string> readFile)
+    {
+        // The paths in the build file are relative to its directory.
+        Directory.SetCurrentDirectory(Path.GetDirectoryName(manifestFile)!);
+
+        var manifest = Program.ParseManifest(manifestFile);
+        var definitions = manifest.Modules.ToDictionary(module => module.Name);
+
+        foreach (var (_, module) in definitions)
+        for (var i = 0; i < module.Dependencies.Count; i++)
+        {
+            if (module.Dependencies[i] is not ModuleReference reference) continue;
+            if (!definitions.TryGetValue(reference.Name, out var dependency))
+                throw new Exception($"Module '{reference.Name}' not found.");
+            module.Dependencies[i] = new ModuleReference(reference.Name, dependency);
+        }
+
+        var order = new BuildPlanner().CreateOrder(definitions, manifest.Project!.Root);
+        var diagnostics = new DiagnosticBag();
+        Dictionary<ModuleDefinition, IModule> map = [];
+
+        foreach (var definition in order)
+        {
+            switch (definition.Type)
+            {
+                case "dotnet":
+                    if (!_dotnetModules.TryGetValue(definition.Name, out var dotnetModule))
+                    {
+                        dotnetModule = DotnetSemanticAnalyser.AnalyseDotnetModule(
+                            definition.Name, [.. definition.Dependencies.OfType<DotnetAssemblyReference>()]);
+                        _dotnetModules[definition.Name] = dotnetModule;
+                    }
+                    map.Add(definition, dotnetModule);
+                break;
+
+                case "tq":
+                case null:
+                {
+                    var module = Parse(definition, diagnostics, readFile);
+                    // With syntax errors there is nothing reliable to check.
+                    if (module == null) return diagnostics;
+
+                    var view = definition.Name == CompilerStd.ModuleName ? SemanticAnalyser.MergeStd(module, diagnostics) : module;
+                    map.Add(definition, view);
+
+                    var dependencies = definition.Dependencies
+                        .OfType<ModuleReference>()
+                        .Select(reference => map[reference.Definition])
+                        .ToArray();
+
+                    SemanticAnalyser.BindReferences(module, view, dependencies, diagnostics);
+                    SemanticAnalyser.TypeCheck(module, dependencies, diagnostics, Program.AbiOf(manifest.Project.Target));
+                } break;
+
+                default: throw new Exception($"Unknown module type: {definition.Type}");
+            }
+        }
+
+        return diagnostics;
+    }
+
+    private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile)
+    {
+        if (!definition.ExtraFields.TryGetValue("path", out var value) || value is not string path)
+            throw new Exception($"Expected a 'path' field with a string inside the module '{definition.Name}'");
+
+        var tree = Program.DirectoryParser.BuildTree(path, definition.Name);
+        var before = diagnostics.Count;
+        var root = Program.ParseNamespaceRecursively(tree, diagnostics, readFile);
+        if (diagnostics.Count > before) return null;
+
+        var module = SemanticAnalyser.Resolve(new SyntaxModuleContainer(definition.Name, root));
+        Program.CollectSyntaxDiagnostics(root, diagnostics);
+        return module;
+    }
+}

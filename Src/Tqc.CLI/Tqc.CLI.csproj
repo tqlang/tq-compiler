@@ -11,6 +11,7 @@
       <ProjectReference Include="..\Tqc.Backend.Cecil\Tqc.Backend.Cecil.csproj" />
       <ProjectReference Include="..\Tqc.Build.Toml\Tqc.Build.Toml.csproj" />
       <ProjectReference Include="..\Tqc.Diagnostics\Tqc.Diagnostics.csproj" />
+      <ProjectReference Include="..\Protocols\Tqc.Lsp.Protocol\Tqc.Lsp.Protocol.csproj" />
       <ProjectReference Include="..\Tqc.Dotnet\Tqc.Dotnet.csproj" />
       <ProjectReference Include="..\Tqc.Semantics\Tqc.Semantics.csproj" />
       <ProjectReference Include="..\Tqc.Syntax\Tqc.Syntax.csproj" />

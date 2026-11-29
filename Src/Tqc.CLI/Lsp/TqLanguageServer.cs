@@ -1,0 +1,184 @@
+using Tqc.Diagnostics;
+using Tqc.Lsp.Protocol;
+using Tqc.Lsp.Protocol.Types;
+using LspDiagnostic = Tqc.Lsp.Protocol.Types.Diagnostic;
+using LspRange = Tqc.Lsp.Protocol.Types.Range;
+
+namespace Tqc.CLI.Lsp;
+
+/// <summary>
+/// The language server of Tq, `tqc lsp`. It talks to the editor through the standard input and output, and analyses the project
+/// of the files the editor has open (the nearest `build.toml` above each one, or the file of `--build-file`) each time they change.
+/// </summary>
+internal sealed class TqLanguageServer : LanguageServer
+{
+    /// <summary>The time with no changes before a project is analysed, so that typing does not start one for each key.</summary>
+    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(300);
+
+    private const string DefaultBuildFile = "build.toml";
+    private const string Source = "tq";
+
+    private readonly ProjectAnalyser _analyser = new();
+    private readonly string? _buildFile;
+
+    // The files the editor has open, with what it has in them. Read from the thread of the analysis too.
+    private readonly Dictionary<string, string> _documents = [];
+    private readonly object _documentsLock = new();
+
+    // The files with diagnostics published by the last analysis of each project, so the ones that got fixed are cleared.
+    private readonly Dictionary<string, HashSet<string>> _published = [];
+
+    private readonly SemaphoreSlim _analysing = new(1, 1);
+    private readonly Dictionary<string, CancellationTokenSource> _scheduled = [];
+
+    private TqLanguageServer(Stream input, Stream output, string? buildFile) : base(input, output) => _buildFile = buildFile;
+
+    public static int Run(string[] args)
+    {
+        string? buildFile = null;
+        foreach (var argument in args)
+            if (argument.StartsWith("--build-file=")) buildFile = Path.GetFullPath(argument["--build-file=".Length..]);
+
+        // The standard output belongs to the protocol: anything the compiler writes there would break the messages.
+        var output = Console.OpenStandardOutput();
+        Console.SetOut(Console.Error);
+
+        return new TqLanguageServer(Console.OpenStandardInput(), output, buildFile).RunAsync().GetAwaiter().GetResult();
+    }
+
+    protected override Task<InitializeResult> InitializeAsync(InitializeParams parameters) =>
+        Task.FromResult(new InitializeResult(new ServerCapabilities { TextDocumentSync = new TextDocumentSyncOptions() })
+        {
+            ServerInfo = new ServerInfo("tqc lsp"),
+        });
+
+    protected override Task DidOpenAsync(TextDocumentItem document)
+    {
+        var path = DocumentUri.ToPath(document.Uri);
+        lock (_documentsLock) _documents[path] = document.Text;
+        Schedule(path);
+        return Task.CompletedTask;
+    }
+
+    protected override Task DidChangeAsync(VersionedTextDocumentIdentifier document, TextDocumentContentChangeEvent[] changes)
+    {
+        var path = DocumentUri.ToPath(document.Uri);
+        // The server asks for the whole text on each change, so the last change is the document.
+        if (changes.LastOrDefault(change => change.Range == null) is { } whole)
+            lock (_documentsLock) _documents[path] = whole.Text;
+        Schedule(path);
+        return Task.CompletedTask;
+    }
+
+    protected override Task DidSaveAsync(TextDocumentIdentifier document)
+    {
+        Schedule(DocumentUri.ToPath(document.Uri));
+        return Task.CompletedTask;
+    }
+
+    protected override Task DidCloseAsync(TextDocumentIdentifier document)
+    {
+        var path = DocumentUri.ToPath(document.Uri);
+        lock (_documentsLock) _documents.Remove(path);
+        // What is on disk may be different from what the editor had.
+        Schedule(path);
+        return Task.CompletedTask;
+    }
+
+    private string? FindBuildFile(string documentPath)
+    {
+        if (_buildFile != null) return _buildFile;
+
+        for (var directory = Path.GetDirectoryName(documentPath); directory != null; directory = Path.GetDirectoryName(directory))
+        {
+            var candidate = Path.Combine(directory, DefaultBuildFile);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private void Schedule(string documentPath)
+    {
+        var buildFile = FindBuildFile(documentPath);
+        if (buildFile == null) return;
+
+        CancellationTokenSource source;
+        lock (_scheduled)
+        {
+            if (_scheduled.Remove(buildFile, out var previous)) previous.Cancel();
+            source = _scheduled[buildFile] = new CancellationTokenSource();
+        }
+
+        _ = Task.Delay(Delay, source.Token).ContinueWith(async delay =>
+        {
+            if (delay.IsCanceled) return;
+            await AnalyseAsync(buildFile);
+        }, TaskScheduler.Default).Unwrap();
+    }
+
+    private async Task AnalyseAsync(string buildFile)
+    {
+        await _analysing.WaitAsync();
+        try
+        {
+            DiagnosticBag bag;
+            try { bag = _analyser.Analyse(buildFile, ReadFile); }
+            catch (Exception exception)
+            {
+                // A crash of the compiler on code that is half written is not something to tell the user about each time.
+                await LogAsync(MessageType.Error, $"Could not analyse '{buildFile}': {exception}");
+                return;
+            }
+
+            await PublishAsync(buildFile, bag);
+        }
+        finally { _analysing.Release(); }
+    }
+
+    private string ReadFile(string path)
+    {
+        lock (_documentsLock)
+            if (_documents.TryGetValue(path, out var text)) return text;
+        return File.ReadAllText(path);
+    }
+
+    private async Task PublishAsync(string buildFile, DiagnosticBag bag)
+    {
+        var byFile = new Dictionary<string, List<LspDiagnostic>>();
+
+        foreach (var diagnostic in bag)
+        {
+            if (diagnostic is CompilationError { Location: { } location } error)
+            {
+                var file = Path.GetFullPath(location.filePath);
+                if (!byFile.TryGetValue(file, out var list)) byFile[file] = list = [];
+                list.Add(Convert(error, location));
+            }
+            else await LogAsync(MessageType.Error, diagnostic.Message);
+        }
+
+        var before = _published.GetValueOrDefault(buildFile) ?? [];
+        _published[buildFile] = [.. byFile.Keys];
+
+        foreach (var file in byFile.Keys.Union(before))
+        {
+            var diagnostics = byFile.TryGetValue(file, out var list) ? list.ToArray() : [];
+            await PublishDiagnosticsAsync(DocumentUri.FromPath(file), diagnostics);
+        }
+    }
+
+    private static LspDiagnostic Convert(CompilationError error, Tqc.Core.SourceLocation location)
+    {
+        var span = location.span;
+        var start = new Position(Math.Max(0, span.LineStart), Math.Max(0, span.ColStart));
+        var end = new Position(Math.Max(start.Line, span.LineEnd), Math.Max(0, span.ColEnd));
+        // A span that is empty or goes back would not be shown: mark at least one character.
+        if (end.Line == start.Line && end.Character <= start.Character) end = new Position(start.Line, start.Character + 1);
+
+        return new LspDiagnostic(new LspRange(start, end), error.Message)
+        {
+            Severity = DiagnosticSeverity.Error,
+            Source = Source,
+        };
+    }
+}

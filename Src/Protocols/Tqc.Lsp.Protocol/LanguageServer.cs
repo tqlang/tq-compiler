@@ -1,0 +1,50 @@
+using Tqc.Lsp.Protocol.JsonRpc;
+using Tqc.Lsp.Protocol.Types;
+
+namespace Tqc.Lsp.Protocol;
+
+/// <summary>
+/// The lifecycle and the text synchronization of a language server: `initialize`, `shutdown` and `exit`, and the notifications of
+/// the documents the editor has open. A server derives from this class and overrides what it handles.
+/// </summary>
+public abstract class LanguageServer
+{
+    private readonly JsonRpcConnection _connection;
+    private bool _shutdown;
+
+    protected LanguageServer(Stream input, Stream output)
+    {
+        _connection = new JsonRpcConnection(new MessageTransport(input, output));
+
+        _connection.OnRequest<InitializeParams, InitializeResult>("initialize", InitializeAsync);
+        _connection.OnNotification("initialized", InitializedAsync);
+        _connection.OnRequest<object?, object?>("shutdown", _ => { _shutdown = true; return Task.FromResult<object?>(null); });
+        _connection.OnNotification("exit", () => { _connection.Stop(); return Task.CompletedTask; });
+
+        _connection.OnNotification<DidOpenTextDocumentParams>("textDocument/didOpen", p => DidOpenAsync(p.TextDocument));
+        _connection.OnNotification<DidChangeTextDocumentParams>("textDocument/didChange", p => DidChangeAsync(p.TextDocument, p.ContentChanges));
+        _connection.OnNotification<DidCloseTextDocumentParams>("textDocument/didClose", p => DidCloseAsync(p.TextDocument));
+        _connection.OnNotification<DidSaveTextDocumentParams>("textDocument/didSave", p => DidSaveAsync(p.TextDocument));
+    }
+
+    /// <summary>Handles messages until the editor ends the session. The result is the exit code: 0 when `shutdown` came before `exit`.</summary>
+    public async Task<int> RunAsync()
+    {
+        await _connection.ListenAsync();
+        return _shutdown ? 0 : 1;
+    }
+
+    protected abstract Task<InitializeResult> InitializeAsync(InitializeParams parameters);
+    protected virtual Task InitializedAsync() => Task.CompletedTask;
+
+    protected virtual Task DidOpenAsync(TextDocumentItem document) => Task.CompletedTask;
+    protected virtual Task DidChangeAsync(VersionedTextDocumentIdentifier document, TextDocumentContentChangeEvent[] changes) => Task.CompletedTask;
+    protected virtual Task DidCloseAsync(TextDocumentIdentifier document) => Task.CompletedTask;
+    protected virtual Task DidSaveAsync(TextDocumentIdentifier document) => Task.CompletedTask;
+
+    protected Task PublishDiagnosticsAsync(string uri, Types.Diagnostic[] diagnostics) =>
+        _connection.NotifyAsync("textDocument/publishDiagnostics", new PublishDiagnosticsParams(uri, diagnostics));
+
+    protected Task LogAsync(MessageType type, string message) =>
+        _connection.NotifyAsync("window/logMessage", new LogMessageParams(type, message));
+}
