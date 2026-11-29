@@ -60,10 +60,27 @@ internal sealed partial class ModuleEmitter
         _module = _assembly.MainModule;
     }
 
+    /// <summary>The `DebuggableAttribute` of the assembly. Left out when the dotnet modules do not have it.</summary>
+    private void MarkDebuggable()
+    {
+        const int Default = 1, DisableOptimizations = 256;
+
+        var type = _backend.Core.Find("System.Diagnostics.DebuggableAttribute");
+        var modes = type?.NestedTypes.FirstOrDefault(nested => nested.Name == "DebuggingModes");
+        var constructor = type?.Methods.FirstOrDefault(candidate =>
+            candidate.IsConstructor && !candidate.IsStatic && candidate.Parameters.Count == 1 && candidate.Parameters[0].ParameterType.Name == "DebuggingModes");
+        if (modes == null || constructor == null) return;
+
+        var attribute = new CustomAttribute(_module.ImportReference(constructor));
+        attribute.ConstructorArguments.Add(new CustomAttributeArgument(_module.ImportReference(modes), Default | DisableOptimizations));
+        _assembly.CustomAttributes.Add(attribute);
+    }
+
     public AssemblyDefinition Emit()
     {
         // Needed by everything below; fails with a message when the build has no dotnet runtime.
         _ = Core("System.Object");
+        if (_backend.Debuggable) MarkDebuggable();
 
         DeclareNamespace(_tq.RootNamespace, _name, "", null);
         FindHierarchy();

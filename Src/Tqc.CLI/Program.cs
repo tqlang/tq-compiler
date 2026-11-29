@@ -20,7 +20,7 @@ static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir[=dir]]");
+            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir[=dir]] [--debug]");
             Environment.Exit(1);
         }
         
@@ -39,13 +39,18 @@ static class Program
     const string DumpIrOption = "--dump-ir";
     const string DefaultDumpDirectory = "tqir";
 
+    /// <summary>`--debug` marks the assemblies as built for debugging: the JIT does not optimize them, and a debugger stops in them.</summary>
+    const string DebugOption = "--debug";
+
     static int Build(string[] allArgs)
     {
         string? dumpDirectory = null;
+        var debug = false;
         var args = new List<string>();
         foreach (var argument in allArgs)
         {
-            if (argument == DumpIrOption) dumpDirectory = DefaultDumpDirectory;
+            if (argument == DebugOption) debug = true;
+            else if (argument == DumpIrOption) dumpDirectory = DefaultDumpDirectory;
             else if (argument.StartsWith(DumpIrOption + "=")) dumpDirectory = argument[(DumpIrOption.Length + 1)..];
             else args.Add(argument);
         }
@@ -139,7 +144,7 @@ static class Program
         if (!diagnostics.HasErrors && manifest.Project.Target == "dotnet")
         {
             var outDirectory = Path.Combine(Path.GetDirectoryName(manifestFile)!, manifest.OutDirectory ?? ".tq-out");
-            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, diagnostics);
+            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics);
         }
 
         PrintDiagnostics(diagnostics);
@@ -161,10 +166,11 @@ static class Program
         List<IModule> dotnetModules,
         string root,
         string outDirectory,
+        bool debug,
         DiagnosticBag diagnostics
     )
     {
-        var backend = new CecilBackend(diagnostics);
+        var backend = new CecilBackend(diagnostics) { Debuggable = debug };
         foreach (var dotnetModule in dotnetModules) backend.AddDotnetModule(dotnetModule);
         foreach (var (module, name) in modules) backend.Emit(module, name, isEntry: name == root);
 
