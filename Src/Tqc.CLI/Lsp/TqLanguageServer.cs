@@ -38,6 +38,10 @@ internal sealed class TqLanguageServer : LanguageServer
     // The encoded tokens of each file, from the last analysis that got to the end.
     private readonly Dictionary<string, int[]> _tokens = [];
     private readonly Dictionary<string, HashSet<string>> _tokenFiles = [];
+
+    // What the editor asks about the names of each file. The last analysis with no syntax errors: the outline stays
+    // while a line is half written, a little out of place, rather than going away.
+    private readonly Dictionary<string, FileIndex> _index = [];
     private static readonly TimeSpan TokensTimeout = TimeSpan.FromSeconds(10);
 
     private TqLanguageServer(Stream input, Stream output, string? buildFile) : base(input, output) => _buildFile = buildFile;
@@ -61,6 +65,9 @@ internal sealed class TqLanguageServer : LanguageServer
             TextDocumentSync = new TextDocumentSyncOptions(),
             SemanticTokensProvider = new SemanticTokensOptions(
                 new SemanticTokensLegend(SemanticTokenCollector.TokenTypes, SemanticTokenCollector.TokenModifiers)),
+            HoverProvider = true,
+            DefinitionProvider = true,
+            DocumentSymbolProvider = true,
         })
         {
             ServerInfo = new ServerInfo("tqc lsp"),
@@ -99,7 +106,8 @@ internal sealed class TqLanguageServer : LanguageServer
         return Task.CompletedTask;
     }
 
-    protected override async Task<SemanticTokens?> SemanticTokensFullAsync(TextDocumentIdentifier document)
+    /// <summary>Waits for the analysis of what the editor sent last, so that the answer is about the text that is there.</summary>
+    private async Task<string> SettledPathAsync(TextDocumentIdentifier document)
     {
         var path = Path.GetFullPath(DocumentUri.ToPath(document.Uri));
 
@@ -110,7 +118,63 @@ internal sealed class TqLanguageServer : LanguageServer
             if (settled is { IsCompleted: false }) await Task.WhenAny(settled, Task.Delay(TokensTimeout));
         }
 
+        return path;
+    }
+
+    private FileIndex? IndexOf(string path)
+    {
+        lock (_tokens) return _index.GetValueOrDefault(path);
+    }
+
+    protected override async Task<SemanticTokens?> SemanticTokensFullAsync(TextDocumentIdentifier document)
+    {
+        var path = await SettledPathAsync(document);
         lock (_tokens) return new SemanticTokens(_tokens.GetValueOrDefault(path) ?? []);
+    }
+
+    protected override async Task<Hover?> HoverAsync(TextDocumentIdentifier document, Position position)
+    {
+        if (IndexOf(await SettledPathAsync(document)) is not { } file) return null;
+
+        if (file.UseAt(position) is { } use)
+            return new Hover(Markdown(use.Targets.Length > 0 ? DescribeTargets(use.Targets) : $"```\n{use.Text}\n```")) { Range = use.Range };
+
+        if (file.DeclarationAt(position) is { } declaration)
+            return new Hover(Markdown(DescribeTargets([declaration]))) { Range = declaration.NameRange };
+
+        return null;
+    }
+
+    protected override async Task<Location[]?> DefinitionAsync(TextDocumentIdentifier document, Position position)
+    {
+        if (IndexOf(await SettledPathAsync(document)) is not { } file) return null;
+        if (file.UseAt(position) is not { Targets.Length: > 0 } use) return null;
+
+        return [.. use.Targets.Select(target => new Location(DocumentUri.FromPath(target.File), target.NameRange))];
+    }
+
+    protected override async Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document)
+    {
+        var file = IndexOf(await SettledPathAsync(document));
+        return file == null ? null : [.. file.Outline.Select(ToDocumentSymbol)];
+    }
+
+    private static DocumentSymbol ToDocumentSymbol(DeclaredSymbol symbol) =>
+        new(symbol.Name, symbol.Kind, symbol.Range, symbol.NameRange)
+        {
+            Detail = symbol.Header,
+            Children = symbol.Children.Count == 0 ? null : [.. symbol.Children.Select(ToDocumentSymbol)],
+        };
+
+    private static MarkupContent Markdown(string value) => new(MarkupContent.Markdown, value);
+
+    /// <summary>The declarations as they are written; the ones of a type say which one it is.</summary>
+    private static string DescribeTargets(DeclaredSymbol[] targets)
+    {
+        var text = string.Join("\n\n", targets.Select(target => $"```tq\n{target.Header}\n```"));
+        if (targets is [{ Parent: { } parent }] && parent.Kind is SymbolKind.Struct or SymbolKind.Enum)
+            text += $"\n\nIn `{parent.Name}`";
+        return text;
     }
 
     private string? FindBuildFile(string documentPath)
@@ -166,6 +230,7 @@ internal sealed class TqLanguageServer : LanguageServer
                 foreach (var file in _tokenFiles.GetValueOrDefault(buildFile) ?? []) _tokens.Remove(file);
                 foreach (var (file, tokens) in result.Tokens) _tokens[file] = SemanticTokensEncoder.Encode(tokens);
                 _tokenFiles[buildFile] = [.. result.Tokens.Keys];
+                foreach (var (file, index) in result.Index) _index[file] = index;
             }
 
             await PublishAsync(buildFile, result.Diagnostics);

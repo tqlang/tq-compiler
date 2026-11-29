@@ -1,6 +1,3 @@
-using System.Collections;
-using System.Runtime.CompilerServices;
-using System.Reflection;
 using Tqc.Core;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.References;
@@ -40,7 +37,7 @@ internal static class SemanticTokenCollector
         {
             var span = location.span;
             if (span.LineStart != span.LineEnd || span.ColEnd <= span.ColStart) continue;
-            if (Classify(reference) is not { } type) continue;
+            if (string.IsNullOrEmpty(location.filePath) || Classify(reference) is not { } type) continue;
 
             FileOf(location.filePath)[(span.LineStart, span.ColStart)] = new(span.LineStart, span.ColStart, span.ColEnd - span.ColStart, type, 0);
         }
@@ -61,7 +58,7 @@ internal static class SemanticTokenCollector
     private static IEnumerable<SyntaxTree> Trees(SyntaxNamespaceContainer container) =>
         container.Trees.Concat(container.Namespaces.SelectMany(Trees));
 
-    private static int? Classify(Ref reference) => reference switch
+    internal static int? Classify(Ref reference) => reference switch
     {
         NamespaceReference => Namespace,
         StructTypeReference or TypeMetaReference { Type: IStruct } => Struct,
@@ -123,40 +120,8 @@ internal static class SemanticTokenCollector
         WalkChildren(node, context, declare);
     }
 
-    private static readonly Dictionary<Type, PropertyInfo[]> ChildProperties = [];
-
     private static void WalkChildren(object node, Context context, Action<IdentifierExpressionNode, int> declare, string? except = null)
     {
-        PropertyInfo[] properties;
-        lock (ChildProperties)
-        {
-            var type = node.GetType();
-            if (!ChildProperties.TryGetValue(type, out properties!))
-                ChildProperties[type] = properties = [.. type
-                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(property => property.GetIndexParameters().Length == 0 && property.Name != nameof(SyntaxNode.Span)
-                        && !property.PropertyType.IsPrimitive && property.PropertyType != typeof(string))];
-        }
-
-        foreach (var property in properties)
-        {
-            if (property.Name == except) continue;
-            WalkValue(property.GetValue(node), context, declare);
-        }
-    }
-
-    private static void WalkValue(object? value, Context context, Action<IdentifierExpressionNode, int> declare)
-    {
-        switch (value)
-        {
-            case null or string or TriviaNode or TokenNode: return;
-            case SyntaxNode node: Walk(node, context, declare); return;
-            case ITuple tuple:
-                for (var i = 0; i < tuple.Length; i++) WalkValue(tuple[i], context, declare);
-            return;
-            case IEnumerable items:
-                foreach (var item in items) WalkValue(item, context, declare);
-            return;
-        }
+        foreach (var child in SyntaxChildren.Of(node, except)) Walk(child, context, declare);
     }
 }

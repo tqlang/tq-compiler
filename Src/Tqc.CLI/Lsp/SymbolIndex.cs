@@ -1,0 +1,43 @@
+using Tqc.Lsp.Protocol.Types;
+using LspRange = Tqc.Lsp.Protocol.Types.Range;
+
+namespace Tqc.CLI.Lsp;
+
+/// <summary>Something declared in the source: what the outline lists, and where the uses of a name lead to.</summary>
+internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header, string file, LspRange nameRange, LspRange range)
+{
+    public string Name => name;
+    public SymbolKind Kind => kind;
+    /// <summary>The declaration as it is written, up to its body: `func f(int a) int`.</summary>
+    public string Header => header;
+    public string File => file;
+    public LspRange NameRange => nameRange;
+    public LspRange Range => range;
+
+    public DeclaredSymbol? Parent { get; set; }
+    public List<DeclaredSymbol> Children { get; } = [];
+    /// <summary>The parameters of a function, by name.</summary>
+    public Dictionary<string, DeclaredSymbol> Parameters { get; } = [];
+    /// <summary>The outline lists the declarations of the file and of its types; not the variables and the parameters.</summary>
+    public bool InOutline { get; init; } = true;
+}
+
+/// <summary>The use of a name: where it is, and what it leads to. `Text` is what to say about it when there is no declaration in the source (a .NET member, a namespace).</summary>
+internal sealed record UseSite(LspRange Range, DeclaredSymbol[] Targets, string? Text);
+
+/// <summary>What the editor asks about a file: its outline, the declarations and the uses of names, by position.</summary>
+internal sealed class FileIndex(string file)
+{
+    public string File => file;
+    public List<DeclaredSymbol> Outline { get; } = [];
+    public List<DeclaredSymbol> Declarations { get; } = [];
+    public List<UseSite> Uses { get; } = [];
+
+    public DeclaredSymbol? DeclarationAt(Position position) => Declarations.FirstOrDefault(symbol => Contains(symbol.NameRange, position));
+    public UseSite? UseAt(Position position) => Uses.FirstOrDefault(use => Contains(use.Range, position));
+
+    /// <summary>The end counts: the cursor right after a name is still on it.</summary>
+    public static bool Contains(LspRange range, Position position) =>
+        (position.Line, position.Character).CompareTo((range.Start.Line, range.Start.Character)) >= 0
+        && (position.Line, position.Character).CompareTo((range.End.Line, range.End.Character)) <= 0;
+}

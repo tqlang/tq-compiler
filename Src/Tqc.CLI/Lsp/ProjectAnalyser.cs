@@ -11,7 +11,8 @@ namespace Tqc.CLI.Lsp;
 
 /// <param name="Diagnostics">What is wrong with the project.</param>
 /// <param name="Tokens">The semantic tokens of each file (by full path); empty when the syntax has errors.</param>
-internal sealed record AnalysisResult(DiagnosticBag Diagnostics, Dictionary<string, SemanticToken[]> Tokens);
+/// <param name="Index">The outline, the declarations and the uses of names of each file; empty when the syntax has errors.</param>
+internal sealed record AnalysisResult(DiagnosticBag Diagnostics, Dictionary<string, SemanticToken[]> Tokens, Dictionary<string, FileIndex> Index);
 
 /// <summary>
 /// What `build_toml` does up to the end of the type checking, with no output: parses the modules of a project and reports what is
@@ -72,7 +73,7 @@ internal sealed class ProjectAnalyser
                 {
                     var module = Parse(definition, diagnostics, readFile, out var root);
                     // With syntax errors there is nothing reliable to check.
-                    if (module == null) return new AnalysisResult(diagnostics, []);
+                    if (module == null) return new AnalysisResult(diagnostics, [], []);
                     roots.Add(root);
 
                     var view = definition.Name == CompilerStd.ModuleName ? SemanticAnalyser.MergeStd(module, diagnostics) : module;
@@ -96,7 +97,7 @@ internal sealed class ProjectAnalyser
             foreach (var (file, fileTokens) in SemanticTokenCollector.Collect(root, recorder))
                 tokens[file] = fileTokens;
 
-        return new AnalysisResult(diagnostics, tokens);
+        return new AnalysisResult(diagnostics, tokens, new SymbolCollector(readFile).Collect(roots, recorder));
     }
 
     private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile, out SyntaxNamespaceContainer root)

@@ -23,6 +23,10 @@ public abstract class LanguageServer
 
         _connection.OnRequest<SemanticTokensParams, SemanticTokens?>("textDocument/semanticTokens/full", p => SemanticTokensFullAsync(p.TextDocument));
 
+        _connection.OnRequest<TextDocumentPositionParams, Hover?>("textDocument/hover", p => HoverAsync(p.TextDocument, p.Position));
+        _connection.OnRequest<TextDocumentPositionParams, Location[]?>("textDocument/definition", p => DefinitionAsync(p.TextDocument, p.Position));
+        _connection.OnRequest<DocumentSymbolParams, DocumentSymbol[]?>("textDocument/documentSymbol", p => DocumentSymbolsAsync(p.TextDocument));
+
         _connection.OnNotification<DidOpenTextDocumentParams>("textDocument/didOpen", p => DidOpenAsync(p.TextDocument));
         _connection.OnNotification<DidChangeTextDocumentParams>("textDocument/didChange", p => DidChangeAsync(p.TextDocument, p.ContentChanges));
         _connection.OnNotification<DidCloseTextDocumentParams>("textDocument/didClose", p => DidCloseAsync(p.TextDocument));
@@ -41,6 +45,10 @@ public abstract class LanguageServer
 
     /// <summary>The tokens of the document, when the server declares a `SemanticTokensProvider`.</summary>
     protected virtual Task<SemanticTokens?> SemanticTokensFullAsync(TextDocumentIdentifier document) => Task.FromResult<SemanticTokens?>(null);
+
+    protected virtual Task<Hover?> HoverAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<Hover?>(null);
+    protected virtual Task<Location[]?> DefinitionAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<Location[]?>(null);
+    protected virtual Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document) => Task.FromResult<DocumentSymbol[]?>(null);
 
     protected virtual Task DidOpenAsync(TextDocumentItem document) => Task.CompletedTask;
     protected virtual Task DidChangeAsync(VersionedTextDocumentIdentifier document, TextDocumentContentChangeEvent[] changes) => Task.CompletedTask;
