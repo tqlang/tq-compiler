@@ -86,21 +86,26 @@ public sealed class JsonRpcConnection
             return;
         }
 
-        try
+        // A request can take a while (the tokens wait for the analysis of the text just sent), and the notifications after
+        // it must not wait for it: they are what the request is waiting for.
+        _ = Task.Run(async () =>
         {
-            var result = await request(parametersOrNull);
-            await SendAsync(new JsonObject
+            try
             {
-                ["jsonrpc"] = "2.0",
-                ["id"] = idNode,
-                ["result"] = JsonSerializer.SerializeToNode(result, JsonOptions),
-            });
-        }
-        catch (Exception exception)
-        {
-            Console.Error.WriteLine($"Error in request '{method}': {exception}");
-            await SendErrorAsync(idNode, ErrorCodes.InternalError, exception.Message);
-        }
+                var result = await request(parametersOrNull);
+                await SendAsync(new JsonObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["id"] = idNode,
+                    ["result"] = JsonSerializer.SerializeToNode(result, JsonOptions),
+                });
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"Error in request '{method}': {exception}");
+                await SendErrorAsync(idNode, ErrorCodes.InternalError, exception.Message);
+            }
+        });
     }
 
     private static T Read<T>(JsonElement? parameters) =>

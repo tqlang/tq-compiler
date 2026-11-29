@@ -21,6 +21,8 @@ public abstract class LanguageServer
         _connection.OnRequest<object?, object?>("shutdown", _ => { _shutdown = true; return Task.FromResult<object?>(null); });
         _connection.OnNotification("exit", () => { _connection.Stop(); return Task.CompletedTask; });
 
+        _connection.OnRequest<SemanticTokensParams, SemanticTokens?>("textDocument/semanticTokens/full", p => SemanticTokensFullAsync(p.TextDocument));
+
         _connection.OnNotification<DidOpenTextDocumentParams>("textDocument/didOpen", p => DidOpenAsync(p.TextDocument));
         _connection.OnNotification<DidChangeTextDocumentParams>("textDocument/didChange", p => DidChangeAsync(p.TextDocument, p.ContentChanges));
         _connection.OnNotification<DidCloseTextDocumentParams>("textDocument/didClose", p => DidCloseAsync(p.TextDocument));
@@ -36,6 +38,9 @@ public abstract class LanguageServer
 
     protected abstract Task<InitializeResult> InitializeAsync(InitializeParams parameters);
     protected virtual Task InitializedAsync() => Task.CompletedTask;
+
+    /// <summary>The tokens of the document, when the server declares a `SemanticTokensProvider`.</summary>
+    protected virtual Task<SemanticTokens?> SemanticTokensFullAsync(TextDocumentIdentifier document) => Task.FromResult<SemanticTokens?>(null);
 
     protected virtual Task DidOpenAsync(TextDocumentItem document) => Task.CompletedTask;
     protected virtual Task DidChangeAsync(VersionedTextDocumentIdentifier document, TextDocumentContentChangeEvent[] changes) => Task.CompletedTask;

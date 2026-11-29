@@ -1,12 +1,17 @@
 using Tqc.Build.Model;
 using Tqc.Diagnostics;
 using Tqc.Dotnet;
+using Tqc.Lsp.Protocol;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
 using Tqc.Semantics;
 using Tqc.Syntax;
 
 namespace Tqc.CLI.Lsp;
+
+/// <param name="Diagnostics">What is wrong with the project.</param>
+/// <param name="Tokens">The semantic tokens of each file (by full path); empty when the syntax has errors.</param>
+internal sealed record AnalysisResult(DiagnosticBag Diagnostics, Dictionary<string, SemanticToken[]> Tokens);
 
 /// <summary>
 /// What `build_toml` does up to the end of the type checking, with no output: parses the modules of a project and reports what is
@@ -18,7 +23,15 @@ internal sealed class ProjectAnalyser
     private readonly Dictionary<string, IModule> _dotnetModules = [];
 
     /// <summary>`readFile` gives the text of a Tq file. Throws when the build file cannot be read.</summary>
-    public DiagnosticBag Analyse(string manifestFile, Func<string, string> readFile)
+    public AnalysisResult Analyse(string manifestFile, Func<string, string> readFile)
+    {
+        var recorder = new ReferenceRecorder();
+        ReferenceRecorder.Current = recorder;
+        try { return Analyse(manifestFile, readFile, recorder); }
+        finally { ReferenceRecorder.Current = null; }
+    }
+
+    private AnalysisResult Analyse(string manifestFile, Func<string, string> readFile, ReferenceRecorder recorder)
     {
         // The paths in the build file are relative to its directory.
         Directory.SetCurrentDirectory(Path.GetDirectoryName(manifestFile)!);
@@ -38,6 +51,7 @@ internal sealed class ProjectAnalyser
         var order = new BuildPlanner().CreateOrder(definitions, manifest.Project!.Root);
         var diagnostics = new DiagnosticBag();
         Dictionary<ModuleDefinition, IModule> map = [];
+        List<SyntaxNamespaceContainer> roots = [];
 
         foreach (var definition in order)
         {
@@ -56,9 +70,10 @@ internal sealed class ProjectAnalyser
                 case "tq":
                 case null:
                 {
-                    var module = Parse(definition, diagnostics, readFile);
+                    var module = Parse(definition, diagnostics, readFile, out var root);
                     // With syntax errors there is nothing reliable to check.
-                    if (module == null) return diagnostics;
+                    if (module == null) return new AnalysisResult(diagnostics, []);
+                    roots.Add(root);
 
                     var view = definition.Name == CompilerStd.ModuleName ? SemanticAnalyser.MergeStd(module, diagnostics) : module;
                     map.Add(definition, view);
@@ -76,17 +91,23 @@ internal sealed class ProjectAnalyser
             }
         }
 
-        return diagnostics;
+        var tokens = new Dictionary<string, SemanticToken[]>();
+        foreach (var root in roots)
+            foreach (var (file, fileTokens) in SemanticTokenCollector.Collect(root, recorder))
+                tokens[file] = fileTokens;
+
+        return new AnalysisResult(diagnostics, tokens);
     }
 
-    private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile)
+    private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile, out SyntaxNamespaceContainer root)
     {
+        root = null!;
         if (!definition.ExtraFields.TryGetValue("path", out var value) || value is not string path)
             throw new Exception($"Expected a 'path' field with a string inside the module '{definition.Name}'");
 
         var tree = Program.DirectoryParser.BuildTree(path, definition.Name);
         var before = diagnostics.Count;
-        var root = Program.ParseNamespaceRecursively(tree, diagnostics, readFile);
+        root = Program.ParseNamespaceRecursively(tree, diagnostics, readFile);
         if (diagnostics.Count > before) return null;
 
         var module = SemanticAnalyser.Resolve(new SyntaxModuleContainer(definition.Name, root));

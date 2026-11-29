@@ -64,11 +64,17 @@ internal sealed partial class TypeChecker
         {
             callee = call.callee switch
             {
-                IrAccess access => access with { access = new IrReference(access.access.Location, function) },
+                IrAccess access => RecordedAccess(access, function),
                 _ => new IrReference(call.callee.Location, function),
             },
             ArgumentsList = call.ArgumentsList with { arguments = ConvertArguments(arguments, winner) },
         };
+    }
+
+    private static IrAccess RecordedAccess(IrAccess access, FunctionTypeReference function)
+    {
+        ReferenceRecorder.Record(access.access.Location, function);
+        return access with { access = new IrReference(access.access.Location, function) };
     }
 
     /// <summary>

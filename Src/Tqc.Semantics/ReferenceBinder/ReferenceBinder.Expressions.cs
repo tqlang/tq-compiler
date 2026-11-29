@@ -254,6 +254,7 @@ internal static partial class ReferenceBinder
         if (resolved != null)
         {
             ctx.CheckAccess(name, resolved, reference.Location);
+            ReferenceRecorder.Record(reference.Location, resolved);
             return reference with { Reference = resolved };
         }
 
@@ -281,6 +282,7 @@ internal static partial class ReferenceBinder
             {
                 var memberReference = member.GetReference();
                 ctx.CheckAccess(memberName.Value, memberReference, access.access.Location);
+                ReferenceRecorder.Record(access.access.Location, memberReference);
                 return new IrReference(access.Location, memberReference);
             }
 

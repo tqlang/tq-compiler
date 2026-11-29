@@ -61,9 +61,22 @@ public record TextDocumentSyncOptions
     public SaveOptions? Save { get; init; } = new();
 }
 
+public record SemanticTokensLegend(string[] TokenTypes, string[] TokenModifiers);
+
+public record SemanticTokensOptions(SemanticTokensLegend Legend)
+{
+    public bool Full { get; init; } = true;
+}
+
+public record SemanticTokensParams(TextDocumentIdentifier TextDocument);
+
+/// <summary>The tokens of a document encoded as the protocol asks: see <see cref="SemanticTokensEncoder"/>.</summary>
+public record SemanticTokens(int[] Data);
+
 public record ServerCapabilities
 {
     public TextDocumentSyncOptions? TextDocumentSync { get; init; }
+    public SemanticTokensOptions? SemanticTokensProvider { get; init; }
 }
 
 public record ServerInfo(string Name, string? Version = null);

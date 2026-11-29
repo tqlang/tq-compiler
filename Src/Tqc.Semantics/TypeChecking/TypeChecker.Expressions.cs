@@ -475,6 +475,7 @@ internal sealed partial class TypeChecker
         }
 
         var reference = member.GetReference();
+        ReferenceRecorder.Record(access.access.Location, reference);
         var resolved = visited with { access = new IrReference(access.access.Location, reference) };
         if (member is TqProperty property) return PropertyAccess(resolved, property, asTarget);
 

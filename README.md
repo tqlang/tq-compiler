@@ -50,7 +50,8 @@ dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 `tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.
 
 - **Diagnostics:** when a file the editor has open changes (after 300 ms with no more changes), the project is analysed as `build_toml` does, up to the type checking, using the text the editor has in place of the files on disk; the errors are published for the file where they are, and cleared when fixed. The project is the nearest `build.toml` above the file, or the file of `tqc lsp --build-file=path`.
-- **Not yet:** semantic tokens, hover, go to definition and completion.
+- **Semantic tokens:** `textDocument/semanticTokens/full` colors each name by what it is: namespace, type, struct, function, method, parameter, variable or property (with the `declaration` modifier where it is declared). The declarations come from the syntax tree; the uses come from what the compiler resolved (`ReferenceRecorder`, filled by the binder and the type checker only while the server has one installed). The request waits for the analysis of the text just sent, and is empty while the syntax has errors. Keywords, literals and the types of the language are left to the grammar of the editor.
+- **Not yet:** hover, go to definition and completion.
 - The standard output belongs to the protocol, so in this mode `Console.Out` is redirected to the error output.
 
 ## Símbolos de depuração (PDB)

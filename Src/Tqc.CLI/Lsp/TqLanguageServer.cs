@@ -31,6 +31,15 @@ internal sealed class TqLanguageServer : LanguageServer
     private readonly SemaphoreSlim _analysing = new(1, 1);
     private readonly Dictionary<string, CancellationTokenSource> _scheduled = [];
 
+    // Completed when the analysis that is waiting (or running) for a project is done: what asks for the tokens of a file
+    // waits for it, so it does not get the positions of a text that is not the one in the editor anymore.
+    private readonly Dictionary<string, TaskCompletionSource> _settled = [];
+
+    // The encoded tokens of each file, from the last analysis that got to the end.
+    private readonly Dictionary<string, int[]> _tokens = [];
+    private readonly Dictionary<string, HashSet<string>> _tokenFiles = [];
+    private static readonly TimeSpan TokensTimeout = TimeSpan.FromSeconds(10);
+
     private TqLanguageServer(Stream input, Stream output, string? buildFile) : base(input, output) => _buildFile = buildFile;
 
     public static int Run(string[] args)
@@ -47,7 +56,12 @@ internal sealed class TqLanguageServer : LanguageServer
     }
 
     protected override Task<InitializeResult> InitializeAsync(InitializeParams parameters) =>
-        Task.FromResult(new InitializeResult(new ServerCapabilities { TextDocumentSync = new TextDocumentSyncOptions() })
+        Task.FromResult(new InitializeResult(new ServerCapabilities
+        {
+            TextDocumentSync = new TextDocumentSyncOptions(),
+            SemanticTokensProvider = new SemanticTokensOptions(
+                new SemanticTokensLegend(SemanticTokenCollector.TokenTypes, SemanticTokenCollector.TokenModifiers)),
+        })
         {
             ServerInfo = new ServerInfo("tqc lsp"),
         });
@@ -85,6 +99,20 @@ internal sealed class TqLanguageServer : LanguageServer
         return Task.CompletedTask;
     }
 
+    protected override async Task<SemanticTokens?> SemanticTokensFullAsync(TextDocumentIdentifier document)
+    {
+        var path = Path.GetFullPath(DocumentUri.ToPath(document.Uri));
+
+        if (FindBuildFile(path) is { } buildFile)
+        {
+            Task? settled;
+            lock (_scheduled) settled = _settled.GetValueOrDefault(buildFile)?.Task;
+            if (settled is { IsCompleted: false }) await Task.WhenAny(settled, Task.Delay(TokensTimeout));
+        }
+
+        lock (_tokens) return new SemanticTokens(_tokens.GetValueOrDefault(path) ?? []);
+    }
+
     private string? FindBuildFile(string documentPath)
     {
         if (_buildFile != null) return _buildFile;
@@ -107,22 +135,24 @@ internal sealed class TqLanguageServer : LanguageServer
         {
             if (_scheduled.Remove(buildFile, out var previous)) previous.Cancel();
             source = _scheduled[buildFile] = new CancellationTokenSource();
+            if (!_settled.TryGetValue(buildFile, out var settled) || settled.Task.IsCompleted)
+                _settled[buildFile] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         _ = Task.Delay(Delay, source.Token).ContinueWith(async delay =>
         {
             if (delay.IsCanceled) return;
-            await AnalyseAsync(buildFile);
+            await AnalyseAsync(buildFile, source);
         }, TaskScheduler.Default).Unwrap();
     }
 
-    private async Task AnalyseAsync(string buildFile)
+    private async Task AnalyseAsync(string buildFile, CancellationTokenSource source)
     {
         await _analysing.WaitAsync();
         try
         {
-            DiagnosticBag bag;
-            try { bag = _analyser.Analyse(buildFile, ReadFile); }
+            AnalysisResult result;
+            try { result = _analyser.Analyse(buildFile, ReadFile); }
             catch (Exception exception)
             {
                 // A crash of the compiler on code that is half written is not something to tell the user about each time.
@@ -130,9 +160,28 @@ internal sealed class TqLanguageServer : LanguageServer
                 return;
             }
 
-            await PublishAsync(buildFile, bag);
+            lock (_tokens)
+            {
+                // The files that were analysed and now have no tokens (a syntax error) lose the ones they had: they are not where they were.
+                foreach (var file in _tokenFiles.GetValueOrDefault(buildFile) ?? []) _tokens.Remove(file);
+                foreach (var (file, tokens) in result.Tokens) _tokens[file] = SemanticTokensEncoder.Encode(tokens);
+                _tokenFiles[buildFile] = [.. result.Tokens.Keys];
+            }
+
+            await PublishAsync(buildFile, result.Diagnostics);
         }
-        finally { _analysing.Release(); }
+        finally
+        {
+            _analysing.Release();
+
+            // Done, unless a later change has already asked for another analysis.
+            lock (_scheduled)
+                if (_scheduled.TryGetValue(buildFile, out var current) && ReferenceEquals(current, source))
+                {
+                    _scheduled.Remove(buildFile);
+                    if (_settled.TryGetValue(buildFile, out var settled)) settled.TrySetResult();
+                }
+        }
     }
 
     private string ReadFile(string path)
