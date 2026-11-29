@@ -255,11 +255,13 @@ início..*            início..*:passo
   `T` é o tipo inteiro comum dos extremos, `int` se os dois são literais; um intervalo escrito num lugar que pede outro
   `Range(U)` ganha esse tipo, como um literal.
 - `for i in 0..n` percorre um intervalo. Sem fim, vai até o último valor de `T`, sem dar a volta.
-- Num slice (`a[i..j]`) o intervalo escreve só os extremos: passo diferente de 1 é erro.
+- `a[intervalo]` (um array ou slice) dá um slice da parte (`Slice<T>.Part`), com o intervalo escrito ali (`a[i..j]`) ou
+  guardado num valor (`a[r]`). O intervalo não pode ter passo: escrito, é erro de compilação; num valor, um passo diferente
+  de 1 é uma exceção. Os dois extremos escritos têm de ter o mesmo tipo.
 - Entre as partes de um `while` o `:` é o do `while`; um intervalo com passo ali precisa de parênteses
   (`while let r = (0..10:2) : ...`).
 - O `..` fica na linha onde o início termina, e o fim na linha do `..`.
-- Ainda não: indexar com um intervalo guardado numa variável, cortar `string`, intervalo como padrão de `case`, comparar
+- Ainda não: cortar `string`, intervalo como padrão de `case`, comparar
   intervalos e ler os extremos de um `Range(T)`.
 
 ## Laços: `while` e `break`

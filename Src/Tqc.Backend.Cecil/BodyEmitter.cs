@@ -484,11 +484,8 @@ internal sealed partial class BodyEmitter
         return host;
     }
 
-    /// <summary>
-    /// `slice[from..to]` (`to` is not included): the `Slice<T>` on the stack, or the array, as the part that starts at
-    /// `from`, or at the beginning, and ends before `to`, or at the end.
-    /// </summary>
-    private TypeReference EmitSliceOf(TypeReference actual, IrRange range)
+    /// <summary>`slice[range]`: the part of the `Slice<T>` on the stack, or of the array, that the range names (`Slice<T>.Part`).</summary>
+    private TypeReference EmitSliceOf(TypeReference actual, IrExpression range)
     {
         GenericInstanceType slice;
         if (actual is ArrayType array)
@@ -502,32 +499,27 @@ internal sealed partial class BodyEmitter
             return actual;
         }
 
-        var int32 = Core("System.Int32");
-        var sliceTemp = NewTemp(slice);
-        var from = NewTemp(int32);
-        var to = NewTemp(int32);
+        // It is called on the address of the slice, which is evaluated before the range.
+        var temp = NewTemp(slice);
+        _il.Emit(OpCodes.Stloc, temp);
+        _il.Emit(OpCodes.Ldloca, temp);
 
-        _il.Emit(OpCodes.Stloc, sliceTemp);
-        if (range.From != null) EmitValue(range.From, int32);
-        else _il.Emit(OpCodes.Ldc_I4_0);
-        _il.Emit(OpCodes.Stloc, from);
-
-        if (range.To != null) EmitValue(range.To, int32);
-        else
+        if (Emit(range, null) is GenericInstanceType { ElementType.FullName: "Tq.Range`1" } counted)
         {
-            _il.Emit(OpCodes.Ldloca, sliceTemp);
-            _il.Emit(OpCodes.Ldfld, _owner.SliceLength(slice));
+            var part = new GenericInstanceMethod(_owner.SliceMember(slice, "Part", 1));
+            part.GenericArguments.Add(counted.GenericArguments[0]);
+            _il.Emit(OpCodes.Call, part);
         }
-        _il.Emit(OpCodes.Stloc, to);
+        else Report("A slice is taken with a range", range.Location);
 
-        _il.Emit(OpCodes.Ldloca, sliceTemp);
-        _il.Emit(OpCodes.Ldloc, from);
-        _il.Emit(OpCodes.Ldloc, to);
-        _il.Emit(OpCodes.Ldloc, from);
-        _il.Emit(OpCodes.Sub);
-        _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "Part", 2));
         return slice;
     }
+
+    /// <summary>Whether an index takes a part of its target (`a[range]`) and not one of its elements.</summary>
+    private bool IsSlicing(IrIndex index) =>
+        index.Indices is [var only]
+        && (only is IrRange || CompilerStd.Types.IsRange(_types.Get(only), out _))
+        && _types.Get(index.Target) is SliceTypeRef or ArrayTypeRef;
 
     private ParameterDefinition ParameterOf(TqParameter parameter)
     {
@@ -1691,8 +1683,8 @@ internal sealed partial class BodyEmitter
         var target = Emit(index.Target, null);
         if (IsInlineArray(target, out var inlineTarget)) target = EmitInlineArrayView(target!, inlineTarget);
 
-        if (index.Indices[0] is IrRange range && target != null)
-            return EmitSliceOf(target, range);
+        if (target != null && IsSlicing(index))
+            return EmitSliceOf(target, index.Indices[0]);
 
         if (target is ArrayType array)
         {
@@ -1986,7 +1978,7 @@ internal sealed partial class BodyEmitter
         }
 
         // An element of an array, a slice or a block of the stack: its own address, so that what is written through it stays in place.
-        if (expression is IrIndex { Indices.Length: 1 } element && element.Indices[0] is not IrRange && TryEmitElementAddress(element)) return;
+        if (expression is IrIndex { Indices.Length: 1 } element && !IsSlicing(element) && TryEmitElementAddress(element)) return;
 
         var type = EmitValue(expression, null);
         var copy = NewTemp(type);

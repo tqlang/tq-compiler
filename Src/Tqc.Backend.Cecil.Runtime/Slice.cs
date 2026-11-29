@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -65,7 +66,20 @@ public readonly unsafe struct Slice<T>
     /// <summary>The element at `index`, by reference (so it is read and written in place).</summary>
     public ref T this[int index] => ref Span[index];
 
-    /// <summary>`length` elements from `start` (what `slice[a .. b]` is).</summary>
+    /// <summary>
+    /// What `slice[range]` is: the elements from the start of the range up to, but without, its end, or up to the end of the
+    /// slice if it has none. The elements of a slice are next to each other, so the range cannot have a step.
+    /// </summary>
+    public Slice<T> Part<TIndex>(Range<TIndex> range) where TIndex : IBinaryInteger<TIndex>, IMinMaxValue<TIndex>
+    {
+        if (range.Step != 1) throw new ArgumentException("A slice is taken with a range without a step", nameof(range));
+
+        var start = int.CreateChecked(range.Start);
+        var end = range.HasEnd ? int.CreateChecked(range.End) : Length;
+        return Part(start, end - start);
+    }
+
+    /// <summary>`length` elements from `start`.</summary>
     public Slice<T> Part(int start, int length)
     {
         if ((uint)start > (uint)Length || (uint)length > (uint)(Length - start))

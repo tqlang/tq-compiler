@@ -21,6 +21,15 @@ func countOf(Range(u8) range) int {
     return count
 }
 
+let int rangesTaken = 0
+
+func nextRange() Range(int) {
+    rangesTaken++
+    return 0..2
+}
+
+func partOf([]int items, Range(int) range) []int => items[range]
+
 # What the range walks, written one after the other: `1 2 3`.
 func walk(Range(int) range) string {
     let string text = ""
@@ -181,7 +190,7 @@ func walk(Range(int) range) string {
         let [5]int numbers = [10, 20, 30, 40, 50]
         let []int start = numbers[..2]
         let []int rest = numbers[2..*]
-        let []int middle = numbers[1..4:1]
+        let []int middle = numbers[1..4]
         let []int none = numbers[5..*]
 
         Test.assert("\{start}", "[10, 20]")
@@ -194,5 +203,32 @@ func walk(Range(int) range) string {
         Test.assert("\{numbers[from..*]}", "[40, 50]")
         Test.assert("\{numbers[..from]}", "[10, 20, 30]")
         Test.assert(numbers[from..from].len, 0)
+    }
+
+    Test.newTestUnit("Builtins - ranges - slicing with a range that is a value")
+    {
+        let [5]int numbers = [10, 20, 30, 40, 50]
+        let middle = 1..4
+        let []int part = numbers[middle]
+        Test.assert("\{part}", "[20, 30, 40]")
+        Test.assert("\{part[..2]}", "[20, 30]")
+        Test.assert("\{partOf(&numbers, 3..*)}", "[40, 50]")
+        Test.assert("\{partOf(&numbers, ..2)}", "[10, 20]")
+        Test.assert(partOf(&numbers, 5..*).len, 0)
+
+        # The ends can be of any integer type.
+        let u8 low = 2
+        let Range(i64) wide = 0..2
+        Test.assert("\{numbers[low..*]}", "[30, 40, 50]")
+        Test.assert("\{numbers[wide]}", "[10, 20]")
+
+        # It is the same memory.
+        part[0] = 21
+        Test.assert(numbers[1], 21)
+        numbers[middle][1] = 31
+        Test.assert(part[1], 31)
+
+        Test.assert(numbers[nextRange()].len, 2)
+        Test.assert(rangesTaken, 1)
     }
 }

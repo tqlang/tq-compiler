@@ -389,21 +389,17 @@ internal sealed partial class TypeChecker
         var target = Visit(index.Target);
         var targetType = TypeOf(target);
 
-        // A range between the brackets of an array is not a value: it says which part of it is wanted.
-        var sliced = ElementOf(targetType) != null && index.Indices is [IrRange];
-        var indices = sliced
-            ? [VisitRangeParts((IrRange)index.Indices[0])]
-            : index.Indices.Select(Visit).ToArray();
+        var indices = index.Indices.Select(Visit).ToArray();
         var visited = index with { Target = target, Indices = indices };
 
         if (targetType == null) return (visited, null);
 
         if (ElementOf(targetType) is { } elementType)
         {
-            // `a[2..4]`: a slice of that part of the array, which refers to the same memory.
-            if (indices is [IrRange range])
+            // `a[range]`, such as `a[2..4]`: a slice of that part of the array, which refers to the same memory.
+            if (indices is [var range] && IsRangeIndex(range))
             {
-                CheckSlicingRange(range, targetType);
+                if (range is IrRange written) CheckSlicingRange(written, targetType);
                 return (visited, new SliceTypeRef(elementType));
             }
 
@@ -414,7 +410,7 @@ internal sealed partial class TypeChecker
 
         if (ConversionRules.IsStruct(targetType, CompilerStd.Types.String))
         {
-            if (indices is [IrRange])
+            if (indices is [var part] && IsRangeIndex(part))
             {
                 Error("A string cannot be sliced yet", index.Location);
                 return (visited, null);
@@ -469,10 +465,9 @@ internal sealed partial class TypeChecker
 
             if (ElementOf(targetType) is { } sliceElement)
             {
-                if (indices is [IrRange])
+                if (indices is [var part] && IsRangeIndex(part))
                     Error("A range cannot be assigned: write the elements one by one", index.Location);
-
-                CheckPositionIndices(indices);
+                else CheckPositionIndices(indices);
                 CheckBounds(indices, targetType);
                 element = sliceElement;
                 types.Set(visitedIndex, element);
@@ -575,11 +570,17 @@ internal sealed partial class TypeChecker
         }
     }
 
-    /// <summary>The part of an array or a slice that a range names: contiguous, so without a step, and inside it.</summary>
+    /// <summary>Whether an index is a range: written there, or any value that is a `Range(T)`.</summary>
+    private bool IsRangeIndex(IrExpression index) => index is IrRange || CompilerStd.Types.IsRange(TypeOf(index), out _);
+
+    /// <summary>
+    /// A range written between the brackets of an array or a slice: contiguous, so without a step, and inside it. A range that
+    /// is a value is only checked when running.
+    /// </summary>
     private void CheckSlicingRange(IrRange range, ITypeRef? target)
     {
-        if (range.Step != null && !IsLiteralOne(range.Step))
-            Error("A slice cannot have a step: its elements are next to each other in memory", range.Step.Location);
+        if (range.Step != null)
+            Error("A slice is taken with a range without a step: its elements are next to each other in memory", range.Step.Location);
 
         if (target is not ArrayTypeRef array) return;
 
@@ -591,14 +592,11 @@ internal sealed partial class TypeChecker
         }
     }
 
-    private static bool IsLiteralOne(IrExpression step) =>
-        step is IrComptimeInt { BigInteger.IsOne: true } || step is IrConvert { Expression: IrComptimeInt { BigInteger.IsOne: true } };
-
     private void CheckPositionIndices(IrExpression[] indices)
     {
         foreach (var index in indices)
         {
-            if (index is IrRange)
+            if (IsRangeIndex(index))
             {
                 Error("A range must be the only index", index.Location);
                 continue;
