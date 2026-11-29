@@ -98,7 +98,12 @@ internal static partial class ReferenceBinder
                 };
 
             case IrRange range:
-                return range with { From = BindExpression(ctx, range.From), To = BindExpression(ctx, range.To) };
+                return range with
+                {
+                    From = range.From != null ? BindExpression(ctx, range.From) : null,
+                    To = range.To != null ? BindExpression(ctx, range.To) : null,
+                    Step = range.Step != null ? BindExpression(ctx, range.Step) : null,
+                };
 
             case IrAddressOf addressOf:
                 return addressOf with { Operand = BindExpression(ctx, addressOf.Operand) };

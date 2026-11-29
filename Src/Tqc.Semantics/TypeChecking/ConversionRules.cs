@@ -89,6 +89,17 @@ internal static class ConversionRules
                 return new ArgumentMatch(MatchKind.Convert, inner.Cost + Wrapping, inner.Via, true);
         }
 
+        // A range that is written there takes the type it is given, like a literal: `let Range(u8) r = 0..10`.
+        if (argumentNode is IrRange range && types.IsRange(argument, out var own) && types.IsRange(parameter, out var asked))
+        {
+            IrExpression[] ends = [..new[] { range.From, range.To }.OfType<IrExpression>()];
+            var fits = ends.All(end => end is IrComptimeInt)
+                ? ends.All(end => ClassifyLiteral(end, asked, conversions.Abi).Kind != MatchKind.None)
+                : ClassifyWidening(own, asked, conversions.Abi).Kind != MatchKind.None;
+
+            return fits ? Convert(Wrapping) : ArgumentMatch.None;
+        }
+
         if (argument is ComptimeIntegerTypeRef) return ClassifyLiteral(argumentNode, parameter, conversions.Abi);
         if (argument is ComptimeDecimalTypeRef)
             return TryFloat(parameter, out var floatBits) ? Convert(floatBits == 64 ? DecimalToF64 : DecimalToOtherFloat) : ArgumentMatch.None;
@@ -337,7 +348,7 @@ internal static class ConversionRules
         }
     }
 
-    private static ArgumentMatch ClassifyWidening(ITypeRef argument, ITypeRef parameter, TargetAbi abi)
+    internal static ArgumentMatch ClassifyWidening(ITypeRef argument, ITypeRef parameter, TargetAbi abi)
     {
         if (TryInteger(argument, out var fromSigned, out var fromBits) && TryInteger(parameter, out var toSigned, out var toBits))
         {

@@ -10,7 +10,7 @@ namespace Tqc.Semantics;
 internal sealed partial class TypeChecker
 {
     /// <summary>
-    /// `for` iterates arrays, slices and what is `IEnumerable`: the item has the type of the elements and the index is an
+    /// `for` iterates arrays, slices, ranges and what is `IEnumerable`: the item has the type of the elements and the index is an
     /// `int`. How it is iterated is up to the backend.
     /// </summary>
     private IrStatement CheckFor(IrFor loop)
@@ -18,9 +18,13 @@ internal sealed partial class TypeChecker
         var collection = VisitPerSize(loop.Collection);
         var type = TypeOf(collection);
 
-        if ((ElementOf(type) ?? (type != null ? EnumeratedElement(type) : null)) is { } element) types.Set(loop.Item, element);
+        var element = ElementOf(type)
+                      ?? (CompilerStd.Types.IsRange(type, out var counted) ? counted : null)
+                      ?? (type != null ? EnumeratedElement(type) : null);
+
+        if (element != null) types.Set(loop.Item, element);
         else if (type != null)
-            Error($"'for' iterates an array, a slice or an 'IEnumerable', not '{TypeFormatter.Format(type)}'", collection.Location);
+            Error($"'for' iterates an array, a slice, a range or an 'IEnumerable', not '{TypeFormatter.Format(type)}'", collection.Location);
 
         if (loop.Index != null) types.Set(loop.Index, new StructTypeReference(CompilerStd.Types.Natural(true)));
 

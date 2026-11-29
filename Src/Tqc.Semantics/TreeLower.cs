@@ -795,7 +795,11 @@ public static class TreeLower
                         Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))]);
 
             case RangeExpressionNode range:
-                return new IrRange(range.GetLoc(ctx.SrcFile), LowerExpression(ctx, range.From), LowerExpression(ctx, range.To));
+                return new IrRange(
+                    range.GetLoc(ctx.SrcFile),
+                    range.From != null ? LowerExpression(ctx, range.From) : null,
+                    range.To != null ? LowerExpression(ctx, range.To) : null,
+                    range.Step != null ? LowerExpression(ctx, range.Step) : null);
 
             case AddressOfExpressionNode addressOf:
                 return new IrAddressOf(addressOf.GetLoc(ctx.SrcFile), LowerExpression(ctx, addressOf.Operand));

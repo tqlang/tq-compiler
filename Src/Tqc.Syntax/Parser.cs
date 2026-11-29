@@ -13,6 +13,9 @@ public class Parser(DiagnosticBag diagnostics)
     private List<TriviaNode> _trivia = [];
 
     #region Trivia Collections
+    /// <summary>Whether a `:` after the expression being parsed belongs to what is around it (see `ParseWhilePart`).</summary>
+    private bool _colonIsTaken;
+
     private readonly TokenKind[] _midDeclarationTrivia = [TokenKind.Comment, TokenKind.LineFeed, TokenKind.Whitespace];
     private readonly TokenKind[] _midDeclarationConservativeTrivia = [TokenKind.Comment, TokenKind.Whitespace];
     private readonly TokenKind[] _midStatementTrivia = [TokenKind.Comment, TokenKind.LineFeed, TokenKind.Whitespace];
@@ -760,7 +763,7 @@ public class Parser(DiagnosticBag diagnostics)
             AdvanceTrivia(TokenKind.Whitespace);
         }
 
-        List<ExpressionNode> parts = [ParseExpression()];
+        List<ExpressionNode> parts = [ParseWhilePart()];
         List<TokenNode> colons = [];
 
         while (parts.Count < 3)
@@ -775,7 +778,7 @@ public class Parser(DiagnosticBag diagnostics)
 
             colons.Add(AdvanceNode());
             AdvanceTrivia(TokenKind.Whitespace);
-            parts.Add(ParseExpression());
+            parts.Add(ParseWhilePart());
         }
         
         if (OpenParenthesis != null && Check(TokenKind.RightParenthesis))
@@ -794,6 +797,29 @@ public class Parser(DiagnosticBag diagnostics)
             _ => new WhileStatementNode(whileKeyword, OpenParenthesis, parts[0], colons[0], parts[1], colons[1], parts[2], ClosingParenthesis, body, []), //ConsumeStatementLeadingTrivia()),
         };
     }
+    /// <summary>
+    /// A part of a `while`. A `:` there separates its parts, so a range written as a part has no step unless it is in
+    /// parentheses: `while let r = (0..10:2) : ...`.
+    /// </summary>
+    private ExpressionNode ParseWhilePart()
+    {
+        var outer = _colonIsTaken;
+        _colonIsTaken = true;
+        var part = ParseExpression();
+        _colonIsTaken = outer;
+        return part;
+    }
+
+    /// <summary>Parses what is between brackets, parentheses or braces, where a `:` is no longer the one of a `while` around it.</summary>
+    private T Enclosed<T>(Func<T> parse)
+    {
+        var outer = _colonIsTaken;
+        _colonIsTaken = false;
+        var result = parse();
+        _colonIsTaken = outer;
+        return result;
+    }
+
     /// <summary>`for item in c s` or `for item, index in c s`; like `while`, it may have parentheses around what is before the body.</summary>
     private ForStatementNode ParseForStatement()
     {
@@ -826,8 +852,6 @@ public class Parser(DiagnosticBag diagnostics)
         AdvanceTrivia(TokenKind.Whitespace);
         var collection = ParseExpression();
         AdvanceTrivia(TokenKind.Whitespace);
-
-        if (Check(TokenKind.DotDot)) throw Error(Current(), "'for' over a range is not supported yet.");
 
         if (openParenthesis != null)
         {
@@ -917,9 +941,61 @@ public class Parser(DiagnosticBag diagnostics)
         return left;
     }
 
+    /// <summary>
+    /// `a..b`, `..b` and `a..*`, with an optional `:step`: below every operator but the assignments, so `0..n - 1` ends at
+    /// `n - 1`. The `..` is on the line where the start ends.
+    /// </summary>
+    private ExpressionNode ParseRange()
+    {
+        ExpressionNode? from = null;
+
+        if (!Check(TokenKind.DotDot))
+        {
+            from = ParseCoalesce();
+
+            var cp = SaveCheckpoint();
+            AdvanceTrivia(_midExpressionConservativeTrivia);
+            if (!Check(TokenKind.DotDot))
+            {
+                Rollback(cp);
+                return from;
+            }
+        }
+
+        // The end is on the same line, so a range that lacks it does not take what is on the next one.
+        var dots = AdvanceNode();
+        AdvanceTrivia(_midExpressionConservativeTrivia);
+
+        ExpressionNode? to = null;
+        TokenNode? star = null;
+        if (Check(TokenKind.Star))
+        {
+            if (from == null) throw Error(Current(), "A range needs a start or an end: write '..end' or 'start..*'");
+            star = AdvanceNode();
+        }
+        else to = ParseCoalesce();
+
+        TokenNode? colon = null;
+        ExpressionNode? step = null;
+        if (!_colonIsTaken)
+        {
+            var cp = SaveCheckpoint();
+            AdvanceTrivia(_midExpressionConservativeTrivia);
+            if (Check(TokenKind.Colon))
+            {
+                colon = AdvanceNode();
+                AdvanceTrivia(_midExpressionTrivia);
+                step = ParseCoalesce();
+            }
+            else Rollback(cp);
+        }
+
+        return new RangeExpressionNode(from, dots, to, star, colon, step);
+    }
+
     private ExpressionNode ParseAssignment()
     {
-        var left = ParseCoalesce();
+        var left = ParseRange();
         var cp = SaveCheckpoint();
         AdvanceTrivia(_midExpressionTrivia);
         
@@ -1149,7 +1225,7 @@ public class Parser(DiagnosticBag diagnostics)
 
                 while (true)
                 {
-                    var pattern = ParseExpression();
+                    var pattern = Enclosed(ParseExpression);
                     AdvanceTrivia(_midExpressionTrivia);
 
                     // `case Foo f`: the value, as a `Foo`, is called `f` in the arm.
@@ -1176,7 +1252,7 @@ public class Parser(DiagnosticBag diagnostics)
             var arrow = ExpectNode(TokenKind.FatArrow, "'=>' after the pattern of the arm");
             AdvanceTrivia(_midExpressionTrivia);
 
-            SyntaxNode body = Check(TokenKind.LeftBrace) ? ParseScope() : ParseExpression();
+            SyntaxNode body = Enclosed<SyntaxNode>(() => Check(TokenKind.LeftBrace) ? ParseScope() : ParseExpression());
             AdvanceTrivia(_midDeclarationTrivia);
             if (Check(TokenKind.Semicolon)) AdvanceTrivia(TokenKind.Semicolon, TokenKind.LineFeed, TokenKind.Whitespace, TokenKind.Comment);
 
@@ -1318,7 +1394,7 @@ public class Parser(DiagnosticBag diagnostics)
             {
                 var op = AdvanceNode();
                 AdvanceTrivia(_midExpressionTrivia);
-                var operand = ParseExpression();
+                var operand = ParseCoalesce(); // not a range: `a as i64 .. b` starts at `a as i64`
                 expr = new ConversionExpressionNode(expr, op, operand);
                 
                 break;
@@ -1371,7 +1447,7 @@ public class Parser(DiagnosticBag diagnostics)
             var keyword = AdvanceNode();
             AdvanceTrivia(_midExpressionConservativeTrivia);
             
-            var expr =  ParseExpression();
+            var expr = ParseCoalesce();
             var cp = SaveCheckpoint();
 
             if (Check(TokenKind.LeftParenthesis))
@@ -1399,7 +1475,7 @@ public class Parser(DiagnosticBag diagnostics)
         {
             var open = ExpectNode(TokenKind.LeftParenthesis, "open parenthesis ('(')");
             AdvanceTrivia(_midExpressionTrivia);
-            var expr = ParseExpression();
+            var expr = Enclosed(ParseExpression);
             AdvanceTrivia(_midExpressionTrivia);
             var close = ExpectNode(TokenKind.RightParenthesis, "close parenthesis (')')");
             return new ParenthesisExpressionNode(open, expr, close);
@@ -1483,7 +1559,7 @@ public class Parser(DiagnosticBag diagnostics)
                 var leftBrace = AdvanceNode();
                 _lexer.Mode = Lexer.LexerMode.Normal;
                 AdvanceTrivia(_midExpressionTrivia);
-                var exp = ParseExpression();
+                var exp = Enclosed(ParseExpression);
                 AdvanceTrivia(_midExpressionTrivia);
                 var rightBrace = ExpectNode(TokenKind.RightBrace, "right brace ('}') that closes the interpolation");
                 _lexer.Mode = Lexer.LexerMode.String;
@@ -1529,7 +1605,7 @@ public class Parser(DiagnosticBag diagnostics)
         {
             if (PeekKind() == TokenKind.RightParenthesis || alsoBreaksAt.Contains(PeekKind())) break;
             
-            var exp = ParseExpression();
+            var exp = Enclosed(ParseExpression);
             AdvanceTrivia(_midExpressionTrivia);
             TokenNode? comma = null;
             
@@ -1549,24 +1625,15 @@ public class Parser(DiagnosticBag diagnostics)
     private static readonly HashSet<string> _notATypeAfterBracket =
         ["as", "and", "or", "is", "do", "then", "else", "elif", "if", "while", "for", "in", "extends"];
 
-    /// <summary>The arguments between the brackets of an index; each is an expression or a range `a .. b`.</summary>
+    /// <summary>The arguments between the brackets of an index.</summary>
     private List<(ExpressionNode, TokenNode?)> ParseIndexArguments()
     {
         List<(ExpressionNode, TokenNode?)> arguments = [];
 
         while (!AtEnd() && !Check(TokenKind.RightBracket))
         {
-            ExpressionNode exp = ParseExpression();
+            var exp = Enclosed(ParseExpression);
             AdvanceTrivia(_midExpressionTrivia);
-
-            if (Check(TokenKind.DotDot))
-            {
-                var dots = AdvanceNode();
-                AdvanceTrivia(_midExpressionTrivia);
-                var end = ParseExpression();
-                AdvanceTrivia(_midExpressionTrivia);
-                exp = new RangeExpressionNode(exp, dots, end);
-            }
 
             TokenNode? comma = null;
             if (!AtEnd() && PeekKind() == TokenKind.Comma)

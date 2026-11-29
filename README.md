@@ -137,7 +137,7 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
 - **Arrays e slices.** `[N]T` (`IrArrayTypeModifier`/`ArrayTypeRef`) é memória pré-alocada com `N` fixo na compilação (um literal, um `const` ou uma operação entre eles: `[2 * 4]int`, `[tamanho]int`; o binder
   dá o valor, e um `const` precisa estar declarado antes e ter valor constante; o `[` precisa estar colado a um tipo: `[5]int`). Atribuir a um array **escreve os elementos** (`numbers = [60, 70]` é um `memcpy`, não troca
   a referência); declarar com outro array (`let [2]int b = a`) faz uma cópia. `[]T` (`SliceTypeRef`) é uma referência a um array, sem tamanho
-  estático. `&array` (`IrAddressOf`) dá o slice que o enxerga, e `a[i .. j]` (`IrRange`, **os dois extremos entram**) dá um slice da parte;
+  estático. `&array` (`IrAddressOf`) dá o slice que o enxerga, e `a[i..j]` (`IrRange`, **o fim não entra**; `a[..j]` e `a[i..*]` também, sem passo) dá um slice da parte;
   o que se escreve por um aparece no outro. Um array não vira slice sozinho: é preciso o `&` (`&[1, 2]` também vale).
   No .NET, um `[N]T` **local** cujos elementos não guardam referência (inteiros, floats, structs de valor...) é um bloco da pilha: `localloc` no prólogo do método (então um laço não faz a pilha crescer), zerado a cada declaração, e `&a`/`a[i .. j]`
   são um `Tq.Slice<T>` sobre o bloco (sem cópia); `let b = a` e `a = [..]` copiam para dentro (`Slice<T>.CopyTo`). Campos, globais e locais cujos elementos são referências (`[2]string`) continuam `T[]` gerenciado; `[N]T` de elementos sem referência como **parâmetro ou retorno** é um struct `[InlineArray(N)]` (`Tq.Generated.InlineArray_<T>_<N>`, um por par, `ModuleEmitter.InlineArrayOf`) passado por valor: o argumento (bloco da stack, `T[]` ou slice) é copiado para dentro dele
@@ -145,7 +145,7 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   (`EmitInlineArrayView`, vale até a função terminar; `&f()` ainda não é aceito pelo verificador de tipos). Com elementos que guardam referência continua `T[]`.
   Fora isso, `[N]T` é um `T[]` e `[]T` é um `Tq.Slice<T>` (memória gerenciada, um `Memory<T>`, ou memória bruta, ponteiro e tamanho); ao chamar um método .NET que pede `T[]` o slice vira o array: **o próprio array** se o slice é o array inteiro
   (`Slice<T>.AsArray`, `MemoryMarshal.TryGetArray`: o .NET escreve de volta no slice e nada é copiado) e **uma cópia** se é só uma parte ou se é memória bruta e um `T[]` que o .NET devolve vira `Slice<T>`. Um campo de array sem valor (`let [5]int valores`) ganha a memória no construtor (de instância) ou no inicializador do tipo
-  (de namespace/`@static`). Ainda não: parâmetros de array por valor (copiar ao chamar), extremos de range omitidos.
+  (de namespace/`@static`). Ainda não: parâmetros de array por valor (copiar ao chamar).
 - Struct: campos, funções (overloads em grupo), `constructor`, `destructor` e `extends` (`TqStruct`, `TqConstructor`,
   `TqDestructor`). Dentro dele valem os parâmetros genéricos, os membros herdados, os próprios e `this`.
   `extends` aceita qualquer struct, escrito em Tq ou vindo do .NET (os membros herdados de classes .NET também são
@@ -241,6 +241,27 @@ Com tipo de retorno é um `return` da expressão (convertida ao tipo declarado);
 expressão, se houver, é descartado. O tipo de retorno nunca é inferido. Funciona em namespaces e em structs; `=> { ... }` não existe,
 para um bloco use `{ ... }`. As propriedades `let nome => valor` seguem a mesma notação.
 
+## Intervalos
+
+```
+início..fim          início..fim:passo
+..fim                ..fim:passo
+início..*            início..*:passo
+```
+
+- O fim não entra: `0..10` são 10 valores. Sem início, começa em 0; `*` diz que não há fim. O passo é um `int` (1 se não
+  escrito), pode ser negativo (`5..0:-1`) e não pode ser 0 (erro de compilação se for literal, exceção se não).
+- O valor é um `Range(T)` (`from Std.Types import { Range }`; no .NET, a struct `Tq.Range<T>`, que é um `IEnumerable<T>`).
+  `T` é o tipo inteiro comum dos extremos, `int` se os dois são literais; um intervalo escrito num lugar que pede outro
+  `Range(U)` ganha esse tipo, como um literal.
+- `for i in 0..n` percorre um intervalo. Sem fim, vai até o último valor de `T`, sem dar a volta.
+- Num slice (`a[i..j]`) o intervalo escreve só os extremos: passo diferente de 1 é erro.
+- Entre as partes de um `while` o `:` é o do `while`; um intervalo com passo ali precisa de parênteses
+  (`while let r = (0..10:2) : ...`).
+- O `..` fica na linha onde o início termina, e o fim na linha do `..`.
+- Ainda não: indexar com um intervalo guardado numa variável, cortar `string`, intervalo como padrão de `case`, comparar
+  intervalos e ler os extremos de um `Range(T)`.
+
 ## Laços: `while` e `break`
 
 Três formas, conforme a spec; as partes são separadas por `:`:
@@ -255,7 +276,7 @@ while let i = 0 : i < 5 : i++ statement
 - A condição é testada antes de cada iteração e precisa ser `bool`. O passo roda depois de cada iteração.
 - Um `{` depois da última parte é sempre o corpo, como em `if`; uma coleção literal na condição precisa de parênteses.
 - `break` sai do laço mais próximo e só vale dentro de um laço.
-- IR: `IrWhile(Declaration?, Condition, Step?, Body)` e `IrBreak`. `for` e `continue` não existem ainda (a spec marca `for` como não implementado).
+- IR: `IrWhile(Declaration?, Condition, Step?, Body)` e `IrBreak`. `continue` não existe ainda.
 
 ## Argumentos de structs genéricas
 

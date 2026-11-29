@@ -296,6 +296,13 @@ internal sealed partial class TypeChecker
             return wrapper;
         }
 
+        if (value is IrRange range && CompilerStd.Types.IsRange(type, out _))
+        {
+            var typed = range with { };
+            types.Set(typed, type);
+            return typed;
+        }
+
         // `null` is not converted: it is the `null` of that `?T`.
         if (value is IrNull)
         {

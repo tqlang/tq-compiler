@@ -51,7 +51,12 @@ internal sealed partial class ModuleEmitter
         _assembly = AssemblyDefinition.CreateAssembly(
             new AssemblyNameDefinition(name, new Version(1, 0, 0, 0)),
             name + ".dll",
-            new ModuleParameters { Kind = isEntry ? ModuleKind.Console : ModuleKind.Dll, Runtime = TargetRuntime.Net_4_0 });
+            new ModuleParameters
+            {
+                Kind = isEntry ? ModuleKind.Console : ModuleKind.Dll,
+                Runtime = TargetRuntime.Net_4_0,
+                AssemblyResolver = new RuntimeResolver(backend),
+            });
         _module = _assembly.MainModule;
     }
 
@@ -227,6 +232,17 @@ internal sealed partial class ModuleEmitter
         return slice;
     }
 
+    internal GenericInstanceType RangeOf(TypeReference element)
+    {
+        var range = new GenericInstanceType(_module.ImportReference(_backend.Runtime.Range));
+        range.GenericArguments.Add(element);
+        return range;
+    }
+
+    /// <summary>The constructor of `Tq.Range&lt;T&gt;` that takes this many values: with an end (3) or without one (2).</summary>
+    internal MethodReference RangeConstructor(GenericInstanceType host, int parameters) =>
+        BodyEmitter.OnHost(Use(_backend.Runtime.Range.Methods.First(method => method.IsConstructor && method.Parameters.Count == parameters)), host);
+
     /// <summary>A member of `Tq.Slice&lt;T&gt;` (its constructors, `Part`, `AsArray`, the conversions...) on the instance `host`.</summary>
     internal MethodReference SliceMember(GenericInstanceType host, string name, int parameters, Func<MethodDefinition, bool>? choose = null)
     {
@@ -374,6 +390,17 @@ internal sealed partial class ModuleEmitter
                 _ => null,
             };
             return name != null ? Core(name) : Unsupported($"The type '{instance.Name}'", location);
+        }
+
+        // `Range(T)` is a `Tq.Range<T>`, which only counts with integers.
+        if (ReferenceEquals(definition, std.Range) && arguments is [var counted])
+        {
+            var element = MapExpression(counted);
+            return element.FullName is "System.SByte" or "System.Byte" or "System.Int16" or "System.UInt16" or "System.Int32"
+                or "System.UInt32" or "System.Int64" or "System.UInt64" or "System.Int128" or "System.UInt128" or "System.IntPtr"
+                or "System.UIntPtr"
+                ? RangeOf(element)
+                : Unsupported($"A range of '{element.Name}' (the type of a range is an integer one)", location);
         }
 
         // `int` and `uint` are 32 bits and `iptr` and `uptr` the size of a pointer, when compiling to .NET.

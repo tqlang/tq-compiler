@@ -179,7 +179,7 @@ internal sealed partial class TypeChecker
         return @operator switch
         {
             BinaryOperator.Equal or BinaryOperator.ExactEqual
-                or BinaryOperator.NotEqual or BinaryOperator.NotExactEqual => true,
+                or BinaryOperator.NotEqual or BinaryOperator.NotExactEqual => !CompilerStd.Types.IsRange(type, out _),
             BinaryOperator.Less or BinaryOperator.Greater
                 or BinaryOperator.LessEqual or BinaryOperator.GreaterEqual =>
                 ConversionRules.IsNumeric(type) || isString || ConversionRules.IsStruct(type, CompilerStd.Types.Char),
@@ -387,18 +387,23 @@ internal sealed partial class TypeChecker
     private (IrExpression, ITypeRef?) VisitIndex(IrIndex index)
     {
         var target = Visit(index.Target);
-        var indices = index.Indices.Select(Visit).ToArray();
+        var targetType = TypeOf(target);
+
+        // A range between the brackets of an array is not a value: it says which part of it is wanted.
+        var sliced = ElementOf(targetType) != null && index.Indices is [IrRange];
+        var indices = sliced
+            ? [VisitRangeParts((IrRange)index.Indices[0])]
+            : index.Indices.Select(Visit).ToArray();
         var visited = index with { Target = target, Indices = indices };
 
-        var targetType = TypeOf(target);
         if (targetType == null) return (visited, null);
 
         if (ElementOf(targetType) is { } elementType)
         {
-            // `a[2 .. 3]`: a slice of that part of the array, which refers to the same memory.
+            // `a[2..4]`: a slice of that part of the array, which refers to the same memory.
             if (indices is [IrRange range])
             {
-                CheckRangeBounds(range, targetType);
+                CheckSlicingRange(range, targetType);
                 return (visited, new SliceTypeRef(elementType));
             }
 
@@ -409,6 +414,12 @@ internal sealed partial class TypeChecker
 
         if (ConversionRules.IsStruct(targetType, CompilerStd.Types.String))
         {
+            if (indices is [IrRange])
+            {
+                Error("A string cannot be sliced yet", index.Location);
+                return (visited, null);
+            }
+
             CheckPositionIndices(indices);
             return (visited, new StructTypeReference(CompilerStd.Types.Char));
         }
@@ -564,7 +575,24 @@ internal sealed partial class TypeChecker
         }
     }
 
-    private void CheckRangeBounds(IrRange range, ITypeRef? target) => CheckBounds([range.From, range.To], target);
+    /// <summary>The part of an array or a slice that a range names: contiguous, so without a step, and inside it.</summary>
+    private void CheckSlicingRange(IrRange range, ITypeRef? target)
+    {
+        if (range.Step != null && !IsLiteralOne(range.Step))
+            Error("A slice cannot have a step: its elements are next to each other in memory", range.Step.Location);
+
+        if (target is not ArrayTypeRef array) return;
+
+        // The end is not part of the range, so it can be the length of the array.
+        foreach (var end in new[] { range.From, range.To })
+        {
+            if (end is IrComptimeInt { BigInteger: var value } && (value < 0 || value > array.Length))
+                Error($"The range goes out of the bounds of '{TypeFormatter.Format(array)}' at {value}", end.Location);
+        }
+    }
+
+    private static bool IsLiteralOne(IrExpression step) =>
+        step is IrComptimeInt { BigInteger.IsOne: true } || step is IrConvert { Expression: IrComptimeInt { BigInteger.IsOne: true } };
 
     private void CheckPositionIndices(IrExpression[] indices)
     {

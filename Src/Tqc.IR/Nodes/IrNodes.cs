@@ -96,7 +96,11 @@ public record IrSliceTypeModifier(SourceLocation Location, IrExpression subtype)
 public record IrArrayTypeModifier(SourceLocation Location, IrExpression Length, IrExpression subtype) : IrExpression(Location);
 
 /// <summary>`a .. b` in an index: the elements from `a` to `b`, both included.</summary>
-public record IrRange(SourceLocation Location, IrExpression From, IrExpression To) : IrExpression(Location);
+/// <summary>
+/// A range: from `From` (0 if there is none) up to, but without, `To` (no end if there is none), `Step` at a time (1 if
+/// there is none).
+/// </summary>
+public record IrRange(SourceLocation Location, IrExpression? From, IrExpression? To, IrExpression? Step) : IrExpression(Location);
 
 /// <summary>
 /// An arm of `match`: no patterns is `default`. `Body` is an expression or an `IrBody`. The type checker fills `Conditions`: for each

@@ -460,7 +460,34 @@ internal sealed partial class BodyEmitter
         return Core("System.Int32");
     }
 
-    /// <summary>`slice[from .. to]` (both included): the `Slice<T>` on the stack, or the array, as the part that starts at `from`.</summary>
+    /// <summary>A range as a value: a new `Tq.Range<T>`.</summary>
+    private TypeReference? EmitRange(IrRange range)
+    {
+        if (_types.Get(range) is not { } type || _owner.MapType(type, range.Location) is not GenericInstanceType host)
+        {
+            Report("The type of this range is not known", range.Location);
+            return null;
+        }
+
+        var element = host.GenericArguments[0];
+        var int32 = Core("System.Int32");
+
+        if (range.From != null) EmitValue(range.From, element);
+        else EmitValue(new IrComptimeInt(range.Location, 0), element);
+
+        if (range.To != null) EmitValue(range.To, element);
+
+        if (range.Step != null) EmitValue(range.Step, int32);
+        else _il.Emit(OpCodes.Ldc_I4_1);
+
+        _il.Emit(OpCodes.Newobj, _owner.RangeConstructor(host, range.To != null ? 3 : 2));
+        return host;
+    }
+
+    /// <summary>
+    /// `slice[from..to]` (`to` is not included): the `Slice<T>` on the stack, or the array, as the part that starts at
+    /// `from`, or at the beginning, and ends before `to`, or at the end.
+    /// </summary>
     private TypeReference EmitSliceOf(TypeReference actual, IrRange range)
     {
         GenericInstanceType slice;
@@ -481,9 +508,16 @@ internal sealed partial class BodyEmitter
         var to = NewTemp(int32);
 
         _il.Emit(OpCodes.Stloc, sliceTemp);
-        EmitValue(range.From, int32);
+        if (range.From != null) EmitValue(range.From, int32);
+        else _il.Emit(OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Stloc, from);
-        EmitValue(range.To, int32);
+
+        if (range.To != null) EmitValue(range.To, int32);
+        else
+        {
+            _il.Emit(OpCodes.Ldloca, sliceTemp);
+            _il.Emit(OpCodes.Ldfld, _owner.SliceLength(slice));
+        }
         _il.Emit(OpCodes.Stloc, to);
 
         _il.Emit(OpCodes.Ldloca, sliceTemp);
@@ -491,8 +525,6 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Ldloc, to);
         _il.Emit(OpCodes.Ldloc, from);
         _il.Emit(OpCodes.Sub);
-        _il.Emit(OpCodes.Ldc_I4_1);
-        _il.Emit(OpCodes.Add);
         _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "Part", 2));
         return slice;
     }
@@ -1174,6 +1206,7 @@ internal sealed partial class BodyEmitter
             case IrUnary unary: return EmitUnary(unary, expected, discard);
             case IrIndex index: return EmitIndex(index);
             case IrArray array: return EmitArray(array);
+            case IrRange range: return EmitRange(range);
             case IrAddressOf addressOf: return EmitAddressOf(addressOf);
             case IrMatch match: return EmitMatch(match, expected, discard);
             case IrTypeTest test: return EmitTypeTest(test);

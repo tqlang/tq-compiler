@@ -172,7 +172,8 @@ internal class Lexer(string Source, string Path)
                 var cc = (char)PeekRune().Value;
                 if (cc == '.')
                 {
-                    if (numBase != 10 || isFloating) break;
+                    // `0..10` is the range from 0 to 10: the dots are not part of the number.
+                    if (numBase != 10 || isFloating || NextIs(1, '.')) break;
 
                     isFloating = true;
                     _ = NextRune();
@@ -267,6 +268,8 @@ internal class Lexer(string Source, string Path)
         }
     }
     
+    private bool NextIs(int offset, char c) => _cursorPosition + offset < Source.Length && Source[_cursorPosition + offset] == c;
+
     private bool NextRuneIf(char c) => NextRuneIf(new Rune(c));
     private bool NextRuneIf(Rune expected)
     {

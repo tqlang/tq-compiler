@@ -12,6 +12,7 @@ from Tests import {
     Builtins.testOverloadReturn()
     Builtins.testStaticInitializers()
     Builtins.testForLoops()
+    Builtins.testRanges()
     Builtins.testProperties()
     Builtins.testConstants()
     Builtins.testStrings()

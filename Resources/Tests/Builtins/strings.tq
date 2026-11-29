@@ -26,7 +26,7 @@ from Std import { Test }
     Test.newTestUnit("Builtins - strings - test default formatting")
     {
         let [4]int numbers = [10, 15, 20, 30]
-        let []int slice = numbers[1 .. 2]
+        let []int slice = numbers[1..3]
 
         Test.assert("numbers = \{numbers}", "numbers = [10, 15, 20, 30]")
         Test.assert("slice = \{slice}", "slice = [15, 20]")

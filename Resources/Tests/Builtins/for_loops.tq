@@ -78,7 +78,7 @@ func forTracking() {
         Test.assert(total, 1234)
 
         Test.assert(forSumSlice(&numbers), 10)
-        Test.assert(forSumSlice(numbers[1 .. 2]), 5)
+        Test.assert(forSumSlice(numbers[1..3]), 5)
 
         let [3]i32 three = [1, 2, 3]
         Test.assert(forSumFixed(three), 6)
