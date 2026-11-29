@@ -58,6 +58,9 @@ public sealed class StdTypes
     /// <summary>`Nullable(T)`: a `T` or nothing. `?T` is `Nullable(T)`.</summary>
     public PrimitiveStruct Nullable { get; }
 
+    /// <summary>`Range(T)`: what `start..end:step` is, a sequence of integers of type `T`.</summary>
+    public PrimitiveStruct Range { get; }
+
     /// <summary>
     /// `UnsafePtr(T)`: an unmanaged pointer to a `T`, as in `T*` of .NET (`void*` is `UnsafePtr(Opaque)`). It is not a `Ref(T)` and never
     /// converts to one: only `null` is a value of it for now; what else it does (dereference, index, convert) will be intrinsic functions.
@@ -83,6 +86,7 @@ public sealed class StdTypes
         Failable = new PrimitiveStruct("Failable", [Parameter("type", Type)]);
         Nullable = new PrimitiveStruct("Nullable", [Parameter("type", Type)]);
         UnsafePtr = new PrimitiveStruct("UnsafePtr", [Parameter("type", Type)]);
+        Range = new PrimitiveStruct("Range", [Parameter("type", Type)]);
         NaturalInteger = new PrimitiveStruct("NaturalInteger", [Parameter("signed", Bool)]);
         NativeInteger = new PrimitiveStruct("NativeInteger", [Parameter("signed", Bool)]);
 
@@ -126,7 +130,7 @@ public sealed class StdTypes
     public IEnumerable<IMember> All =>
     [
         Bool, Char, String, Void, Opaque, NoReturn, Label, Type, AnyType,
-        NaturalInteger, NativeInteger, Integer, Float, Const, Ref, Failable, Nullable, UnsafePtr,
+        NaturalInteger, NativeInteger, Integer, Float, Const, Ref, Failable, Nullable, UnsafePtr, Range,
     ];
 
     /// <summary>`definition(argument)` as an expression, for a pseudotype that modifies a type (`Const`, `Ref`, `Failable`).</summary>
@@ -153,6 +157,12 @@ public sealed class StdTypes
 
     /// <summary>The type `UnsafePtr(T)`.</summary>
     public ITypeRef UnsafePtrOf(ITypeRef pointee) => OfType(UnsafePtr, pointee);
+
+    /// <summary>The type `Range(T)`.</summary>
+    public ITypeRef RangeOf(ITypeRef element) => OfType(Range, element);
+
+    /// <summary>Whether a type is `Range(T)`; `element` is `T` as written.</summary>
+    public bool IsRange(ITypeRef? type, out ITypeRef element) => TryUnary(type, Range, out element);
 
     /// <summary>Whether a type is `UnsafePtr(T)`; `pointee` is `T` as written.</summary>
     public bool IsUnsafePtr(ITypeRef? type, out ITypeRef pointee) => TryUnary(type, UnsafePtr, out pointee);

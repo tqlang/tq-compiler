@@ -91,7 +91,8 @@ internal sealed partial class TypeChecker
 
             case IrConvert conversion:
                 CheckValueType(conversion.toType);
-                return (conversion with { Expression = Visit(conversion.Expression) },
+                // `f() as T` says which overload by return is wanted.
+                return (conversion with { Expression = VisitExpecting(conversion.Expression, Expectation.Of(TypeFromExpression(conversion.toType))) },
                     TypeFromExpression(conversion.toType));
 
             case IrAccess access:
@@ -174,6 +175,12 @@ internal sealed partial class TypeChecker
                     Error("This value is already in another arm of the 'match'", pattern.Location);
 
                 var visitedPattern = Visit(pattern);
+                if (pattern is IrRange)
+                {
+                    Error("A range cannot be the pattern of a 'case' yet", pattern.Location);
+                    continue;
+                }
+
                 if (visitedPattern is IrComptimeBool boolean && !booleans.Add(boolean.Value))
                     Error("This value is already in another arm of the 'match'", pattern.Location);
 
@@ -283,17 +290,90 @@ internal sealed partial class TypeChecker
         return literals.OfType<BigInteger>().Count(value => value >= low && value <= high) == high - low + 1;
     }
 
-    /// <summary>`a .. b`: both ends are integers, and the first is not after the last.</summary>
+    /// <summary>The step is an `int`, whatever the type of the ends; what fits in 32 bits with a sign goes without `as`.</summary>
+    private IrExpression ConvertStep(IrExpression step)
+    {
+        var wanted = new StructTypeReference(CompilerStd.Types.Natural(true));
+        var small = new StructTypeReference(CompilerStd.Types.IntegerOf(true, 32));
+
+        if (TypeOf(step) is { } own && ConversionRules.IsInteger(own)
+            && (own.Equals(small) || ConversionRules.ClassifyWidening(own, small, conversions.Abi).Kind != MatchKind.None)
+            && TypeExpressionOf(wanted, step.Location) is { } written)
+        {
+            var converted = new IrConvert(step.Location, step, written);
+            types.Set(converted, wanted);
+            return converted;
+        }
+
+        return Coerce(step, wanted, null, "the step of a range");
+    }
+
+    /// <summary>
+    /// A range as a value: a `Range(T)`, where `T` is the integer type its ends share (`int` if both are literals).
+    /// </summary>
     private (IrExpression, ITypeRef?) VisitRange(IrRange range)
     {
-        var from = Visit(range.From);
-        var to = Visit(range.To);
-        CheckPositionIndices([from, to]);
+        var visited = VisitRangeParts(range);
 
-        if (from is IrComptimeInt { BigInteger: var first } && to is IrComptimeInt { BigInteger: var last } && first > last)
-            Error($"The range '{first} .. {last}' ends before it starts (both ends are included)", range.Location);
+        ITypeRef? element = null;
+        foreach (var end in new[] { visited.From, visited.To })
+        {
+            if (end == null) continue;
 
-        return (range with { From = from, To = to }, null);
+            var type = TypeOf(end);
+            if (type == null || !IsIntegerValue(type)) return (visited, null);
+
+            var common = element == null ? type : ConversionRules.Common(element, type, conversions.Abi);
+            if (common == null)
+            {
+                Error($"The ends of a range must have the same type, not '{TypeFormatter.Format(element!)}' and " +
+                      $"'{TypeFormatter.Format(type)}'{Environment.NewLine}Convert one of them with `as`", range.Location);
+                return (visited, null);
+            }
+
+            element = common;
+        }
+
+        if (element is null or ComptimeIntegerTypeRef) element = new StructTypeReference(CompilerStd.Types.Natural(true));
+
+        // A literal has to fit the type of the other end: `n..300` with a `u8 n`.
+        foreach (var end in new[] { visited.From, visited.To })
+        {
+            if (end is IrComptimeInt && TypeOf(end) is ComptimeIntegerTypeRef
+                && ConversionRules.ClassifyLiteral(end, element, conversions.Abi).Kind == MatchKind.None)
+                Error($"The end of the range does not fit in '{TypeFormatter.Format(element)}'", end.Location);
+        }
+
+        return (visited, CompilerStd.Types.RangeOf(element));
+    }
+
+    private static bool IsIntegerValue(ITypeRef type) => ConversionRules.IsInteger(type) || type is ComptimeIntegerTypeRef;
+
+    /// <summary>The ends and the step of a range: integers, and a step that goes from the start towards the end.</summary>
+    private IrRange VisitRangeParts(IrRange range)
+    {
+        var from = range.From != null ? Visit(range.From) : null;
+        var to = range.To != null ? Visit(range.To) : null;
+        var step = range.Step != null ? Visit(range.Step) : null;
+
+        foreach (var end in new[] { from, to })
+        {
+            if (end != null && TypeOf(end) is { } type && !IsIntegerValue(type))
+                Error($"The ends of a range must be integers, not '{TypeFormatter.Format(type)}'", end.Location);
+        }
+
+        BigInteger? direction = step == null ? 1 : step is IrComptimeInt { BigInteger: var written } ? written : null;
+        if (direction is { IsZero: true }) Error("The step of a range cannot be 0", step!.Location);
+
+        // `..end` starts at 0.
+        BigInteger? first = from == null ? 0 : from is IrComptimeInt { BigInteger: var start } ? start : null;
+        if (to is IrComptimeInt { BigInteger: var last } && first is { } begin && direction is { IsZero: false } towards
+            && begin != last && (last > begin) != (towards > 0))
+            Error($"The range from {begin} to {last} cannot be walked with a step of {towards}", range.Location);
+
+        if (step != null) step = ConvertStep(step);
+
+        return range with { From = from, To = to, Step = step };
     }
 
     /// <summary>`&array`: a slice that refers to the array, so what is written through one is seen by the other.</summary>
@@ -301,6 +381,7 @@ internal sealed partial class TypeChecker
     {
         var operand = Visit(addressOf.Operand);
         var visited = addressOf with { Operand = operand };
+        CheckNotReadOnly(operand, "referenced with '&'");
 
         switch (TypeOf(operand))
         {
@@ -460,6 +541,14 @@ internal sealed partial class TypeChecker
         var declaredType = assign.Target is IrLocal { type: { } typeWritten } declaring && !NeedsInferredType(declaring)
             ? TypeFromExpression(WithoutConst(typeWritten)!)
             : null;
+        // So is one assigned to what already exists (`x = f()`), whose type is looked at first.
+        IrExpression? target = null;
+        if (declaredType == null && assign.Target is IrAccess or IrReference && IsCallOrTry(assign.Source))
+        {
+            target = VisitTarget(assign.Target);
+            declaredType = TypeOf(target);
+        }
+
         var source = declaredType != null ? VisitExpecting(assign.Source, Expectation.Of(declaredType)) : Visit(assign.Source);
         var sourceType = TypeOf(source);
 
@@ -473,9 +562,8 @@ internal sealed partial class TypeChecker
                 types.Set(local, DefaultTypeOf(sourceType));
         }
 
-        _targetNext = assign.Target is IrAccess or IrReference;
-        var target = Visit(assign.Target);
-        _targetNext = false;
+        target ??= VisitTarget(assign.Target);
+        if (assign.Target is not IrLocal) CheckNotReadOnly(target, "assigned");
 
         if (PropertyOf(target) is { } written) return WriteProperty(assign, target, source, written);
 
@@ -499,6 +587,17 @@ internal sealed partial class TypeChecker
         }
 
         return (assign with { Target = target, Source = source }, targetType);
+    }
+
+    private static bool IsCallOrTry(IrExpression expression) =>
+        expression is IrCall or IrUnary { Operator: UnaryOperator.Try, Operand: IrCall };
+
+    private IrExpression VisitTarget(IrExpression written)
+    {
+        _targetNext = written is IrAccess or IrReference;
+        var target = Visit(written);
+        _targetNext = false;
+        return target;
     }
 
     private (IrExpression, ITypeRef?) VisitCall(IrCall call)

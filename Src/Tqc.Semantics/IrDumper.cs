@@ -419,6 +419,15 @@ public sealed class IrDumper
                 break;
             }
 
+            case IrFor @for:
+            {
+                var variables = @for.Index != null ? $"{@for.Item.name}, {@for.Index.name}" : @for.Item.name;
+                Line($"for ({variables} in {Expr(@for.Collection)}) {{{at}");
+                Nested(@for.Body);
+                Line("}");
+                break;
+            }
+
             case IrBreak:
                 Line($"break{at}");
                 break;
@@ -580,7 +589,10 @@ public sealed class IrDumper
                 return Typed(test, $"{(test.SameType ? "is.exact" : "is")}({Expr(test.Value)}, {TypeExpr(test.Type)})");
 
             case IrRange range:
-                return Typed(range, $"range({Expr(range.From)}, {Expr(range.To)})");
+                var rangeStart = range.From != null ? Expr(range.From) : "0";
+                var rangeEnd = range.To != null ? Expr(range.To) : "*";
+                var rangeStep = range.Step != null ? $", {Expr(range.Step)}" : "";
+                return Typed(range, $"range({rangeStart}, {rangeEnd}{rangeStep})");
 
             case IrAddressOf addressOf:
                 return Typed(addressOf, $"addr({Expr(addressOf.Operand)})");

@@ -3,6 +3,16 @@ using Mono.Cecil;
 namespace Tqc.Backend.Cecil;
 
 /// <summary>
+/// Finds what a module refers to in `Tq.Runtime` in the copy the build has, which is not written yet while the code is
+/// emitted; anything else, as Cecil does.
+/// </summary>
+internal sealed class RuntimeResolver(CecilBackend backend) : DefaultAssemblyResolver
+{
+    public override AssemblyDefinition Resolve(AssemblyNameReference name) =>
+        name.Name == TqRuntimeAssembly.Name ? backend.Runtime.Assembly : base.Resolve(name);
+}
+
+/// <summary>
 /// `Tq.Runtime.dll`. What does not depend on the code being compiled is written in C# (the `Tq.Runtime` project) and
 /// built with the compiler, which has it next to itself. A build reads a copy of it, adds the helpers of `Tq.Ops` that
 /// its code needs, and writes the result to its output directory. The file of the compiler is never changed.
@@ -18,6 +28,9 @@ internal sealed class TqRuntimeAssembly
 
     /// <summary>`Tq.Slice&lt;T&gt;`: what `[]T` is.</summary>
     public TypeDefinition Slice { get; }
+
+    /// <summary>`Tq.Range&lt;T&gt;`: what `Range(T)` is.</summary>
+    public TypeDefinition Range { get; }
 
     /// <summary>`Tq.UnsafeOps`: what `Std.Memory.Unsafe` needs more than instructions (`sliceFromPtr`, `alignOf`).</summary>
     public TypeDefinition UnsafeOps { get; }
@@ -51,6 +64,7 @@ internal sealed class TqRuntimeAssembly
         Failable = Require("Failable");
         FailableOf = Require("Failable`1");
         Slice = Require("Slice`1");
+        Range = Require("Range`1");
         Ops = Require("Ops");
         UnsafeOps = Require("UnsafeOps");
         UnsafeAt = UnsafeOps.Methods.FirstOrDefault(method => method.Name == "At" && method.IsStatic && method.Parameters.Count == 3)

@@ -35,9 +35,13 @@ internal sealed partial class TypeChecker(
             roots, (message, location) => diagnostics.ReportError(new TypeError(message, location)));
 
         InheritanceChecker.Check(module.RootNamespace, diagnostics);
+        DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
         new TypeChecker(module.Types, diagnostics, conversions, operators)
             .CheckNamespace(module.RootNamespace, []);
+
+        // After the types of the fields that are declared without one are known.
+        RecursiveStructChecker.Check(module.RootNamespace, diagnostics, value => module.Types.Get(value));
     }
 
     /// <summary>Above zero while something is tried that may fail without it being an error (see Quietly).</summary>
@@ -93,7 +97,9 @@ internal sealed partial class TypeChecker(
 
                 field.Value = PerSizeValue(original.Location, () =>
                 {
-                    var value = Visit(original);
+                    var value = inferring
+                        ? Visit(original)
+                        : VisitExpecting(original, Expectation.Of(ValueTypeOf(declared!, null)));
                     return inferring ? value : Coerce(value, ValueTypeOf(declared!, null), WithoutConst(field.Type!), $"the field '{field.Name}'");
                 });
 
@@ -179,6 +185,8 @@ internal sealed partial class TypeChecker(
         if (function.Body != null)
         {
             CheckBody(function.Body);
+            CheckEveryPathReturns(function, function.Body);
+            new AssignmentChecker(Error, TypeOf).Check(function.Body);
             var lifetimes = new LifetimeChecker(Error);
             lifetimes.Check(function);
             function.DeletedVariables = lifetimes.Deleted;
@@ -261,6 +269,7 @@ internal sealed partial class TypeChecker(
             case IrDelete deleteStatement:
             {
                 var operand = VisitPerSize(deleteStatement.Operand);
+                CheckNotReadOnly(operand, "deleted");
                 var operandType = TypeOf(operand);
                 if (operandType != null && !Destructors.Has(operandType))
                     Error($"'delete' needs a value of a type that has a destructor (or implements 'IDisposable'), not '{TypeFormatter.Format(operandType)}'",
@@ -301,6 +310,9 @@ internal sealed partial class TypeChecker(
 
                 return loop with { Declaration = declaration, Condition = condition, Step = step, Body = body };
             }
+
+            case IrFor loop:
+                return CheckFor(loop);
 
             case IrBreak breakStatement:
                 if (_loopDepth == 0) Error("'break' can only be used inside a loop", breakStatement.Location);

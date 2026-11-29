@@ -203,7 +203,8 @@ internal sealed partial class ModuleEmitter
 
                 var declared = new MethodDefinition(method.Name, attributes, method.ReturnType);
                 foreach (var parameter in method.Parameters)
-                    declared.Parameters.Add(new ParameterDefinition(parameter.Name, ParameterAttributes.None, parameter.ParameterType));
+                    declared.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes, parameter.ParameterType));
+                if (_backend.OutResults.TryGetValue(method, out var outResult)) _backend.OutResults[declared] = outResult;
 
                 var il = declared.Body.GetILProcessor();
                 il.Emit(OpCodes.Ldarg_0);
@@ -232,6 +233,14 @@ internal sealed partial class ModuleEmitter
             body.Emit(OpCodes.Stfld, value);
             body.Emit(OpCodes.Ret);
             box.Methods.Add(constructor);
+
+            // The one of a variable that gets its value later: the struct starts as all zeros.
+            var empty = new MethodDefinition(".ctor", constructor.Attributes, Core("System.Void"));
+            body = empty.Body.GetILProcessor();
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Call, reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters));
+            body.Emit(OpCodes.Ret);
+            box.Methods.Add(empty);
 
             var access = new MethodDefinition(valueName,
                 MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig
