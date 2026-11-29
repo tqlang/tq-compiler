@@ -1,4 +1,5 @@
 using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Tqc.Diagnostics;
 using Tqc.Dotnet.ProgramMembers;
 using Tqc.IR.ProgramMembers;
@@ -97,7 +98,9 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
 
         foreach (var (assembly, name, isEntry) in _emitted)
         {
-            assembly.Write(Path.Combine(directory, name + ".dll"));
+            // The `.pdb` (portable) is next to the `.dll`: where each statement is, the variables and the blocks where they are valid.
+            assembly.Write(Path.Combine(directory, name + ".dll"),
+                new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new PortablePdbWriterProvider() });
             if (isEntry) File.WriteAllText(Path.Combine(directory, name + ".runtimeconfig.json"), RuntimeConfig);
         }
 

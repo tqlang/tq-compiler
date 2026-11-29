@@ -45,6 +45,14 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+## Símbolos de depuração (PDB)
+
+Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`PortablePdbWriterProvider` do Mono.Cecil, `CecilBackend.Write`); `Tq.Runtime.dll` não tem. É o que faz um stack trace do .NET mostrar `in arquivo.tq:line N` e o depurador parar nas linhas do `.tq`:
+
+- **Documentos:** o caminho completo de cada `.tq` e o SHA-256 do seu texto (`ModuleEmitter.DocumentFor`), para o depurador saber que o arquivo que mostra é o que foi compilado.
+- **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. A coluna final usa o fim do `span` do nó, que hoje é o do primeiro token da instrução.
+- **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
+
 ## O módulo Std do compilador
 
 Os tipos primitivos não são intrínsecos: o compilador cria o módulo `Std` (`IR/ProgramMembers/Primitive/CompilerStd.cs`),
