@@ -45,6 +45,14 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+## Símbolos de depuração (PDB)
+
+Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`PortablePdbWriterProvider` do Mono.Cecil, `CecilBackend.Write`); `Tq.Runtime.dll` não tem. É o que faz um stack trace do .NET mostrar `in arquivo.tq:line N` e o depurador parar nas linhas do `.tq`:
+
+- **Documentos:** o caminho completo de cada `.tq` e o SHA-256 do seu texto (`ModuleEmitter.DocumentFor`), para o depurador saber que o arquivo que mostra é o que foi compilado.
+- **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. A coluna final usa o fim do `span` do nó, que hoje é o do primeiro token da instrução.
+- **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
+
 ## O módulo Std do compilador
 
 Os tipos primitivos não são intrínsecos: o compilador cria o módulo `Std` (`IR/ProgramMembers/Primitive/CompilerStd.cs`),
@@ -140,9 +148,12 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   estático. `&array` (`IrAddressOf`) dá o slice que o enxerga, e `a[i..j]` (`IrRange`, **o fim não entra**; `a[..j]` e `a[i..*]` também, sem passo) dá um slice da parte;
   o que se escreve por um aparece no outro. Um array não vira slice sozinho: é preciso o `&` (`&[1, 2]` também vale).
   No .NET, um `[N]T` **local** cujos elementos não guardam referência (inteiros, floats, structs de valor...) é um bloco da pilha: `localloc` no prólogo do método (então um laço não faz a pilha crescer), zerado a cada declaração, e `&a`/`a[i .. j]`
-  são um `Tq.Slice<T>` sobre o bloco (sem cópia); `let b = a` e `a = [..]` copiam para dentro (`Slice<T>.CopyTo`). Campos, globais e locais cujos elementos são referências (`[2]string`) continuam `T[]` gerenciado; `[N]T` de elementos sem referência como **parâmetro ou retorno** é um struct `[InlineArray(N)]` (`Tq.Generated.InlineArray_<T>_<N>`, um por par, `ModuleEmitter.InlineArrayOf`) passado por valor: o argumento (bloco da stack, `T[]` ou slice) é copiado para dentro dele
+  são um `Tq.Slice<T>` sobre o bloco (sem cópia); `let b = a` e `a = [..]` copiam para dentro (`Slice<T>.CopyTo`). Campos, globais e locais cujos elementos são referências (`[2]string`) continuam `T[]` gerenciado; `[N]T` de elementos sem referência como **parâmetro ou retorno** é um struct `[InlineArray(N)]` (`Tq.Generated.InlineArray_N<T>`: uma struct genérica por tamanho, com o tipo do elemento como argumento, `ModuleEmitter.InlineArrayOf`) passado por valor: o argumento (bloco da stack, `T[]` ou slice) é copiado para dentro dele
   (`EmitIntoInlineArray`, `Slice<T>.CopyTo`), então o que a função altera não aparece no chamador; dentro da função o parâmetro é um bloco (o endereço da própria cópia) e `p[i]`, `p.len`, `&p` e `p[a .. b]` funcionam como num local. O que a função devolve é lido por um slice sobre uma cópia temporária do chamador
   (`EmitInlineArrayView`, vale até a função terminar; `&f()` ainda não é aceito pelo verificador de tipos). Com elementos que guardam referência continua `T[]`.
+  **Acesso sem cópia:** `a[i]` de um bloco (stack, campo ou parâmetro) é `UnsafeOps.At<T>(ptr, i, N)` (inline, com checagem de limite) em vez de criar um `Slice<T>` a cada acesso; `a.len` de um array é a constante `N` do tipo; `s[i]`/`s.len` de um slice que é variável usam o endereço da própria variável (`ldloca`/`ldarga`), sem copiá-la; `x == null` e `x ?? y` de um `?T` variável usam o endereço dela; um literal de constantes que preenche um array (`let [4]i32 a = [1, 2, 3, 4]`, `return [7, 8, 9]` de `[3]T`) é gravado direto no bloco ou no `InlineArray`, sem criar o `T[]` para copiar (elementos que não são constantes, como `a = [a[1], a[0]]`, são avaliados todos antes); e uma função não ganha o `throw` de "terminou sem retornar" quando já termina em `ret`/`throw`.
+  **Campos:** um campo `[N]T` **público** (global/`@static` ou de instância, elementos sem referência, não `const`) é o próprio `InlineArray_N<T>` (zerado desde o início, sem alocar no construtor); `p.campo[i]`, `.len`, `&p.campo` e `p.campo = [..]` usam o endereço do campo (`ldflda`/`ldsflda`) preso por uma variável `pinned` durante o método, então não há cópia
+  (um slice guardado depois do método é unsafe, como o escape da stack). Um campo `[N]T` que **não** é público continua um `T[]` criado uma vez, agora `readonly` (a atribuição escreve nos elementos).
   Fora isso, `[N]T` é um `T[]` e `[]T` é um `Tq.Slice<T>` (memória gerenciada, um `Memory<T>`, ou memória bruta, ponteiro e tamanho); ao chamar um método .NET que pede `T[]` o slice vira o array: **o próprio array** se o slice é o array inteiro
   (`Slice<T>.AsArray`, `MemoryMarshal.TryGetArray`: o .NET escreve de volta no slice e nada é copiado) e **uma cópia** se é só uma parte ou se é memória bruta e um `T[]` que o .NET devolve vira `Slice<T>`. Um campo de array sem valor (`let [5]int valores`) ganha a memória no construtor (de instância) ou no inicializador do tipo
   (de namespace/`@static`). Ainda não: parâmetros de array por valor (copiar ao chamar).

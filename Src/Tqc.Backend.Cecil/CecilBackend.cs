@@ -1,4 +1,5 @@
 using Mono.Cecil;
+using Mono.Cecil.Cil;
 using Tqc.Diagnostics;
 using Tqc.Dotnet.ProgramMembers;
 using Tqc.IR.ProgramMembers;
@@ -47,10 +48,10 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
     internal Dictionary<string, TypeDefinition> RefInterfaces { get; } = [];
     internal HashSet<string> RefInterfaceNames { get; } = [];
 
-    /// <summary>The `[InlineArray(N)]` struct of each element type and length (`[N]T` as a parameter or as what a function returns), by `T|N`.</summary>
+    /// <summary>The generic `[InlineArray(N)]` struct of each length (`[N]T` as a parameter or as what a function returns), by `N`.</summary>
     internal Dictionary<string, TypeDefinition> InlineArrays { get; } = [];
 
-    /// <summary>The element and the length of each of those structs, found by the full name of the struct.</summary>
+    /// <summary>The element and the length of each instance of those structs, found by the full name of the type.</summary>
     internal Dictionary<string, (TypeReference Element, int Length)> InlineArrayInfo { get; } = [];
 
     /// <summary>`S.Box`, the class that has the value of each struct of a hierarchy.</summary>
@@ -103,7 +104,9 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
 
         foreach (var (assembly, name, isEntry) in _emitted)
         {
-            assembly.Write(Path.Combine(directory, name + ".dll"));
+            // The `.pdb` (portable) is next to the `.dll`: where each statement is, the variables and the blocks where they are valid.
+            assembly.Write(Path.Combine(directory, name + ".dll"),
+                new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new PortablePdbWriterProvider() });
             if (isEntry) File.WriteAllText(Path.Combine(directory, name + ".runtimeconfig.json"), RuntimeConfig);
         }
 

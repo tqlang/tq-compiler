@@ -109,9 +109,10 @@ internal sealed partial class BodyEmitter
         if (_function is TqDestructor && _function.Owner is TqStruct destroyed)
             _owner.EmitDestructorTail(_il, destroyed, _method.DeclaringType);
 
-        // The end of the function: what a function without `return` at its end gives.
+        // The end of the function: what a function without `return` at its end gives (nothing, where the last thing it does is leave).
         var returnType = ReturnType;
-        if (IsVoid(returnType))
+        if (EndsInLeave()) { }
+        else if (IsVoid(returnType))
             _il.Emit(OpCodes.Ret);
         else if (IsFailable(returnType, out var result) && IsVoid(result))
             EmitDefaultReturn();
@@ -128,7 +129,28 @@ internal sealed partial class BodyEmitter
         DiscardBeforeEarlyReturns();
         CheckProtectedBlocks();
         EmitStackBlocks();
+        FinishDebugInformation();
     }
+
+    /// <summary>
+    /// Whether the code already ends with `ret` or `throw`, so what a function without `return` at its end gives would be
+    /// code that never runs. A mark (`nop`) that no jump goes to is not code after it, and is taken away.
+    /// </summary>
+    private bool EndsInLeave()
+    {
+        var code = _il.Body.Instructions;
+
+        while (code.Count > 1 && code[^1].OpCode == OpCodes.Nop && !IsJumpTarget(code[^1]))
+            _il.Remove(code[^1]);
+
+        return code.Count > 0 && code[^1].OpCode.Code is Code.Ret or Code.Throw;
+    }
+
+    private bool IsJumpTarget(Instruction instruction) =>
+        _il.Body.Instructions.Any(other => ReferenceEquals(other.Operand, instruction) || other.Operand is Instruction[] targets && targets.Contains(instruction))
+        // The start and the end of a protected block are also places that something refers to.
+        || _il.Body.ExceptionHandlers.Any(handler => handler.TryStart == instruction || handler.TryEnd == instruction
+            || handler.HandlerStart == instruction || handler.HandlerEnd == instruction);
 
     // ---- Helpers
 
@@ -441,6 +463,61 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "get_Item", 1));
     }
 
+    /// <summary>
+    /// The address of the `Slice<T>` that `target` is, to call what it has: of the variable itself when it is one (so the slice, which is a struct of
+    /// a few words, is not copied to be read), otherwise of a temporary that has the value.
+    /// </summary>
+    private void EmitSliceAddress(IrExpression target, GenericInstanceType slice)
+    {
+        if (_types.Get(target) is SliceTypeRef
+            && target is IrReference { Reference: LocalReference or ParameterReference or IrField } or IrAccess { access.Reference: IrField })
+        {
+            EmitAddress(target);
+            return;
+        }
+
+        EmitValue(target, slice);
+        var temp = NewTemp(slice);
+        _il.Emit(OpCodes.Stloc, temp);
+        _il.Emit(OpCodes.Ldloca, temp);
+    }
+
+    /// <summary>The `ref T` of the element of a slice (a variable or an expression) that `emitIndex` gives the index of.</summary>
+    private void EmitSliceElement(IrExpression target, GenericInstanceType slice, Action emitIndex)
+    {
+        EmitSliceAddress(target, slice);
+        emitIndex();
+        _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "get_Item", 1));
+    }
+
+    /// <summary>
+    /// The `ref T` of the element of a block of memory (of the stack, of a field, of a parameter) that `emitIndex` gives the index of: its pointer, the index and
+    /// the length that is known, with nothing made in between.
+    /// </summary>
+    private void EmitBlockElement((VariableDefinition Pointer, TypeReference Element, int Length) block, Action emitIndex)
+    {
+        _il.Emit(OpCodes.Ldloc, block.Pointer);
+        emitIndex();
+        _il.Emit(OpCodes.Ldc_I4, block.Length);
+
+        var at = new GenericInstanceMethod(_target.ImportReference(_owner.Backend.Runtime.UnsafeAt));
+        at.GenericArguments.Add(block.Element);
+        _il.Emit(OpCodes.Call, at);
+    }
+
+    /// <summary>The length that the type of an array variable or parameter says, without making the array or reading it (nothing else of it is used).</summary>
+    private int? KnownLengthOf(IrExpression expression)
+    {
+        if (_types.Get(expression) is not ArrayTypeRef { Length: > 0 and var length }) return null;
+
+        return expression switch
+        {
+            IrReference { Reference: LocalReference } or IrLocal => length,
+            IrReference { Reference: ParameterReference parameter } when !GenericParameterTypeRef.IsTypeParameter(parameter.Parameter) => length,
+            _ => null,
+        };
+    }
+
     /// <summary>The length, as an `int`, of the array or the `Slice<T>` on the stack.</summary>
     private TypeReference EmitLength(TypeReference actual)
     {
@@ -569,6 +646,9 @@ internal sealed partial class BodyEmitter
         if (expression is IrReference { Reference: ParameterReference parameter } && !GenericParameterTypeRef.IsTypeParameter(parameter.Parameter))
             return ParameterBlockOf(ParameterOf(parameter.Parameter));
 
+        if (expression is IrReference { Reference: IrField { Field: TqField bare } }) return FieldBlockOf(bare, null);
+        if (expression is IrAccess { access.Reference: IrField { Field: TqField member } } access) return FieldBlockOf(member, access.baseExpr);
+
         var local = expression switch
         {
             IrLocal declared => declared,
@@ -579,6 +659,39 @@ internal sealed partial class BodyEmitter
         if (local == null) return null;
         GetLocal(local);
         return _stackLocals.TryGetValue(local, out var block) ? block : null;
+    }
+
+    /// <summary>
+    /// The memory of a field that is an `[InlineArray]` (a public `[N]T`): its address, kept pinned for as long as the method runs (an instance of a class
+    /// may be moved by the garbage collector), as the pointer of a block. The address is taken where this is called, so what it is used for follows at once.
+    /// </summary>
+    private (VariableDefinition Pointer, TypeReference Element, int Length)? FieldBlockOf(TqField field, IrExpression? baseExpr)
+    {
+        if (!_owner.Backend.Definitions.TryGetValue(field, out var definition) || definition is not FieldDefinition { HasConstant: false } fieldDefinition
+            || !IsInlineArray(fieldDefinition.FieldType, out var info))
+            return null;
+
+        var pinned = new VariableDefinition(new PinnedType(new ByReferenceType(fieldDefinition.FieldType)));
+        _il.Body.Variables.Add(pinned);
+
+        if (fieldDefinition.IsStatic)
+        {
+            _il.Emit(OpCodes.Ldsflda, _owner.Use(fieldDefinition));
+        }
+        else
+        {
+            EmitFieldReceiver(baseExpr, fieldDefinition.DeclaringType);
+            var host = TqHost(baseExpr, fieldDefinition.DeclaringType);
+            _il.Emit(OpCodes.Ldflda, host != null ? OnHost(_owner.Use(fieldDefinition), host) : _owner.Use(fieldDefinition));
+        }
+
+        _il.Emit(OpCodes.Stloc, pinned);
+        _il.Emit(OpCodes.Ldloc, pinned);
+        _il.Emit(OpCodes.Conv_U);
+
+        var pointer = NewTemp(new PointerType(info.Element));
+        _il.Emit(OpCodes.Stloc, pointer);
+        return (pointer, info.Element, info.Length);
     }
 
     /// <summary>The `Slice<T>` over a block of the stack, with the pointer and the length of the array.</summary>
@@ -680,6 +793,7 @@ internal sealed partial class BodyEmitter
         if (!local.IsReadOnly && type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
         {
             var pointer = NewTemp(new PointerType(storage.ElementType));
+            NameVariable(pointer, local.name);
             _locals[local] = pointer;
             _stackLocals[local] = (pointer, storage.ElementType, blockLength);
             return pointer;
@@ -687,6 +801,7 @@ internal sealed partial class BodyEmitter
 
         var variable = NewTemp(type);
         _locals[local] = variable;
+        NameVariable(variable, local.name);
 
         if (type.IsValueType && _owner.Backend.RefBoxes.TryGetValue(type.FullName, out var boxType))
             _boxedLocals[local] = NewTemp(_owner.Use(boxType));
@@ -899,12 +1014,42 @@ internal sealed partial class BodyEmitter
 
     // ---- Statements
 
+    /// <summary>A statement, and where it is in the source: the debugger steps from one statement to the next.</summary>
     private void EmitStatement(IrNode node)
+    {
+        if (node is IrBody body)
+        {
+            EmitBlock(body);
+            return;
+        }
+
+        var start = _il.Body.Instructions.Count;
+        EmitStatementCode(node);
+
+        // `if` and `while` mark their condition (what the debugger stops at), a `size` choice is what it chooses, and the destruction that
+        // is added at the end of a block is code that the programmer did not write.
+        switch (node)
+        {
+            case IrIf or IrWhile or IrSizeChoiceStatement: break;
+            case IrDestroy: MarkHidden(start); break;
+            default: MarkStatement(start, node.location); break;
+        }
+    }
+
+    /// <summary>The statements of a block `{ }`: the variables that it declares are valid there.</summary>
+    private void EmitBlock(IrBody body)
+    {
+        var scope = BeginScope();
+        foreach (var child in body.Children) EmitStatement(child);
+        EndScope(scope);
+    }
+
+    private void EmitStatementCode(IrNode node)
     {
         switch (node)
         {
             case IrBody body:
-                foreach (var child in body.Children) EmitStatement(child);
+                EmitBlock(body);
             break;
 
             case IrReturnStatement @return:
@@ -963,7 +1108,9 @@ internal sealed partial class BodyEmitter
     {
         var otherwise = _il.Create(OpCodes.Nop);
 
+        var conditionStart = _il.Body.Instructions.Count;
         EmitValue(statement.Condition, Core("System.Boolean"));
+        MarkStatement(conditionStart, statement.Condition.Location);
         _il.Emit(OpCodes.Brfalse, otherwise);
         EmitStatement(statement.Then);
 
@@ -989,6 +1136,7 @@ internal sealed partial class BodyEmitter
         if (loop.Declaration != null) EmitDiscard(loop.Declaration);
 
         _il.Append(start);
+        MarkStatement(_il.Body.Instructions.Count - 1, loop.Condition.Location);
         EmitValue(loop.Condition, Core("System.Boolean"));
         _il.Emit(OpCodes.Brfalse, end);
 
@@ -1233,6 +1381,31 @@ internal sealed partial class BodyEmitter
     /// <summary>The expression as a value of the expected type (converted if it takes a conversion).</summary>
     private TypeReference EmitValue(IrExpression expression, TypeReference? expected)
     {
+        // `[a, b, c]` of constants where an `[InlineArray]` is wanted: the value is made with its elements stored in place, with no array in between.
+        if (expression is IrArray { Elements: var constants } && constants.Length > 0 && constants.All(IsConstantElement)
+            && IsInlineArray(expected, out var wanted) && wanted.Length == constants.Length)
+        {
+            var value = NewTemp(expected!);
+            for (var i = 0; i < constants.Length; i++)
+            {
+                _il.Emit(OpCodes.Ldloca, value);
+                if (i != 0)
+                {
+                    _il.Emit(OpCodes.Ldc_I4, i);
+                    _il.Emit(OpCodes.Conv_I);
+                    _il.Emit(OpCodes.Sizeof, wanted.Element);
+                    _il.Emit(OpCodes.Mul);
+                    _il.Emit(OpCodes.Add);
+                }
+
+                EmitValue(constants[i], wanted.Element);
+                _il.Emit(OpCodes.Stobj, wanted.Element);
+            }
+
+            _il.Emit(OpCodes.Ldloc, value);
+            return expected!;
+        }
+
         var actual = Emit(expression, expected);
         if (actual == null)
         {
@@ -1432,6 +1605,7 @@ internal sealed partial class BodyEmitter
         }
 
         var runtime = _owner.Backend.Runtime;
+        if (IsInlineArray(type, out var inlineArray)) type = EmitInlineArrayView(type, inlineArray);
 
         switch (type)
         {
@@ -1680,6 +1854,25 @@ internal sealed partial class BodyEmitter
             return null;
         }
 
+        // An element read from memory that is known (a block) or from a slice that is a variable: its address, without making or copying a slice.
+        if (!IsSlicing(index))
+        {
+            if (StackBlockOf(index.Target) is { } memory)
+            {
+                EmitBlockElement(memory, () => EmitValue(index.Indices[0], Core("System.Int32")));
+                _il.Emit(OpCodes.Ldobj, memory.Element);
+                return memory.Element;
+            }
+
+            if (_types.Get(index.Target) is SliceTypeRef elementOf)
+            {
+                var sliceOf = _owner.SliceOf(_owner.MapType(elementOf.Element, index.Location));
+                EmitSliceElement(index.Target, sliceOf, () => EmitValue(index.Indices[0], Core("System.Int32")));
+                _il.Emit(OpCodes.Ldobj, sliceOf.GenericArguments[0]);
+                return sliceOf.GenericArguments[0];
+            }
+        }
+
         var target = Emit(index.Target, null);
         if (IsInlineArray(target, out var inlineTarget)) target = EmitInlineArrayView(target!, inlineTarget);
 
@@ -1783,7 +1976,24 @@ internal sealed partial class BodyEmitter
 
             // `slice.len`: the length of the array, as an `int`.
             case UnsolvedRef { Value: "len" } when _types.Get(access.baseExpr) is SliceTypeRef or ArrayTypeRef:
+            {
+                // The length of an array is in its type; that of a slice that is a variable is read from the variable.
+                if (KnownLengthOf(access.baseExpr) is { } known)
+                {
+                    _il.Emit(OpCodes.Ldc_I4, known);
+                    return Core("System.Int32");
+                }
+
+                if (_types.Get(access.baseExpr) is SliceTypeRef lengthOf)
+                {
+                    var sliceOf = _owner.SliceOf(_owner.MapType(lengthOf.Element, access.Location));
+                    EmitSliceAddress(access.baseExpr, sliceOf);
+                    _il.Emit(OpCodes.Ldfld, _owner.SliceLength(sliceOf));
+                    return Core("System.Int32");
+                }
+
                 return EmitLength(EmitValue(access.baseExpr, null));
+            }
 
             default:
                 Report($"'{access.access.Reference}' cannot be used as a value in .NET yet", access.Location);
@@ -1809,6 +2019,9 @@ internal sealed partial class BodyEmitter
                     EmitConstant(fieldDefinition.Constant, location);
                     return fieldDefinition.FieldType;
                 }
+
+                // The memory of an `[InlineArray]` field is not copied out of it: what is read is a slice over it.
+                if (IsInlineArray(fieldDefinition.FieldType, out _) && FieldBlockOf(field, baseExpr) is { } fieldBlock) return EmitBlockSlice(fieldBlock);
 
                 if (fieldDefinition.IsStatic)
                 {
@@ -1990,9 +2203,7 @@ internal sealed partial class BodyEmitter
     {
         if (StackBlockOf(index.Target) is { } block)
         {
-            var blockSlice = _owner.SliceOf(block.Element);
-            EmitBlockSlice(block);
-            EmitElementAddress(blockSlice, () => EmitValue(index.Indices[0], Core("System.Int32")));
+            EmitBlockElement(block, () => EmitValue(index.Indices[0], Core("System.Int32")));
             return true;
         }
 
@@ -2001,8 +2212,7 @@ internal sealed partial class BodyEmitter
             case SliceTypeRef sliceType:
             {
                 var slice = _owner.SliceOf(_owner.MapType(sliceType.Element, index.Location));
-                EmitValue(index.Target, slice);
-                EmitElementAddress(slice, () => EmitValue(index.Indices[0], Core("System.Int32")));
+                EmitSliceElement(index.Target, slice, () => EmitValue(index.Indices[0], Core("System.Int32")));
                 return true;
             }
 
@@ -2401,6 +2611,20 @@ internal sealed partial class BodyEmitter
             return Core("System.Boolean");
         }
 
+        // A `?T` that is a variable is asked from the variable itself, which is not copied.
+        if (other is IrReference { Reference: LocalReference or ParameterReference } && TypeOfNode(other) is { } heldType && IsNullableValue(heldType, out var held))
+        {
+            EmitAddress(other);
+            _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", held, "get_HasValue", 0));
+            if (equal)
+            {
+                _il.Emit(OpCodes.Ldc_I4_0);
+                _il.Emit(OpCodes.Ceq);
+            }
+
+            return Core("System.Boolean");
+        }
+
         var type = EmitValue(other, null);
         if (IsNullableValue(type, out var nullable))
         {
@@ -2438,6 +2662,26 @@ internal sealed partial class BodyEmitter
     /// <summary>`a ?? b`: the value of `a` if it has one, `b` if not (which is only evaluated then).</summary>
     private TypeReference EmitCoalesce(IrBinary binary)
     {
+        // A `?T` that is a variable is asked and read from the variable itself, which is not copied.
+        if (binary.Left is IrReference { Reference: LocalReference or ParameterReference } && TypeOfNode(binary.Left) is { } leftType
+            && IsNullableValue(leftType, out var held))
+        {
+            var heldInner = held.GenericArguments[0];
+            var otherwise = _il.Create(OpCodes.Nop);
+            var done = _il.Create(OpCodes.Nop);
+
+            EmitAddress(binary.Left);
+            _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", held, "get_HasValue", 0));
+            _il.Emit(OpCodes.Brfalse, otherwise);
+            EmitAddress(binary.Left);
+            _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", held, "get_Value", 0));
+            _il.Emit(OpCodes.Br, done);
+            _il.Append(otherwise);
+            EmitValue(binary.Right, heldInner);
+            _il.Append(done);
+            return heldInner;
+        }
+
         var type = EmitValue(binary.Left, null);
         var end = _il.Create(OpCodes.Nop);
 
@@ -4168,7 +4412,7 @@ internal sealed partial class BodyEmitter
     private TypeReference? EmitAssign(IrAssign assign, bool discard)
     {
         // The array of a block of the stack: `a = [1, 2]` writes the elements into it, and so does the declaration (the block is zeroed first).
-        if (StackBlockOf(assign.Target) is { } block && _types.Get(assign.Source) is ArrayTypeRef) return EmitBlockAssign(assign, block, discard);
+        if (_types.Get(assign.Source) is ArrayTypeRef && StackBlockOf(assign.Target) is { } block) return EmitBlockAssign(assign, block, discard);
 
         var target = ResolveTarget(assign.Target);
         if (target == null) return null;
@@ -4200,9 +4444,49 @@ internal sealed partial class BodyEmitter
         return target.Type;
     }
 
+    /// <summary>
+    /// `[a, b, c]` of constants that fills an array of the same length, as the elements of a block of memory: each is stored where it goes, so the array
+    /// that would be made to be copied does not exist. (Elements that are read from the array that is written, as in `a = [a[1], a[0]]`, are not constants:
+    /// they are all evaluated before the first is stored.)
+    /// </summary>
+    private bool TryEmitConstantElements(IrExpression source, (VariableDefinition Pointer, TypeReference Element, int Length) block)
+    {
+        if (source is not IrArray { Elements: var elements } || elements.Length != block.Length || !elements.All(IsConstantElement)) return false;
+
+        for (var i = 0; i < elements.Length; i++)
+        {
+            _il.Emit(OpCodes.Ldloc, block.Pointer);
+            if (i != 0)
+            {
+                _il.Emit(OpCodes.Ldc_I4, i);
+                _il.Emit(OpCodes.Conv_I);
+                _il.Emit(OpCodes.Sizeof, block.Element);
+                _il.Emit(OpCodes.Mul);
+                _il.Emit(OpCodes.Add);
+            }
+
+            EmitValue(elements[i], block.Element);
+            _il.Emit(OpCodes.Stobj, block.Element);
+        }
+
+        return true;
+    }
+
+    /// <summary>A literal, as written or as the type checker gave it the type of the elements (a conversion of a literal).</summary>
+    private static bool IsConstantElement(IrExpression element) =>
+        element is IrComptimeInt or IrComptimeDecimal or IrComptimeBool or IrConvert { Expression: IrComptimeInt or IrComptimeDecimal or IrComptimeBool };
+
     private TypeReference? EmitBlockAssign(IrAssign assign, (VariableDefinition Pointer, TypeReference Element, int Length) block, bool discard)
     {
         var slice = _owner.SliceOf(block.Element);
+
+        // Constants that are all of the array are stored in it.
+        if (TryEmitConstantElements(assign.Source, block))
+        {
+            SetAlive(assign.Target, true);
+            return discard ? null : EmitBlockSlice(block);
+        }
+
         var source = NewTemp(slice);
 
         // The source is evaluated first (a block that is declared in a loop may be the one it is read from).
@@ -4317,11 +4601,7 @@ internal sealed partial class BodyEmitter
                     var slice = _owner.SliceOf(_owner.MapType(sliceType.Element, index.Location));
                     var elementType = slice.GenericArguments[0];
                     return new Target(elementType, 1,
-                        () =>
-                        {
-                            EmitValue(index.Target, slice);
-                            EmitElementAddress(slice, () => EmitValue(index.Indices[0], Core("System.Int32")));
-                        },
+                        () => EmitSliceElement(index.Target, slice, () => EmitValue(index.Indices[0], Core("System.Int32"))),
                         () => _il.Emit(OpCodes.Stobj, elementType),
                         () => _il.Emit(OpCodes.Ldobj, elementType)
                     );
@@ -4329,13 +4609,8 @@ internal sealed partial class BodyEmitter
 
                 if (StackBlockOf(index.Target) is { } blockTarget)
                 {
-                    var blockSlice = _owner.SliceOf(blockTarget.Element);
                     return new Target(blockTarget.Element, 1,
-                        () =>
-                        {
-                            EmitBlockSlice(blockTarget);
-                            EmitElementAddress(blockSlice, () => EmitValue(index.Indices[0], Core("System.Int32")));
-                        },
+                        () => EmitBlockElement(blockTarget, () => EmitValue(index.Indices[0], Core("System.Int32"))),
                         () => _il.Emit(OpCodes.Stobj, blockTarget.Element),
                         () => _il.Emit(OpCodes.Ldobj, blockTarget.Element)
                     );
