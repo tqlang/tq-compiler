@@ -148,9 +148,14 @@ internal sealed class TqLanguageServer : LanguageServer
     protected override async Task<Location[]?> DefinitionAsync(TextDocumentIdentifier document, Position position)
     {
         if (IndexOf(await SettledPathAsync(document)) is not { } file) return null;
-        if (file.UseAt(position) is not { Targets.Length: > 0 } use) return null;
+        if (file.UseAt(position) is { Targets.Length: > 0 } use)
+            return [.. use.Targets.Select(target => new Location(DocumentUri.FromPath(target.File), target.NameRange))];
 
-        return [.. use.Targets.Select(target => new Location(DocumentUri.FromPath(target.File), target.NameRange))];
+        // On the name where something is declared the answer is that same place, as editors expect.
+        if (file.DeclarationAt(position) is { } declaration)
+            return [new Location(DocumentUri.FromPath(declaration.File), declaration.NameRange)];
+
+        return null;
     }
 
     protected override async Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document)
