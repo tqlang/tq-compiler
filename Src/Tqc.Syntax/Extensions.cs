@@ -103,7 +103,7 @@ internal static class Extensions
         
         public static SourceSpan FirstAndLastNotNull(params SyntaxNode?[] nodes)
         {
-            var n1 = nodes.LastOrDefault(e => e != null);
+            var n1 = nodes.FirstOrDefault(e => e != null);
             if (n1 == null) throw new NullReferenceException("All nodes are null");
             
             var n2 = nodes.LastOrDefault(e => e != null);
