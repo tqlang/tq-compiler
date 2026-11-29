@@ -24,7 +24,7 @@ namespace Tqc.Backend.Cecil;
 /// A literal has no type of its own: it takes the one that is expected where it is used. An operand is converted to
 /// the type of the operation. `a + b` is checked (it throws on overflow); `+%`, `-%` and `*%` wrap.
 /// </summary>
-internal sealed class BodyEmitter
+internal sealed partial class BodyEmitter
 {
     private readonly ModuleEmitter _owner;
     private readonly TqFunction _function;
@@ -117,6 +117,7 @@ internal sealed class BodyEmitter
             _owner.EmitStub(_il, $"Tq: '{_function.Name}' reached its end without returning a value");
 
         EmitStackBlocks();
+        FinishDebugInformation();
     }
 
     /// <summary>
@@ -734,6 +735,7 @@ internal sealed class BodyEmitter
         if (type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
         {
             var pointer = NewTemp(new PointerType(storage.ElementType));
+            NameVariable(pointer, local.name);
             _locals[local] = pointer;
             _stackLocals[local] = (pointer, storage.ElementType, blockLength);
             return pointer;
@@ -741,6 +743,7 @@ internal sealed class BodyEmitter
 
         var variable = NewTemp(type);
         _locals[local] = variable;
+        NameVariable(variable, local.name);
 
         if (type.IsValueType && _owner.Backend.RefBoxes.TryGetValue(type.FullName, out var boxType))
             _boxedLocals[local] = NewTemp(_owner.Use(boxType));
@@ -942,12 +945,42 @@ internal sealed class BodyEmitter
 
     // ---- Statements
 
+    /// <summary>A statement, and where it is in the source: the debugger steps from one statement to the next.</summary>
     private void EmitStatement(IrNode node)
+    {
+        if (node is IrBody body)
+        {
+            EmitBlock(body);
+            return;
+        }
+
+        var start = _il.Body.Instructions.Count;
+        EmitStatementCode(node);
+
+        // `if` and `while` mark their condition (what the debugger stops at), a `size` choice is what it chooses, and the destruction that
+        // is added at the end of a block is code that the programmer did not write.
+        switch (node)
+        {
+            case IrIf or IrWhile or IrSizeChoiceStatement: break;
+            case IrDestroy: MarkHidden(start); break;
+            default: MarkStatement(start, node.location); break;
+        }
+    }
+
+    /// <summary>The statements of a block `{ }`: the variables that it declares are valid there.</summary>
+    private void EmitBlock(IrBody body)
+    {
+        var scope = BeginScope();
+        foreach (var child in body.Children) EmitStatement(child);
+        EndScope(scope);
+    }
+
+    private void EmitStatementCode(IrNode node)
     {
         switch (node)
         {
             case IrBody body:
-                foreach (var child in body.Children) EmitStatement(child);
+                EmitBlock(body);
             break;
 
             case IrReturnStatement @return:
@@ -1002,7 +1035,9 @@ internal sealed class BodyEmitter
     {
         var otherwise = _il.Create(OpCodes.Nop);
 
+        var conditionStart = _il.Body.Instructions.Count;
         EmitValue(statement.Condition, Core("System.Boolean"));
+        MarkStatement(conditionStart, statement.Condition.Location);
         _il.Emit(OpCodes.Brfalse, otherwise);
         EmitStatement(statement.Then);
 
@@ -1028,6 +1063,7 @@ internal sealed class BodyEmitter
         if (loop.Declaration != null) EmitDiscard(loop.Declaration);
 
         _il.Append(start);
+        MarkStatement(_il.Body.Instructions.Count - 1, loop.Condition.Location);
         EmitValue(loop.Condition, Core("System.Boolean"));
         _il.Emit(OpCodes.Brfalse, end);
 

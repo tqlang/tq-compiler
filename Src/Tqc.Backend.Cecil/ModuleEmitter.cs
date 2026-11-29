@@ -82,6 +82,33 @@ internal sealed partial class ModuleEmitter
 
     internal CecilBackend Backend => _backend;
 
+    private readonly Dictionary<string, Document?> _documents = [];
+
+    /// <summary>
+    /// The source file of the debug information: its full path and the SHA-256 of its text, which the debugger uses to know that the file it
+    /// shows is the one that was compiled. Null for a location that is not a file.
+    /// </summary>
+    internal Document? DocumentFor(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        if (_documents.TryGetValue(path, out var known)) return known;
+
+        Document? document = null;
+        try
+        {
+            var full = Path.GetFullPath(path);
+            document = new Document(full) { Type = DocumentType.Text, HashAlgorithm = DocumentHashAlgorithm.SHA256 };
+            if (File.Exists(full)) document.Hash = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(full));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            document = null;
+        }
+
+        _documents[path] = document;
+        return document;
+    }
+
     internal ModuleDefinition Module => _module;
     internal TqModule Tq => _tq;
 
