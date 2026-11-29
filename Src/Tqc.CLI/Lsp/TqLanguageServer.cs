@@ -6,6 +6,9 @@ using LspRange = Tqc.Lsp.Protocol.Types.Range;
 
 namespace Tqc.CLI.Lsp;
 
+/// <summary>What the editor shows about a document: `Level` is `ok`, `warning` or `error`; `Message` says what is wrong.</summary>
+internal sealed record ProjectStatus(string Uri, string Level, string? Message);
+
 /// <summary>
 /// The language server of Tq, `tqc lsp`. It talks to the editor through the standard input and output, and analyses the project
 /// of the files the editor has open (the nearest `build.toml` above each one, or the file of `--build-file`) each time they change.
@@ -42,6 +45,9 @@ internal sealed class TqLanguageServer : LanguageServer
     // What the editor asks about the names of each file. The last analysis with no syntax errors: the outline stays
     // while a line is half written, a little out of place, rather than going away.
     private readonly Dictionary<string, FileIndex> _index = [];
+
+    // The problems the user was already told about, so the same one does not come up on each change.
+    private readonly HashSet<string> _warned = [];
     private static readonly TimeSpan TokensTimeout = TimeSpan.FromSeconds(10);
 
     private TqLanguageServer(Stream input, Stream output, string? buildFile) : base(input, output) => _buildFile = buildFile;
@@ -182,6 +188,17 @@ internal sealed class TqLanguageServer : LanguageServer
         return text;
     }
 
+    /// <summary>Tells the editor how the project of a document is: the status of the document, and a message the first time there is something wrong.</summary>
+    private async Task ReportAsync(string documentPath, string level, string? message)
+    {
+        await NotifyAsync("tq/status", new ProjectStatus(DocumentUri.FromPath(documentPath), level, message));
+
+        if (message == null) return;
+        bool first;
+        lock (_warned) first = _warned.Add($"{documentPath}|{message}");
+        if (first) await ShowMessageAsync(level == "error" ? MessageType.Error : MessageType.Warning, message);
+    }
+
     private string? FindBuildFile(string documentPath)
     {
         if (_buildFile != null) return _buildFile;
@@ -197,7 +214,18 @@ internal sealed class TqLanguageServer : LanguageServer
     private void Schedule(string documentPath)
     {
         var buildFile = FindBuildFile(documentPath);
-        if (buildFile == null) return;
+        if (buildFile == null)
+        {
+            _ = ReportAsync(documentPath, "warning",
+                $"No '{DefaultBuildFile}' was found above '{Path.GetFileName(documentPath)}', so it is not analysed. " +
+                "Put one in a folder above it, or set 'tq.server.buildFile'.");
+            return;
+        }
+        if (!File.Exists(buildFile))
+        {
+            _ = ReportAsync(documentPath, "warning", $"The build file '{buildFile}' does not exist. Check the setting 'tq.server.buildFile'.");
+            return;
+        }
 
         CancellationTokenSource source;
         lock (_scheduled)
@@ -224,10 +252,18 @@ internal sealed class TqLanguageServer : LanguageServer
             try { result = _analyser.Analyse(buildFile, ReadFile); }
             catch (Exception exception)
             {
-                // A crash of the compiler on code that is half written is not something to tell the user about each time.
                 await LogAsync(MessageType.Error, $"Could not analyse '{buildFile}': {exception}");
+
+                // The build file is wrong (not valid, a module that does not exist), or the compiler failed: either way the user needs to know.
+                var message = $"Could not analyse the project '{Path.GetFileName(buildFile)}': {exception.Message.Split('\n')[0]}";
+                foreach (var document in OpenDocumentsOf(buildFile)) await ReportAsync(document, "error", message);
                 return;
             }
+
+            foreach (var document in OpenDocumentsOf(buildFile))
+                if (result.Files.Contains(document)) await ReportAsync(document, "ok", null);
+                else await ReportAsync(document, "warning",
+                    $"'{Path.GetFileName(document)}' is not in any module of '{Path.GetFileName(buildFile)}', so it is not analysed. Check the 'path' of its module.");
 
             lock (_tokens)
             {
@@ -252,6 +288,13 @@ internal sealed class TqLanguageServer : LanguageServer
                     if (_settled.TryGetValue(buildFile, out var settled)) settled.TrySetResult();
                 }
         }
+    }
+
+    private string[] OpenDocumentsOf(string buildFile)
+    {
+        string[] documents;
+        lock (_documentsLock) documents = [.. _documents.Keys];
+        return [.. documents.Where(document => FindBuildFile(document) == buildFile).Select(Path.GetFullPath)];
     }
 
     private string ReadFile(string path)

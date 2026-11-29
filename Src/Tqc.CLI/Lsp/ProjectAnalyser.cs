@@ -11,8 +11,9 @@ namespace Tqc.CLI.Lsp;
 
 /// <param name="Diagnostics">What is wrong with the project.</param>
 /// <param name="Tokens">The semantic tokens of each file (by full path); empty when the syntax has errors.</param>
+/// <param name="Files">The files (by full path) of the modules of the project, even when they have syntax errors.</param>
 /// <param name="Index">The outline, the declarations and the uses of names of each file; empty when the syntax has errors.</param>
-internal sealed record AnalysisResult(DiagnosticBag Diagnostics, Dictionary<string, SemanticToken[]> Tokens, Dictionary<string, FileIndex> Index);
+internal sealed record AnalysisResult(DiagnosticBag Diagnostics, Dictionary<string, SemanticToken[]> Tokens, Dictionary<string, FileIndex> Index, HashSet<string> Files);
 
 /// <summary>
 /// What `build_toml` does up to the end of the type checking, with no output: parses the modules of a project and reports what is
@@ -53,6 +54,7 @@ internal sealed class ProjectAnalyser
         var diagnostics = new DiagnosticBag();
         Dictionary<ModuleDefinition, IModule> map = [];
         List<SyntaxNamespaceContainer> roots = [];
+        HashSet<string> files = [];
 
         foreach (var definition in order)
         {
@@ -72,8 +74,9 @@ internal sealed class ProjectAnalyser
                 case null:
                 {
                     var module = Parse(definition, diagnostics, readFile, out var root);
+                    foreach (var file in FilesOf(root)) files.Add(Path.GetFullPath(file));
                     // With syntax errors there is nothing reliable to check.
-                    if (module == null) return new AnalysisResult(diagnostics, [], []);
+                    if (module == null) return new AnalysisResult(diagnostics, [], [], files);
                     roots.Add(root);
 
                     var view = definition.Name == CompilerStd.ModuleName ? SemanticAnalyser.MergeStd(module, diagnostics) : module;
@@ -97,8 +100,11 @@ internal sealed class ProjectAnalyser
             foreach (var (file, fileTokens) in SemanticTokenCollector.Collect(root, recorder))
                 tokens[file] = fileTokens;
 
-        return new AnalysisResult(diagnostics, tokens, new SymbolCollector(readFile).Collect(roots, recorder));
+        return new AnalysisResult(diagnostics, tokens, new SymbolCollector(readFile).Collect(roots, recorder), files);
     }
+
+    private static IEnumerable<string> FilesOf(SyntaxNamespaceContainer container) =>
+        container.Trees.Select(tree => tree.FilePath).Concat(container.Namespaces.SelectMany(FilesOf));
 
     private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile, out SyntaxNamespaceContainer root)
     {

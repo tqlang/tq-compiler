@@ -58,6 +58,13 @@ public abstract class LanguageServer
     protected Task PublishDiagnosticsAsync(string uri, Types.Diagnostic[] diagnostics) =>
         _connection.NotifyAsync("textDocument/publishDiagnostics", new PublishDiagnosticsParams(uri, diagnostics));
 
+    /// <summary>Sends a notification of the server's own, which the editor handles if its client knows `method`.</summary>
+    protected Task NotifyAsync<TParams>(string method, TParams parameters) => _connection.NotifyAsync(method, parameters);
+
+    /// <summary>A message the editor shows to the user.</summary>
+    protected Task ShowMessageAsync(MessageType type, string message) =>
+        _connection.NotifyAsync("window/showMessage", new ShowMessageParams(type, message));
+
     protected Task LogAsync(MessageType type, string message) =>
         _connection.NotifyAsync("window/logMessage", new LogMessageParams(type, message));
 }
