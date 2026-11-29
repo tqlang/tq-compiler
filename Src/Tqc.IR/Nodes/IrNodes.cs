@@ -40,6 +40,19 @@ public record IrWhile(
     IrStatement Body
 ) : IrStatement(Location);
 
+/// <summary>
+/// `for item, index in collection`: runs the body once for each element, in order. It stays like this down to the backend,
+/// as each target has its own way to iterate. The collection is evaluated once; `Item` and `Index` are read-only and get
+/// their values before each turn.
+/// </summary>
+public record IrFor(
+    SourceLocation Location,
+    IrExpression Collection,
+    IrLocal Item,
+    IrLocal? Index,
+    IrStatement Body
+) : IrStatement(Location);
+
 /// <summary>`break`: leaves the closest loop.</summary>
 public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null) : IrStatement(Location);
 
@@ -83,7 +96,11 @@ public record IrSliceTypeModifier(SourceLocation Location, IrExpression subtype)
 public record IrArrayTypeModifier(SourceLocation Location, IrExpression Length, IrExpression subtype) : IrExpression(Location);
 
 /// <summary>`a .. b` in an index: the elements from `a` to `b`, both included.</summary>
-public record IrRange(SourceLocation Location, IrExpression From, IrExpression To) : IrExpression(Location);
+/// <summary>
+/// A range: from `From` (0 if there is none) up to, but without, `To` (no end if there is none), `Step` at a time (1 if
+/// there is none).
+/// </summary>
+public record IrRange(SourceLocation Location, IrExpression? From, IrExpression? To, IrExpression? Step) : IrExpression(Location);
 
 /// <summary>
 /// An arm of `match`: no patterns is `default`. `Body` is an expression or an `IrBody`. The type checker fills `Conditions`: for each
@@ -130,7 +147,11 @@ public record IrComptimeBool(SourceLocation Location, bool Value) : IrValue(Loca
 /// <summary>`null`: nothing, for a `?T`.</summary>
 public record IrNull(SourceLocation Location) : IrValue(Location);
 
-public record IrLocal(SourceLocation Location, IrExpression? type, string name) : IrValue(Location); 
+public record IrLocal(SourceLocation Location, IrExpression? type, string name) : IrValue(Location)
+{
+    /// <summary>A variable the code cannot write, as the ones a `for` declares: it does not own the value it holds.</summary>
+    public bool IsReadOnly { get; init; }
+} 
 
 public sealed record IrStringConstant(SourceLocation Location, string Value) : IrExpression(Location);
 public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location);

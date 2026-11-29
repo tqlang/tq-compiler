@@ -33,8 +33,11 @@ internal sealed partial class TypeChecker
     {
         private readonly List<DestructionScope> _scopes = [];
 
+        private TqFunction _function = null!;
+
         public void Function(TqFunction function)
         {
+            _function = function;
             var parameters = new List<Owned>();
             foreach (var parameter in function.Parameters ?? [])
             {
@@ -105,6 +108,10 @@ internal sealed partial class TypeChecker
                 case IrWhile loop:
                     return loop with { Body = Branch(loop.Body, true) };
 
+                // The variables of a `for` do not own their values, so nothing destroys them.
+                case IrFor loop:
+                    return loop with { Body = Branch(loop.Body, true) };
+
                 case IrReturnStatement returnStatement:
                 {
                     var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList()).ToArray();
@@ -141,6 +148,10 @@ internal sealed partial class TypeChecker
 
                 case IrLocal local:
                     Declare(local);
+
+                    // It has no value yet, so it is only destroyed if one was assigned: the backend keeps a flag, as for `delete`.
+                    if (LifetimeChecker.VariableKey(local) is { } unassigned && IsOwned(unassigned))
+                        _function.DeletedVariables.Add(unassigned);
                     return local;
 
                 case IrAssign { Target: IrLocal local } assign:

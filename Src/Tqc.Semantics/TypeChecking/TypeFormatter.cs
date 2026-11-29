@@ -31,6 +31,9 @@ internal static class TypeFormatter
             case var _ when types.IsFailable(type, out var result):
                 return "!" + Format(result);
 
+            case var _ when types.IsRange(type, out var counted):
+                return $"Range({Format(counted)})";
+
             case var _ when types.IsNullable(type, out var value):
                 return "?" + Format(value);
 

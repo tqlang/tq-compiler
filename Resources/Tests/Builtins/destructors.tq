@@ -33,12 +33,12 @@ struct Tally {
 func onDestroyed(*Object sender, *EventArgs args) { destroyed = destroyed + 1 }
 
 func endOfFunction(int amount) {
-    let Tally value
+    let value = new Tally()
     value.amount = amount
 }
 
 func beforeReturn(int amount) int {
-    let Tally value
+    let value = new Tally()
     value.amount = amount
     return amount * 2
 }
@@ -71,24 +71,24 @@ struct Heir extends Seven {
 }
 
 func makeTally(int amount) Tally {
-    let Tally result
+    let result = new Tally()
     result.amount = amount
     return result
 }
 
 func pairOf() {
-    let Pair pair
+    let pair = new Pair()
     pair.first.amount = 1
     pair.second.amount = 2
 }
 
 func ownerOf() {
-    let Owner owner
+    let owner = new Owner()
     owner.part.amount = 3
 }
 
 func heirOf() {
-    let Heir heir
+    let heir = new Heir()
 }
 
 func byValue(Tally value) {
@@ -104,7 +104,7 @@ func ofClass(int id) {
     Test.newTestUnit("Builtins - destructors - delete calls the destructor of a struct")
     {
         destroyed = 0
-        let Tally first
+        let first = new Tally()
         first.amount = 3
         Test.assert(destroyed, 0)
 
@@ -144,11 +144,11 @@ func ofClass(int id) {
     Test.newTestUnit("Builtins - destructors - a deleted variable is alive again when it is assigned")
     {
         destroyed = 0
-        let Tally value
+        let value = new Tally()
         value.amount = 2
         delete value
 
-        let Tally other
+        let other = new Tally()
         other.amount = 5
         value = other
         delete value
@@ -159,12 +159,12 @@ func ofClass(int id) {
     {
         destroyed = 0
         let int turn = 0
-        let Tally value
+        let value = new Tally()
         value.amount = 1
         while turn < 3 {
             delete value
             turn = turn + 1
-            let Tally next
+            let next = new Tally()
             next.amount = turn
             value = next
         }
@@ -176,7 +176,7 @@ func ofClass(int id) {
     Test.newTestUnit("Builtins - destructors - both branches delete the variable")
     {
         destroyed = 0
-        let Tally value
+        let value = new Tally()
         value.amount = 7
         let int choice = 1
         if choice == 1 {
@@ -209,14 +209,14 @@ func ofClass(int id) {
         let int turn = 0
         while turn < 3 {
             turn = turn + 1
-            let Tally value
+            let value = new Tally()
             value.amount = turn
         }
         Test.assert(destroyed, 123)
 
         destroyed = 0
         while true {
-            let Tally value
+            let value = new Tally()
             value.amount = 5
             break
         }
@@ -226,9 +226,9 @@ func ofClass(int id) {
     Test.newTestUnit("Builtins - destructors - a new value destroys the one the variable has")
     {
         destroyed = 0
-        let Tally value
+        let value = new Tally()
         value.amount = 1
-        let Tally other
+        let other = new Tally()
         other.amount = 2
         value = other
         Test.assert(destroyed, 1)
@@ -237,7 +237,7 @@ func ofClass(int id) {
     Test.newTestUnit("Builtins - destructors - a parameter by value is destroyed by the function, and so is what was passed")
     {
         destroyed = 0
-        let Tally value
+        let value = new Tally()
         value.amount = 3
         byValue(value)
         Test.assert(destroyed, 83)
@@ -289,7 +289,7 @@ func ofClass(int id) {
 }
 
 func endOfFunctionDeleted() {
-    let Tally value
+    let value = new Tally()
     value.amount = 5
     delete value
 }

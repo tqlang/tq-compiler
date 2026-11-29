@@ -89,6 +89,17 @@ internal static class ConversionRules
                 return new ArgumentMatch(MatchKind.Convert, inner.Cost + Wrapping, inner.Via, true);
         }
 
+        // A range that is written there takes the type it is given, like a literal: `let Range(u8) r = 0..10`.
+        if (argumentNode is IrRange range && types.IsRange(argument, out var own) && types.IsRange(parameter, out var asked))
+        {
+            IrExpression[] ends = [..new[] { range.From, range.To }.OfType<IrExpression>()];
+            var fits = ends.All(end => end is IrComptimeInt)
+                ? ends.All(end => ClassifyLiteral(end, asked, conversions.Abi).Kind != MatchKind.None)
+                : ClassifyWidening(own, asked, conversions.Abi).Kind != MatchKind.None;
+
+            return fits ? Convert(Wrapping) : ArgumentMatch.None;
+        }
+
         if (argument is ComptimeIntegerTypeRef) return ClassifyLiteral(argumentNode, parameter, conversions.Abi);
         if (argument is ComptimeDecimalTypeRef)
             return TryFloat(parameter, out var floatBits) ? Convert(floatBits == 64 ? DecimalToF64 : DecimalToOtherFloat) : ArgumentMatch.None;
@@ -308,10 +319,10 @@ internal static class ConversionRules
         return true;
     }
 
-    private static ITypeRef Unwrap(ITypeRef type) => CompilerStd.Types.IsRef(type, out var inner) ? inner : type;
+    internal static ITypeRef Unwrap(ITypeRef type) => CompilerStd.Types.IsRef(type, out var inner) ? inner : type;
 
     /// <summary>The type constructor or type behind a type: `List` for `List(i32)`.</summary>
-    private static object? DefinitionOf(ITypeRef type) => type switch
+    internal static object? DefinitionOf(ITypeRef type) => type switch
     {
         StructTypeReference { Struct: GenericInstance { Definition: var definition } } => definition,
         StructTypeReference { Struct: var structure } => structure,
@@ -320,7 +331,7 @@ internal static class ConversionRules
     };
 
     /// <summary>The base and interfaces of a type of .NET, with the arguments of the type in place of its own parameters.</summary>
-    private static IEnumerable<ITypeRef> ParentsOf(ITypeRef type)
+    internal static IEnumerable<ITypeRef> ParentsOf(ITypeRef type)
     {
         IEnumerable<ITypeRef?> declared = DefinitionOf(type) switch
         {
@@ -337,7 +348,7 @@ internal static class ConversionRules
         }
     }
 
-    private static ArgumentMatch ClassifyWidening(ITypeRef argument, ITypeRef parameter, TargetAbi abi)
+    internal static ArgumentMatch ClassifyWidening(ITypeRef argument, ITypeRef parameter, TargetAbi abi)
     {
         if (TryInteger(argument, out var fromSigned, out var fromBits) && TryInteger(parameter, out var toSigned, out var toBits))
         {

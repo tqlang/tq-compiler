@@ -1,0 +1,234 @@
+from Std import { Test }
+from Std.Types import { Range }
+
+struct Page {
+    let Range(int) lines = 0..3
+}
+
+func sumRange(Range(int) range) int {
+    let int total = 0
+    for i in range {
+        total = total + i
+    }
+    return total
+}
+
+func firstTen() Range(int) => ..10
+
+func countOf(Range(u8) range) int {
+    let int count = 0
+    for i in range count++
+    return count
+}
+
+let int rangesTaken = 0
+
+func nextRange() Range(int) {
+    rangesTaken++
+    return 0..2
+}
+
+func partOf([]int items, Range(int) range) []int => items[range]
+
+# What the range walks, written one after the other: `1 2 3`.
+func walk(Range(int) range) string {
+    let string text = ""
+    for i in range {
+        if text == "" text = "\{i}"
+        else text = text + " \{i}"
+    }
+    return text
+}
+
+@public func testRanges() {
+    Test.newTestUnit("Builtins - ranges - the end is not included")
+    {
+        let int count = 0
+        for i in 0..10 count++
+        Test.assert(count, 10)
+        Test.assert(walk(2..5), "2 3 4")
+        Test.assert(walk(2 .. 5), "2 3 4")
+        Test.assert(walk(3..3), "")
+    }
+
+    Test.newTestUnit("Builtins - ranges - without a start it starts at 0")
+    {
+        Test.assert(walk(..4), "0 1 2 3")
+        Test.assert(walk(..7:3), "0 3 6")
+        Test.assert(sumRange(firstTen()), 45)
+    }
+
+    Test.newTestUnit("Builtins - ranges - step")
+    {
+        Test.assert(walk(1..10:3), "1 4 7")
+        Test.assert(walk(1..11:3), "1 4 7 10")
+        Test.assert(walk(5..0:-1), "5 4 3 2 1")
+        Test.assert(walk(5..-5:-4), "5 1 -3")
+
+        let int start = 2
+        let int end = 9
+        let int step = 3
+        Test.assert(walk(start..end:step), "2 5 8")
+        Test.assert(walk(start - 1..end - 1:step - 1), "1 3 5 7")
+
+        # The direction of a step that is only known when running decides what is empty.
+        step = -1
+        Test.assert(walk(start..end:step), "")
+        Test.assert(walk(end..start:step), "9 8 7 6 5 4 3")
+    }
+
+    Test.newTestUnit("Builtins - ranges - without an end")
+    {
+        let int last = 0
+        for i in 3..* {
+            if i == 7 break
+            last = i
+        }
+        Test.assert(last, 6)
+
+        for i in 0..*:5 {
+            if i > 20 break
+            last = i
+        }
+        Test.assert(last, 20)
+    }
+
+    Test.newTestUnit("Builtins - ranges - the last values of a type do not wrap around")
+    {
+        Test.assert(countOf(0..255), 255)
+        Test.assert(countOf(250..255:10), 1)
+        Test.assert(countOf(250..*), 6)
+        Test.assert(countOf(0..*:100), 3)
+
+        let i8 low = -128
+        let int count = 0
+        for i in low..*:100 count++
+        Test.assert(count, 3)
+        for i in 127 as i8..low:-100 count++
+        Test.assert(count, 6)
+
+        let u32 high = 4294967290
+        count = 0
+        for i in high..* count++
+        Test.assert(count, 6)
+
+        # The step is an `int`; a smaller integer type goes without `as`.
+        let i32 sized = -2
+        let i8 small = -3
+        count = 0
+        for i in 10..0:sized count++
+        for i in 10..0:small count++
+        Test.assert(count, 9)
+
+        count = 0
+        let u64 wide = 10
+        for i in wide..0:-3 count++
+        Test.assert(count, 4)
+    }
+
+    Test.newTestUnit("Builtins - ranges - index")
+    {
+        let int total = 0
+        for value, index in 10..40:10 {
+            total = total + value * index
+        }
+        Test.assert(total, 80)
+    }
+
+    Test.newTestUnit("Builtins - ranges - a range is a value")
+    {
+        let range = 1..4
+        Test.assert(sumRange(range), 6)
+        Test.assert(sumRange(range), 6)
+
+        let Range(i64) wide = 0..*:2
+        Test.assert("\{wide}", "0..*:2")
+        Test.assert("\{range}", "1..4")
+
+        range = ..3:1
+        Test.assert("\{range}", "0..3")
+
+        let Page page = new Page()
+        Test.assert(sumRange(page.lines), 3)
+        page.lines = 4..6
+        Test.assert(sumRange(page.lines), 9)
+    }
+
+    Test.newTestUnit("Builtins - ranges - the ends are evaluated once")
+    {
+        let int next = 0
+        let int turns = 0
+        for i in next++..next + 3 turns++
+        Test.assert(turns, 4)
+        Test.assert(next, 1)
+    }
+
+    Test.newTestUnit("Builtins - ranges - in a while, a step needs parentheses")
+    {
+        let int turns = 0
+        while let r = (0..6:2) : turns < 2 : turns++ {
+            Test.assert(sumRange(r), 6)
+        }
+        Test.assert(turns, 2)
+
+        # Without them the colon is the one of the `while`.
+        let int limit = 3
+        let int i = 0
+        while let all = 0..limit : i < limit : i++ {
+            Test.assert(sumRange(all), 3)
+        }
+        Test.assert(i, 3)
+
+        # Inside parentheses the colon is the one of the range: `0..2:2` is only 0.
+        while sumRange(0..i:2) > 0 : i-- {
+        }
+        Test.assert(i, 2)
+    }
+
+    Test.newTestUnit("Builtins - ranges - slicing")
+    {
+        let [5]int numbers = [10, 20, 30, 40, 50]
+        let []int start = numbers[..2]
+        let []int rest = numbers[2..*]
+        let []int middle = numbers[1..4]
+        let []int none = numbers[5..*]
+
+        Test.assert("\{start}", "[10, 20]")
+        Test.assert("\{rest}", "[30, 40, 50]")
+        Test.assert("\{middle}", "[20, 30, 40]")
+        Test.assert(none.len, 0)
+        Test.assert("\{rest[1..*]}", "[40, 50]")
+
+        let int from = 3
+        Test.assert("\{numbers[from..*]}", "[40, 50]")
+        Test.assert("\{numbers[..from]}", "[10, 20, 30]")
+        Test.assert(numbers[from..from].len, 0)
+    }
+
+    Test.newTestUnit("Builtins - ranges - slicing with a range that is a value")
+    {
+        let [5]int numbers = [10, 20, 30, 40, 50]
+        let middle = 1..4
+        let []int part = numbers[middle]
+        Test.assert("\{part}", "[20, 30, 40]")
+        Test.assert("\{part[..2]}", "[20, 30]")
+        Test.assert("\{partOf(&numbers, 3..*)}", "[40, 50]")
+        Test.assert("\{partOf(&numbers, ..2)}", "[10, 20]")
+        Test.assert(partOf(&numbers, 5..*).len, 0)
+
+        # The ends can be of any integer type.
+        let u8 low = 2
+        let Range(i64) wide = 0..2
+        Test.assert("\{numbers[low..*]}", "[30, 40, 50]")
+        Test.assert("\{numbers[wide]}", "[10, 20]")
+
+        # It is the same memory.
+        part[0] = 21
+        Test.assert(numbers[1], 21)
+        numbers[middle][1] = 31
+        Test.assert(part[1], 31)
+
+        Test.assert(numbers[nextRange()].len, 2)
+        Test.assert(rangesTaken, 1)
+    }
+}

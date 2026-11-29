@@ -40,6 +40,9 @@ internal sealed partial class BodyEmitter
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
     private readonly Stack<Instruction> _breakTargets = new();
 
+    /// <summary>Where each path that leaves the function from the middle of an expression begins.</summary>
+    private readonly List<Instruction> _earlyReturns = [];
+
     public BodyEmitter(ModuleEmitter owner, TqFunction function, MethodDefinition method, ILProcessor il)
     {
         _owner    = owner;
@@ -107,7 +110,7 @@ internal sealed partial class BodyEmitter
             _owner.EmitDestructorTail(_il, destroyed, _method.DeclaringType);
 
         // The end of the function: what a function without `return` at its end gives (nothing, where the last thing it does is leave).
-        var returnType = _method.ReturnType;
+        var returnType = ReturnType;
         if (EndsInLeave()) { }
         else if (IsVoid(returnType))
             _il.Emit(OpCodes.Ret);
@@ -116,6 +119,15 @@ internal sealed partial class BodyEmitter
         else
             _owner.EmitStub(_il, $"Tq: '{_function.Name}' reached its end without returning a value");
 
+        if (_exit != null)
+        {
+            _il.Append(_exit);
+            if (_exitValue != null) _il.Emit(OpCodes.Ldloc, _exitValue);
+            EmitReturnValue();
+        }
+
+        DiscardBeforeEarlyReturns();
+        CheckProtectedBlocks();
         EmitStackBlocks();
         FinishDebugInformation();
     }
@@ -135,7 +147,10 @@ internal sealed partial class BodyEmitter
     }
 
     private bool IsJumpTarget(Instruction instruction) =>
-        _il.Body.Instructions.Any(other => ReferenceEquals(other.Operand, instruction) || other.Operand is Instruction[] targets && targets.Contains(instruction));
+        _il.Body.Instructions.Any(other => ReferenceEquals(other.Operand, instruction) || other.Operand is Instruction[] targets && targets.Contains(instruction))
+        // The start and the end of a protected block are also places that something refers to.
+        || _il.Body.ExceptionHandlers.Any(handler => handler.TryStart == instruction || handler.TryEnd == instruction
+            || handler.HandlerStart == instruction || handler.HandlerEnd == instruction);
 
     // ---- Helpers
 
@@ -202,16 +217,34 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Newarr, array.ElementType);
     }
 
-    /// <summary>The values of the constants that are not literals, which the type initializer gives, in the order they are written.</summary>
-    internal void EmitStaticInitializers(List<(TqField Field, FieldDefinition Definition)> pending)
+    /// <summary>
+    /// The values the static fields start with, which the type initializer gives, in the order they are written. Returns
+    /// the first and last instruction of each one, so that they can be put in the order they need each other.
+    /// </summary>
+    internal List<(FieldDefinition Field, Instruction First, Instruction Last)> EmitStaticInitializers(
+        List<(TqField Field, FieldDefinition Definition)> pending)
     {
-        foreach (var (field, definition) in pending.OrderBy(item => item.Field.SourceLocation.span.LineStart)
+        var parts = new List<(FieldDefinition, Instruction, Instruction)>();
+        foreach (var (field, definition) in pending.OrderBy(item => item.Field.SourceLocation.filePath, StringComparer.Ordinal)
+                     .ThenBy(item => item.Field.SourceLocation.span.LineStart)
                      .ThenBy(item => item.Field.SourceLocation.span.ColStart))
         {
-            if (field.Value != null) EmitValue(field.Value, definition.FieldType);
-            else EmitNewArray(field, definition.FieldType);
-            _il.Emit(OpCodes.Stsfld, definition);
+            var first = _il.Create(OpCodes.Nop);
+            _il.Append(first);
+
+            var host = TqHost(null, definition.DeclaringType);
+            var fieldType = host != null ? Instantiate(definition.FieldType, [], host.GenericArguments) : definition.FieldType;
+            if (field.Value != null) EmitValue(field.Value, fieldType);
+            else EmitNewArray(field, fieldType);
+            _il.Emit(OpCodes.Stsfld, host != null ? OnHost(_owner.Use(definition), host) : _owner.Use(definition));
+
+            // What ends a protected region of the value ends here, whatever comes after.
+            var last = _il.Create(OpCodes.Nop);
+            _il.Append(last);
+            parts.Add((definition, first, last));
         }
+
+        return parts;
     }
 
     private VariableDefinition NewTemp(TypeReference type)
@@ -504,8 +537,32 @@ internal sealed partial class BodyEmitter
         return Core("System.Int32");
     }
 
-    /// <summary>`slice[from .. to]` (both included): the `Slice<T>` on the stack, or the array, as the part that starts at `from`.</summary>
-    private TypeReference EmitSliceOf(TypeReference actual, IrRange range)
+    /// <summary>A range as a value: a new `Tq.Range<T>`.</summary>
+    private TypeReference? EmitRange(IrRange range)
+    {
+        if (_types.Get(range) is not { } type || _owner.MapType(type, range.Location) is not GenericInstanceType host)
+        {
+            Report("The type of this range is not known", range.Location);
+            return null;
+        }
+
+        var element = host.GenericArguments[0];
+        var int32 = Core("System.Int32");
+
+        if (range.From != null) EmitValue(range.From, element);
+        else EmitValue(new IrComptimeInt(range.Location, 0), element);
+
+        if (range.To != null) EmitValue(range.To, element);
+
+        if (range.Step != null) EmitValue(range.Step, int32);
+        else _il.Emit(OpCodes.Ldc_I4_1);
+
+        _il.Emit(OpCodes.Newobj, _owner.RangeConstructor(host, range.To != null ? 3 : 2));
+        return host;
+    }
+
+    /// <summary>`slice[range]`: the part of the `Slice<T>` on the stack, or of the array, that the range names (`Slice<T>.Part`).</summary>
+    private TypeReference EmitSliceOf(TypeReference actual, IrExpression range)
     {
         GenericInstanceType slice;
         if (actual is ArrayType array)
@@ -519,27 +576,27 @@ internal sealed partial class BodyEmitter
             return actual;
         }
 
-        var int32 = Core("System.Int32");
-        var sliceTemp = NewTemp(slice);
-        var from = NewTemp(int32);
-        var to = NewTemp(int32);
+        // It is called on the address of the slice, which is evaluated before the range.
+        var temp = NewTemp(slice);
+        _il.Emit(OpCodes.Stloc, temp);
+        _il.Emit(OpCodes.Ldloca, temp);
 
-        _il.Emit(OpCodes.Stloc, sliceTemp);
-        EmitValue(range.From, int32);
-        _il.Emit(OpCodes.Stloc, from);
-        EmitValue(range.To, int32);
-        _il.Emit(OpCodes.Stloc, to);
+        if (Emit(range, null) is GenericInstanceType { ElementType.FullName: "Tq.Range`1" } counted)
+        {
+            var part = new GenericInstanceMethod(_owner.SliceMember(slice, "Part", 1));
+            part.GenericArguments.Add(counted.GenericArguments[0]);
+            _il.Emit(OpCodes.Call, part);
+        }
+        else Report("A slice is taken with a range", range.Location);
 
-        _il.Emit(OpCodes.Ldloca, sliceTemp);
-        _il.Emit(OpCodes.Ldloc, from);
-        _il.Emit(OpCodes.Ldloc, to);
-        _il.Emit(OpCodes.Ldloc, from);
-        _il.Emit(OpCodes.Sub);
-        _il.Emit(OpCodes.Ldc_I4_1);
-        _il.Emit(OpCodes.Add);
-        _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "Part", 2));
         return slice;
     }
+
+    /// <summary>Whether an index takes a part of its target (`a[range]`) and not one of its elements.</summary>
+    private bool IsSlicing(IrIndex index) =>
+        index.Indices is [var only]
+        && (only is IrRange || CompilerStd.Types.IsRange(_types.Get(only), out _))
+        && _types.Get(index.Target) is SliceTypeRef or ArrayTypeRef;
 
     private ParameterDefinition ParameterOf(TqParameter parameter)
     {
@@ -732,7 +789,8 @@ internal sealed partial class BodyEmitter
         }
 
         // `[N]T` of unmanaged elements is a block of the stack of the function (`stackalloc`): the variable is a pointer to it.
-        if (type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
+        // A read-only variable has the value it is given as it is: it has no memory of its own.
+        if (!local.IsReadOnly && type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
         {
             var pointer = NewTemp(new PointerType(storage.ElementType));
             NameVariable(pointer, local.name);
@@ -758,15 +816,11 @@ internal sealed partial class BodyEmitter
         return _boxedLocals.GetValueOrDefault(local);
     }
 
-    /// <summary>The `Box` of a struct, with the value of its type zeroed, kept in `box`.</summary>
+    /// <summary>The `Box` of a variable that has no value yet (the struct in it is all zeros), kept in `box`.</summary>
     private void EmitNewBox(VariableDefinition value, VariableDefinition box)
     {
         var boxType = _owner.Backend.RefBoxes[value.VariableType.FullName];
-        var zero = NewTemp(value.VariableType);
-        _il.Emit(OpCodes.Ldloca, zero);
-        _il.Emit(OpCodes.Initobj, value.VariableType);
-        _il.Emit(OpCodes.Ldloc, zero);
-        _il.Emit(OpCodes.Newobj, _owner.Use(boxType.Methods.First(method => method.IsConstructor && method.HasParameters)));
+        _il.Emit(OpCodes.Newobj, _owner.Use(boxType.Methods.First(method => method.IsConstructor && !method.HasParameters)));
         _il.Emit(OpCodes.Stloc, box);
     }
 
@@ -777,15 +831,30 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Callvirt, _owner.Use(_owner.Backend.RefGetters[value.VariableType.FullName]));
     }
 
-    private Target BoxTarget(VariableDefinition value, VariableDefinition box, bool declares) => new(
+    /// <summary>The struct inside the `Box` of a variable: what is assigned is written there, where the references to it see it.</summary>
+    private Target BoxTarget(VariableDefinition value, VariableDefinition box) => new(
         value.VariableType,
         1,
+        () => EmitBoxAddress(value, box),
+        () => _il.Emit(OpCodes.Stobj, value.VariableType),
         () =>
         {
-            if (declares) EmitNewBox(value, box);
             EmitBoxAddress(value, box);
+            _il.Emit(OpCodes.Ldobj, value.VariableType);
+        }
+    );
+
+    /// <summary>A declaration with a value: the value is what the new `Box` is made of.</summary>
+    private Target NewBoxTarget(VariableDefinition value, VariableDefinition box) => new(
+        value.VariableType,
+        0,
+        () => { },
+        () =>
+        {
+            var boxType = _owner.Backend.RefBoxes[value.VariableType.FullName];
+            _il.Emit(OpCodes.Newobj, _owner.Use(boxType.Methods.First(method => method.IsConstructor && method.HasParameters)));
+            _il.Emit(OpCodes.Stloc, box);
         },
-        () => _il.Emit(OpCodes.Stobj, value.VariableType),
         () =>
         {
             EmitBoxAddress(value, box);
@@ -1001,6 +1070,9 @@ internal sealed partial class BodyEmitter
             case IrWhile @while:
                 EmitWhile(@while); break;
 
+            case IrFor @for:
+                EmitFor(@for); break;
+
             case IrBreak @break:
                 if (_breakTargets.Count == 0)
                 {
@@ -1009,7 +1081,8 @@ internal sealed partial class BodyEmitter
                 }
 
                 if (@break.Cleanup != null) foreach (var cleanup in @break.Cleanup) EmitStatement(cleanup);
-                _il.Emit(OpCodes.Br, _breakTargets.Peek());
+                var loopEnd = _breakTargets.Peek();
+                _il.Emit(_leftByBreak.Contains(loopEnd) ? OpCodes.Leave : OpCodes.Br, loopEnd);
             break;
 
             case IrDelete @delete:
@@ -1087,25 +1160,25 @@ internal sealed partial class BodyEmitter
         if (_returnCleanup is { Length: > 0 } cleanup)
         {
             _returnCleanup = null;
-            var held = IsVoid(_method.ReturnType) ? null : NewTemp(_method.ReturnType);
+            var held = IsVoid(ReturnType) ? null : NewTemp(ReturnType);
             if (held != null) _il.Emit(OpCodes.Stloc, held);
             foreach (var statement in cleanup) EmitStatement(statement);
             if (held != null) _il.Emit(OpCodes.Ldloc, held);
         }
 
-        _il.Emit(OpCodes.Ret);
+        EmitReturnValue();
     }
 
     private void EmitReturn(IrReturnStatement statement)
     {
         _returnCleanup = statement.Cleanup;
-        try { EmitReturnValue(statement); }
+        try { EmitReturnStatement(statement); }
         finally { _returnCleanup = null; }
     }
 
-    private void EmitReturnValue(IrReturnStatement statement)
+    private void EmitReturnStatement(IrReturnStatement statement)
     {
-        var returnType = _method.ReturnType;
+        var returnType = ReturnType;
 
         if (statement.ReturnValue == null)
         {
@@ -1150,7 +1223,7 @@ internal sealed partial class BodyEmitter
     /// <summary>The value of `return` with nothing to say: a `Tq.Failable` with no error.</summary>
     private void EmitDefaultReturn()
     {
-        var returnType = _method.ReturnType;
+        var returnType = ReturnType;
         if (IsVoid(returnType))
         {
             EmitRet();
@@ -1162,6 +1235,39 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Initobj, returnType);
         _il.Emit(OpCodes.Ldloc, empty);
         EmitRet();
+    }
+
+    /// <summary>What the function gives: the result of the method, or what it gives through `out`.</summary>
+    private TypeReference ReturnType =>
+        _owner.Backend.OutResults.TryGetValue(_method, out var result) ? result : _method.ReturnType;
+
+    /// <summary>With the value on the stack, returns it.</summary>
+    private void EmitReturnValue()
+    {
+        // Inside a `try` there is no `ret`: the value waits in a variable and the end of the method returns it.
+        if (_protected > 0)
+        {
+            var returned = ReturnType;
+            if (!IsVoid(returned))
+            {
+                _exitValue ??= NewTemp(returned);
+                _il.Emit(OpCodes.Stloc, _exitValue);
+            }
+
+            _il.Emit(OpCodes.Leave, _exit ??= _il.Create(OpCodes.Nop));
+            return;
+        }
+
+        if (_owner.Backend.OutResults.TryGetValue(_method, out var type))
+        {
+            var value = NewTemp(type);
+            _il.Emit(OpCodes.Stloc, value);
+            _il.Emit(OpCodes.Ldarg, _method.Parameters[^1]);
+            _il.Emit(OpCodes.Ldloc, value);
+            _il.Emit(OpCodes.Stobj, type);
+        }
+
+        _il.Emit(OpCodes.Ret);
     }
 
     // ---- Expressions
@@ -1240,6 +1346,7 @@ internal sealed partial class BodyEmitter
             case IrUnary unary: return EmitUnary(unary, expected, discard);
             case IrIndex index: return EmitIndex(index);
             case IrArray array: return EmitArray(array);
+            case IrRange range: return EmitRange(range);
             case IrAddressOf addressOf: return EmitAddressOf(addressOf);
             case IrMatch match: return EmitMatch(match, expected, discard);
             case IrTypeTest test: return EmitTypeTest(test);
@@ -1260,7 +1367,8 @@ internal sealed partial class BodyEmitter
                     _il.Emit(OpCodes.Stloc, variable);
                 }
 
-                SetAlive(local, true);
+                // There is no value to destroy until one is assigned.
+                SetAlive(local, false);
                 return null;
             }
 
@@ -1305,6 +1413,12 @@ internal sealed partial class BodyEmitter
             return expected ?? Core("System.Object");
         }
 
+        return Coerce(actual, expected);
+    }
+
+    /// <summary>With a value of the type `actual` on the stack, makes it one of the expected type.</summary>
+    private TypeReference Coerce(TypeReference actual, TypeReference? expected)
+    {
         if (expected != null && actual.FullName == expected.FullName) return actual;
 
         // An `[InlineArray]` the code reads (what a function returns): a slice over a copy of it that the function has.
@@ -1741,7 +1855,7 @@ internal sealed partial class BodyEmitter
         }
 
         // An element read from memory that is known (a block) or from a slice that is a variable: its address, without making or copying a slice.
-        if (index.Indices[0] is not IrRange)
+        if (!IsSlicing(index))
         {
             if (StackBlockOf(index.Target) is { } memory)
             {
@@ -1762,8 +1876,8 @@ internal sealed partial class BodyEmitter
         var target = Emit(index.Target, null);
         if (IsInlineArray(target, out var inlineTarget)) target = EmitInlineArrayView(target!, inlineTarget);
 
-        if (index.Indices[0] is IrRange range && target != null)
-            return EmitSliceOf(target, range);
+        if (target != null && IsSlicing(index))
+            return EmitSliceOf(target, index.Indices[0]);
 
         if (target is ArrayType array)
         {
@@ -1911,19 +2025,18 @@ internal sealed partial class BodyEmitter
 
                 if (fieldDefinition.IsStatic)
                 {
-                    _il.Emit(OpCodes.Ldsfld, _owner.Use(fieldDefinition));
-                }
-                else
-                {
-                    EmitFieldReceiver(baseExpr, fieldDefinition.DeclaringType);
-
-                    // A field of a generic struct is read through the type with its arguments.
-                    var tqHost = TqHost(baseExpr, fieldDefinition.DeclaringType);
-                    _il.Emit(OpCodes.Ldfld, tqHost != null ? OnHost(_owner.Use(fieldDefinition), tqHost) : _owner.Use(fieldDefinition));
-                    return tqHost != null ? Instantiate(fieldDefinition.FieldType, [], tqHost.GenericArguments) : fieldDefinition.FieldType;
+                    // The one of a generic struct is the one of the type with its arguments.
+                    var staticHost = TqHost(null, fieldDefinition.DeclaringType);
+                    _il.Emit(OpCodes.Ldsfld, staticHost != null ? OnHost(_owner.Use(fieldDefinition), staticHost) : _owner.Use(fieldDefinition));
+                    return staticHost != null ? Instantiate(fieldDefinition.FieldType, [], staticHost.GenericArguments) : fieldDefinition.FieldType;
                 }
 
-                return fieldDefinition.FieldType;
+                EmitFieldReceiver(baseExpr, fieldDefinition.DeclaringType);
+
+                // A field of a generic struct is read through the type with its arguments.
+                var tqHost = TqHost(baseExpr, fieldDefinition.DeclaringType);
+                _il.Emit(OpCodes.Ldfld, tqHost != null ? OnHost(_owner.Use(fieldDefinition), tqHost) : _owner.Use(fieldDefinition));
+                return tqHost != null ? Instantiate(fieldDefinition.FieldType, [], tqHost.GenericArguments) : fieldDefinition.FieldType;
 
             case TqProperty property when _owner.Backend.BackingFields.TryGetValue(property, out var backing):
                 if (backing.IsStatic)
@@ -2065,7 +2178,8 @@ internal sealed partial class BodyEmitter
                 when _owner.Backend.Definitions.TryGetValue(field, out var definition) && definition is FieldDefinition { HasConstant: false } fieldDefinition:
                 if (fieldDefinition.IsStatic)
                 {
-                    _il.Emit(OpCodes.Ldsflda, _owner.Use(fieldDefinition));
+                    var staticHost = TqHost(null, fieldDefinition.DeclaringType);
+                    _il.Emit(OpCodes.Ldsflda, staticHost != null ? OnHost(_owner.Use(fieldDefinition), staticHost) : _owner.Use(fieldDefinition));
                 }
                 else
                 {
@@ -2077,7 +2191,7 @@ internal sealed partial class BodyEmitter
         }
 
         // An element of an array, a slice or a block of the stack: its own address, so that what is written through it stays in place.
-        if (expression is IrIndex { Indices.Length: 1 } element && element.Indices[0] is not IrRange && TryEmitElementAddress(element)) return;
+        if (expression is IrIndex { Indices.Length: 1 } element && !IsSlicing(element) && TryEmitElementAddress(element)) return;
 
         var type = EmitValue(expression, null);
         var copy = NewTemp(type);
@@ -2160,8 +2274,10 @@ internal sealed partial class BodyEmitter
                 {
                     EmitValue(receiver, null);
                     EmitArguments(call.ArgumentsList.arguments, method.Parameters, tq.Parameters);
+                    var through = OutTemp(method, [], null);
                     _il.Emit(OpCodes.Callvirt, _owner.Use(interfaceMethod));
-                    return IsVoid(method.ReturnType) ? null : method.ReturnType;
+                    if (through != null) _il.Emit(OpCodes.Ldloc, through);
+                    return through?.VariableType ?? (IsVoid(method.ReturnType) ? null : method.ReturnType);
                 }
 
                 if (!method.IsStatic) EmitFieldReceiver(receiver, method.DeclaringType);
@@ -2181,8 +2297,14 @@ internal sealed partial class BodyEmitter
                     returned = Instantiate(returned, typeArguments, tqHost?.GenericArguments);
                 }
 
+                var outValue = OutTemp(method, typeArguments, tqHost?.GenericArguments);
                 var instanceOfClass = !method.IsStatic && !method.DeclaringType.IsValueType;
                 _il.Emit(instanceOfClass ? OpCodes.Callvirt : OpCodes.Call, target);
+                if (outValue != null)
+                {
+                    _il.Emit(OpCodes.Ldloc, outValue);
+                    return outValue.VariableType;
+                }
                 return IsVoid(returned) ? null : returned;
             }
 
@@ -2228,6 +2350,22 @@ internal sealed partial class BodyEmitter
                 Report($"The function '{function.Name}' is not emitted, so it cannot be called", call.Location);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// For a method that gives its result through `out`: a local to receive it, whose address is put on the stack as the
+    /// last argument. Null for any other method.
+    /// </summary>
+    private VariableDefinition? OutTemp(MethodDefinition method, List<TypeReference> typeArguments, IList<TypeReference>? hostArguments)
+    {
+        if (!_owner.Backend.OutResults.TryGetValue(method, out var result)) return null;
+
+        var type = Instantiate(result, [], hostArguments);
+        if (typeArguments.Count > 0) type = Instantiate(type, typeArguments, hostArguments);
+
+        var value = NewTemp(type);
+        _il.Emit(OpCodes.Ldloca, value);
+        return value;
     }
 
     /// <summary>
@@ -2584,7 +2722,8 @@ internal sealed partial class BodyEmitter
 
     /// <summary>
     /// `try x`: if the `!T` has an error, the function returns a `!U` with that error; if not, the value is the `T`.
-    /// (The return leaves the stack as it is, so `try` is meant for the start of an expression: `let x = try f()`.)
+    /// `try` can be anywhere in an expression: what was computed before it is thrown away when it returns
+    /// (see DiscardBeforeEarlyReturns).
     /// </summary>
     private TypeReference? EmitTry(IrUnary unary)
     {
@@ -2596,8 +2735,10 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Ldloca, failed);
         _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
         _il.Emit(OpCodes.Brfalse, ok);
+        _earlyReturns.Add(_il.Create(OpCodes.Nop));
+        _il.Append(_earlyReturns[^1]);
 
-        var returnType = _method.ReturnType;
+        var returnType = ReturnType;
         if (!IsFailable(returnType, out _))
         {
             Report("'try' returns the error from the function, which has to return a '!T'", unary.Location);
@@ -2610,7 +2751,7 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
             _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
             _il.Emit(OpCodes.Ldloc, result);
-            _il.Emit(OpCodes.Ret);
+            EmitReturnValue();
         }
 
         _il.Append(ok);
@@ -4214,10 +4355,46 @@ internal sealed partial class BodyEmitter
         target.Parameters.Add(new ParameterDefinition(_owner.Module.TypeSystem.Object));
         target.Parameters.Add(new ParameterDefinition(_owner.Module.TypeSystem.IntPtr));
 
+        // A delegate returns its value: a method that gives it through `out` is reached through one that returns it.
+        if (_owner.Backend.OutResults.TryGetValue(method, out var outResult)) method = ReturningMethod(method, outResult);
+
         _il.Emit(OpCodes.Ldnull);
         _il.Emit(OpCodes.Ldftn, _owner.Use(method));
         _il.Emit(OpCodes.Newobj, target);
         return delegateType;
+    }
+
+    /// <summary>A static method of this type that calls `target` and returns what it gives through `out`.</summary>
+    private MethodDefinition ReturningMethod(MethodDefinition target, TypeReference result)
+    {
+        if (target.HasGenericParameters || target.DeclaringType.HasGenericParameters)
+        {
+            Report($"The generic function '{target.Name}', overloaded by what it returns, cannot be a delegate in .NET yet", _function.SourceLocation);
+            return target;
+        }
+
+        var host = _method.DeclaringType;
+        var name = $"<{target.DeclaringType.Name}.{target.Name}>returning_{result.Name}";
+        if (host.Methods.FirstOrDefault(candidate => candidate.Name == name) is { } existing) return existing;
+
+        var method = new MethodDefinition(name,
+            MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, _owner.Module.ImportReference(result));
+        foreach (var parameter in target.Parameters.Take(target.Parameters.Count - 1))
+            method.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes, _owner.Module.ImportReference(parameter.ParameterType)));
+
+        var value = new VariableDefinition(method.ReturnType);
+        method.Body.Variables.Add(value);
+        method.Body.InitLocals = true;
+
+        var il = method.Body.GetILProcessor();
+        foreach (var parameter in method.Parameters) il.Emit(OpCodes.Ldarg, parameter);
+        il.Emit(OpCodes.Ldloca, value);
+        il.Emit(OpCodes.Call, _owner.Use(target));
+        il.Emit(OpCodes.Ldloc, value);
+        il.Emit(OpCodes.Ret);
+
+        host.Methods.Add(method);
+        return method;
     }
 
     /// <summary>`Delegate.Combine(d, f)` or `Delegate.Remove(d, f)`, cast back to the delegate (they give a `Delegate`).</summary>
@@ -4373,10 +4550,10 @@ internal sealed partial class BodyEmitter
         switch (expression)
         {
             case IrLocal local:
-                return BoxOf(local) is { } declaredBox ? BoxTarget(GetLocal(local), declaredBox, true) : LocalTarget(GetLocal(local));
+                return BoxOf(local) is { } declaredBox ? NewBoxTarget(GetLocal(local), declaredBox) : LocalTarget(GetLocal(local));
 
             case IrReference { Reference: LocalReference local }:
-                return BoxOf(local.Local) is { } box ? BoxTarget(GetLocal(local.Local), box, false) : LocalTarget(GetLocal(local.Local));
+                return BoxOf(local.Local) is { } box ? BoxTarget(GetLocal(local.Local), box) : LocalTarget(GetLocal(local.Local));
 
             case IrReference { Reference: ParameterReference parameter }:
             {
@@ -4481,11 +4658,11 @@ internal sealed partial class BodyEmitter
         {
             case TqField field when _owner.Backend.Definitions.TryGetValue(field, out var definition) && definition is FieldDefinition fieldDefinition:
             {
-                var tqHost = fieldDefinition.IsStatic ? null : TqHost(baseExpr, fieldDefinition.DeclaringType);
+                var tqHost = TqHost(fieldDefinition.IsStatic ? null : baseExpr, fieldDefinition.DeclaringType);
                 return tqHost != null
                     ? FieldTarget(
                         OnHost(_owner.Use(fieldDefinition), tqHost),
-                        false,
+                        fieldDefinition.IsStatic,
                         Instantiate(fieldDefinition.FieldType, [], tqHost.GenericArguments),
                         fieldDefinition.DeclaringType,
                         baseExpr
