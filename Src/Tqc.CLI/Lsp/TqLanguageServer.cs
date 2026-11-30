@@ -229,8 +229,7 @@ internal sealed class TqLanguageServer : LanguageServer
     private static string DescribeTargets(DeclaredSymbol[] targets)
     {
         var text = string.Join("\n\n", targets.Select(target =>
-            // A variable with no written type has its inferred one in the place where it would be.
-            $"```tq\n{(target.InferredType is { } type ? $"(variable) {type} {target.Name}" : target.Header)}\n```"));
+            $"```tq\n{target.Description}\n```"));
         if (targets is [{ Parent: { } parent }] && parent.Kind is SymbolKind.Struct or SymbolKind.Enum)
             text += $"\n\nIn `{parent.Name}`";
         return text;

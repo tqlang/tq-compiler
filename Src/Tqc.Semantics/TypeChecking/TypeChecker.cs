@@ -155,6 +155,9 @@ internal sealed partial class TypeChecker(
                 break;
             }
         }
+
+        if (member is TqField described && FieldValueType(described) is { } valueType)
+            ReferenceRecorder.RecordDeclaredType(described.SourceLocation, TypeFormatter.Format(valueType));
     }
 
     /// <summary>Checks the code of a struct or typedef as code that is inside it.</summary>

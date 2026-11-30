@@ -18,8 +18,12 @@ internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header
     public List<DeclaredSymbol> Children { get; } = [];
     /// <summary>The parameters of a function, by name.</summary>
     public Dictionary<string, DeclaredSymbol> Parameters { get; } = [];
-    /// <summary>The type of a variable that has none written: the one it takes from its value.</summary>
-    public string? InferredType { get; set; }
+    /// <summary>The type of a variable or constant, written or taken from its value, as the type checker found it.</summary>
+    public string? Type { get; set; }
+    public bool IsConst { get; init; }
+
+    /// <summary>What the editor shows for it: a variable or constant says its type, and the rest, the declaration as it is written.</summary>
+    public string Description => Type is { } type ? $"({(IsConst ? "constant" : "variable")}) {type} {name}" : header;
     /// <summary>The outline lists the declarations of the file and of its types; not the variables and the parameters.</summary>
     public bool InOutline { get; init; } = true;
 }

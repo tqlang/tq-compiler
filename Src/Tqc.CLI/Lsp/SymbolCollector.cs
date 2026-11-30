@@ -31,8 +31,8 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             foreach (var node in tree.Root) Walk(node, index, parent: null, function: null);
         }
 
-        foreach (var (key, type) in recorder.InferredTypes)
-            if (_byStart.TryGetValue(key, out var declared)) declared.InferredType = type;
+        foreach (var (key, type) in recorder.DeclaredTypes)
+            if (_byStart.TryGetValue(key, out var declared)) declared.Type = type;
 
         foreach (var (location, reference) in recorder.References) AddUse(location, reference);
         return _files;
@@ -87,7 +87,8 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             return;
 
             case FieldDeclarationNode field:
-                Declare(file, field, field.Name.Token.Span, field.Name.Value, field.IsConst ? SymbolKind.Constant : SymbolKind.Field, parent, End(field.Name));
+                Declare(file, field, field.Name.Token.Span, field.Name.Value, field.IsConst ? SymbolKind.Constant : SymbolKind.Field, parent, End(field.Name),
+                    isConst: field.IsConst);
             break;
 
             case PropertyDeclarationNode property:
@@ -103,7 +104,8 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             break;
 
             case LocalExpressionNode local:
-                Declare(file, local, local.Name.Token.Span, local.Name.Value, SymbolKind.Variable, function, End(local.Name), outline: false);
+                Declare(file, local, local.Name.Token.Span, local.Name.Value, SymbolKind.Variable, function, End(local.Name), outline: false,
+                    isConst: local.IsConst);
             break;
 
             case ForStatementNode @for:
@@ -130,13 +132,14 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
 
     /// <summary>`end` is the last node of what is the header of the declaration: the rest of it (the body, the value) is left out of it.</summary>
     private DeclaredSymbol Declare(FileIndex file, SyntaxNode node, SourceSpan name, string text, SymbolKind kind, DeclaredSymbol? parent,
-        SourceSpan end, bool outline = true, string prefix = "")
+        SourceSpan end, bool outline = true, string prefix = "", bool isConst = false)
     {
         var span = node.Span;
         var symbol = new DeclaredSymbol(text, kind, prefix + Header(file.File, span, end), file.File, Range(name), Range(span))
         {
             InOutline = outline,
             Parent = parent,
+            IsConst = isConst,
         };
 
         file.Declarations.Add(symbol);

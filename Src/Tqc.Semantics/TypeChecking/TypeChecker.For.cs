@@ -25,7 +25,7 @@ internal sealed partial class TypeChecker
         if (element != null)
         {
             types.Set(loop.Item, element);
-            ReferenceRecorder.RecordInferredType(loop.Item.Location, TypeFormatter.Format(element));
+            ReferenceRecorder.RecordDeclaredType(loop.Item.Location, TypeFormatter.Format(element));
         }
         else if (type != null)
             Error($"'for' iterates an array, a slice, a range or an 'IEnumerable', not '{TypeFormatter.Format(type)}'", collection.Location);
@@ -34,7 +34,7 @@ internal sealed partial class TypeChecker
         {
             var indexType = new StructTypeReference(CompilerStd.Types.Natural(true));
             types.Set(loop.Index, indexType);
-            ReferenceRecorder.RecordInferredType(loop.Index.Location, TypeFormatter.Format(indexType));
+            ReferenceRecorder.RecordDeclaredType(loop.Index.Location, TypeFormatter.Format(indexType));
         }
 
         _loopDepth++;
