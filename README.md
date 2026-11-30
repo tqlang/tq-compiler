@@ -45,13 +45,31 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+## Language server
+
+`tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.
+
+- **Diagnostics:** when a file the editor has open changes (after 300 ms with no more changes), the project is analysed as `build_toml` does, up to the type checking, using the text the editor has in place of the files on disk; the errors are published for the file where they are, and cleared when fixed. The project is the nearest `build.toml` above the file, or the file of `tqc lsp --build-file=path`.
+- **Semantic tokens:** `textDocument/semanticTokens/full` colors each name by what it is: namespace, type, struct, function, method, parameter, variable or property (with the `declaration` modifier where it is declared). The declarations come from the syntax tree; the uses come from what the compiler resolved (`ReferenceRecorder`, filled by the binder and the type checker only while the server has one installed). The request waits for the analysis of the text just sent, and is empty while the syntax has errors. Keywords, literals and the types of the language are left to the grammar of the editor.
+- **Hover, go to definition and outline:** `textDocument/hover`, `textDocument/definition` and `textDocument/documentSymbol`. `SymbolCollector` builds, for each file, the declarations (from the syntax tree, with the header as it is written: `func f(int a) int`) and the uses of names (from the `ReferenceRecorder`) that lead to them, across files and modules; the outline lists the structs, typedefs, functions, methods, fields and properties of the file. A name of .NET (or a namespace) has a hover with what it is, and no definition. A variable or constant (a local, a field, what a `for` declares) says its type, written or taken from its value, from what the type checker found: `(variable) i32 x`, `(constant) int answer`, and a call says only the overload that it chose (not all the functions with that name). The outline and the names of the last analysis with no syntax errors stay while a line is half written.
+- **Completion of members** after a `.`: the fields, properties and methods of a value (including what its struct extends), the
+  static members of a type, and the members of a namespace, as far as the code at the cursor can reach them. The server reads the
+  project again with the position of the cursor: the lexer gives the parser a special identifier for the member being typed
+  (empty, as in `holder.` at the end of a line, or half typed), so the parser stops there instead of taking the next line as the
+  name, and the binder and the type checker list the members of the left side instead of reporting a missing member.
+- **Not yet:** completion of names that are not after a `.` (locals, functions, types, keywords), and of the members of slices and
+  arrays; a `.` inside a call that is not closed yet is a syntax error, so it has no suggestions until the `)` is there.
+- The standard output belongs to the protocol, so in this mode `Console.Out` is redirected to the error output.
+
 ## Símbolos de depuração (PDB)
 
 Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`PortablePdbWriterProvider` do Mono.Cecil, `CecilBackend.Write`); `Tq.Runtime.dll` não tem. É o que faz um stack trace do .NET mostrar `in arquivo.tq:line N` e o depurador parar nas linhas do `.tq`:
 
 - **Documentos:** o caminho completo de cada `.tq` e o SHA-256 do seu texto (`ModuleEmitter.DocumentFor`), para o depurador saber que o arquivo que mostra é o que foi compilado.
-- **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. A coluna final usa o fim do `span` do nó, que hoje é o do primeiro token da instrução.
+- **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. O intervalo de cada ponto é o `span` do nó da instrução, do primeiro ao último token.
 - **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
+
+- **Assemblies para depuração:** `tqc build_toml ... --debug` marca cada assembly com `[assembly: Debuggable(Default | DisableOptimizations)]` (o que o C# faz em Debug): o JIT não otimiza o código e o depurador do .NET para nos breakpoints dos `.tq`. Sem a flag a saída é a de sempre; os `.pdb` saem nos dois casos.
 
 ## O módulo Std do compilador
 

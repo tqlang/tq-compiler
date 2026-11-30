@@ -27,6 +27,12 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
     /// <summary>What this backend answers about the sizes of the types that depend on the target: `int` is System.Int32, `iptr` is 32 or 64 bits.</summary>
     public static TargetAbi Abi { get; } = new(8, [32], [32, 64]);
 
+    /// <summary>
+    /// Marks each assembly as built for debugging (`[assembly: Debuggable(Default | DisableOptimizations)]`, as the C# compiler does in
+    /// Debug): the JIT does not optimize it, and a debugger treats it as code to stop in. The symbols are written either way.
+    /// </summary>
+    public bool Debuggable { get; init; }
+
     private readonly List<AssemblyDefinition> _dotnetAssemblies = [];
     private readonly List<(AssemblyDefinition Assembly, string Name, bool IsEntry)> _emitted = [];
     private CoreTypes? _core;

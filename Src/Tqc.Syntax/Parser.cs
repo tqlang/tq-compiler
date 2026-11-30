@@ -7,6 +7,9 @@ namespace Tqc.Syntax;
 
 public class Parser(DiagnosticBag diagnostics)
 {
+    /// <summary>The name of the member being typed at the cursor, when a file is parsed for completion.</summary>
+    public const string CompletionMarker = Lexer.CompletionMarker;
+
     private string _path = null!;
     private Lexer _lexer = null!;
     private TokenValue? _peeked;
@@ -27,10 +30,14 @@ public class Parser(DiagnosticBag diagnostics)
     /// The syntax tree of a file. A syntax error is reported to the diagnostics, and the tree of that file comes out empty:
     /// the parser stops at the first error of a file.
     /// </summary>
-    public SyntaxTree Parse(string path, string source)
+    /// <param name="cursor">
+    /// The line and column of the user's cursor, to read the file for completion: the member being typed after a `.`
+    /// there is read as an identifier named <see cref="Lexer.CompletionMarker"/>, so the rest of the file is read as it is.
+    /// </param>
+    public SyntaxTree Parse(string path, string source, (int Line, int Column)? cursor = null)
     {
         _path   = path;
-        _lexer  = new Lexer(source, path);
+        _lexer  = new Lexer(source, path) { Cursor = cursor };
         _peeked = null;
         _trivia = [];
 

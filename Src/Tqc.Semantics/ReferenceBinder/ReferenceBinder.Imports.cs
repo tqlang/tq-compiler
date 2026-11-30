@@ -53,6 +53,7 @@ internal static partial class ReferenceBinder
                 continue;
             }
 
+            ReferenceRecorder.Record(location, member.GetReference());
             explicitImports.Add((alias, member.GetReference()));
         }
     }

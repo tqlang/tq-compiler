@@ -63,7 +63,10 @@ internal sealed partial class TypeChecker
 
             case IrLocal local:
                 CheckValueType(local.type);
-                return (local, LocalValueType(local));
+                var localType = LocalValueType(local);
+                if (localType != null)
+                    ReferenceRecorder.RecordDeclaredType(local.Location, TypeFormatter.Format(localType));
+                return (local, localType);
 
             case IrAssign assign:
                 return VisitAssign(assign);
@@ -426,6 +429,15 @@ internal sealed partial class TypeChecker
                 : (visited, TypeOfReference(access.access.Reference));
         }
 
+        // The cursor is here: list what the left side has instead of looking for a member.
+        if (CompletionRecorder.IsMarker(name.Value))
+        {
+            var isType = IsTypeOrNamespace(baseExpr) && TypeFromExpression(baseExpr) != null;
+            var listed = ContainerOf(isType ? TypeFromExpression(baseExpr) : TypeOf(baseExpr));
+            if (listed != null) CompletionRecorder.RecordContainer(listed, !isType, _accessor);
+            return (visited, null);
+        }
+
         // The length of a slice is an `int`; it is not a member of any struct, so it stays an unresolved name
         // and the backend knows it by the type of the value.
         if (TypeOf(baseExpr) is SliceTypeRef or ArrayTypeRef && name.Value == "len")
@@ -475,6 +487,7 @@ internal sealed partial class TypeChecker
         }
 
         var reference = member.GetReference();
+        ReferenceRecorder.Record(access.access.Location, reference);
         var resolved = visited with { access = new IrReference(access.access.Location, reference) };
         if (member is TqProperty property) return PropertyAccess(resolved, property, asTarget);
 

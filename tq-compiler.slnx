@@ -12,5 +12,8 @@
     <Project Path="Src/Tqc.Syntax/Tqc.Syntax.csproj" />
     <Project Path="Src\Tqc.Backend.Cecil.Runtime\Tqc.Backend.Cecil.Runtime.csproj" />
   </Folder>
+  <Folder Name="/Src/Protocols/">
+    <Project Path="Src/Protocols/Tqc.Lsp.Protocol/Tqc.Lsp.Protocol.csproj" />
+  </Folder>
   <Folder Name="/Tests/" />
 </Solution>

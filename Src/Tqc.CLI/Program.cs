@@ -20,7 +20,8 @@ static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir[=dir]]");
+            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir[=dir]] [--debug]");
+            Console.WriteLine("       tqc lsp [--build-file=path]");
             Environment.Exit(1);
         }
         
@@ -29,6 +30,10 @@ static class Program
             case "build_toml":
                 var result = Build(args[1..]);
                 Environment.Exit(result);
+            break;
+
+            case "lsp":
+                Environment.Exit(Lsp.TqLanguageServer.Run(args[1..]));
             break;
         }
         
@@ -39,13 +44,18 @@ static class Program
     const string DumpIrOption = "--dump-ir";
     const string DefaultDumpDirectory = "tqir";
 
+    /// <summary>`--debug` marks the assemblies as built for debugging: the JIT does not optimize them, and a debugger stops in them.</summary>
+    const string DebugOption = "--debug";
+
     static int Build(string[] allArgs)
     {
         string? dumpDirectory = null;
+        var debug = false;
         var args = new List<string>();
         foreach (var argument in allArgs)
         {
-            if (argument == DumpIrOption) dumpDirectory = DefaultDumpDirectory;
+            if (argument == DebugOption) debug = true;
+            else if (argument == DumpIrOption) dumpDirectory = DefaultDumpDirectory;
             else if (argument.StartsWith(DumpIrOption + "=")) dumpDirectory = argument[(DumpIrOption.Length + 1)..];
             else args.Add(argument);
         }
@@ -139,7 +149,7 @@ static class Program
         if (!diagnostics.HasErrors && manifest.Project.Target == "dotnet")
         {
             var outDirectory = Path.Combine(Path.GetDirectoryName(manifestFile)!, manifest.OutDirectory ?? ".tq-out");
-            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, diagnostics);
+            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics);
         }
 
         PrintDiagnostics(diagnostics);
@@ -150,7 +160,7 @@ static class Program
     /// What the backend of the target says about the sizes of `int`, `iptr` and the like. The target is the name of the backend,
     /// maybe followed by more about it (`llvm-x86`): the backend is what comes before the first `-`.
     /// </summary>
-    private static TargetAbi AbiOf(string? target) => target?.Split('-')[0] switch
+    internal static TargetAbi AbiOf(string? target) => target?.Split('-')[0] switch
     {
         "dotnet" => CecilBackend.Abi,
         _ => TargetAbi.Unknown,
@@ -161,10 +171,11 @@ static class Program
         List<IModule> dotnetModules,
         string root,
         string outDirectory,
+        bool debug,
         DiagnosticBag diagnostics
     )
     {
-        var backend = new CecilBackend(diagnostics);
+        var backend = new CecilBackend(diagnostics) { Debuggable = debug };
         foreach (var dotnetModule in dotnetModules) backend.AddDotnetModule(dotnetModule);
         foreach (var (module, name) in modules) backend.Emit(module, name, isEntry: name == root);
 
@@ -211,7 +222,7 @@ static class Program
     }
 
     /// <summary>TreeLower errors live in each file's tree; gather them into the build report.</summary>
-    static void CollectSyntaxDiagnostics(SyntaxNamespaceContainer container, DiagnosticBag target)
+    internal static void CollectSyntaxDiagnostics(SyntaxNamespaceContainer container, DiagnosticBag target)
     {
         foreach (var tree in container.Trees)
         foreach (var diagnostic in tree.Diagnostics)
@@ -259,7 +270,7 @@ static class Program
     }
     
     
-    private static class DirectoryParser
+    internal static class DirectoryParser
     {
         private const string Extension = "*.tq"; 
         
@@ -301,25 +312,32 @@ static class Program
         }
     }
     
-    static SyntaxNamespaceContainer ParseNamespaceRecursively(NamespaceNode node, DiagnosticBag diagnostics)
+    static SyntaxNamespaceContainer ParseNamespaceRecursively(NamespaceNode node, DiagnosticBag diagnostics) =>
+        ParseNamespaceRecursively(node, diagnostics, File.ReadAllText);
+
+    /// <summary>`readFile` gives the text of a file: the language server answers with what the editor has, saved or not.</summary>
+    internal static SyntaxNamespaceContainer ParseNamespaceRecursively(NamespaceNode node, DiagnosticBag diagnostics, Func<string, string> readFile, (string File, int Line, int Column)? cursor = null)
     {
         var container = new SyntaxNamespaceContainer(node.Name);
         
         foreach (var file in node.Files)
         {
             var parser = new Parser(diagnostics);
-            var sourceText = File.ReadAllText(file.FilePath);
-            var syntaxTree = parser.Parse(file.FilePath, sourceText);
+            var sourceText = readFile(file.FilePath);
+            var syntaxTree = parser.Parse(file.FilePath, sourceText,
+                cursor is { } at && SamePath(at.File, file.FilePath) ? (at.Line, at.Column) : null);
             container.Trees.Add(syntaxTree);
         }
         
         foreach (var subNamespace in node.SubNamespaces)
-            container.Namespaces.Add(ParseNamespaceRecursively(subNamespace, diagnostics));
+            container.Namespaces.Add(ParseNamespaceRecursively(subNamespace, diagnostics, readFile, cursor));
 
         container.Namespaces.TrimExcess();
         container.Trees.TrimExcess();
         return container;
     }
-    static BuildManifest ParseManifest(string manifestPath) => TomlBuild.Load(manifestPath);
+    private static bool SamePath(string a, string b) => Path.GetFullPath(a) == Path.GetFullPath(b);
+
+    internal static BuildManifest ParseManifest(string manifestPath) => TomlBuild.Load(manifestPath);
     
 }
