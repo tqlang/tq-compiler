@@ -28,8 +28,10 @@ internal static class MemberVisibility
 sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator)
 {
     /// <summary>The generic parameters as parameters of the type `type`, which is what they are in Tq.</summary>
-    public static TqParameter[] TypeParametersOf(IEnumerable<GenericParameter> parameters) => [..parameters.Select(parameter =>
-        new TqParameter(new IrReference(default, new TypeMetaReference(CompilerStd.Types.Type)), parameter.Name))];
+    public static TqParameter[] TypeParametersOf(IEnumerable<GenericParameter> parameters) => TypeParametersNamed(parameters.Select(parameter => parameter.Name));
+
+    public static TqParameter[] TypeParametersNamed(IEnumerable<string> names) => [..names.Select(name =>
+        new TqParameter(new IrReference(default, new TypeMetaReference(CompilerStd.Types.Type)), name))];
 
     /// <summary>What a generic parameter of a type is, for the types of its members; null if it is not one of the type.</summary>
     private static Func<GenericParameter, ITypeRef?> TypeGenerics(IReadOnlyList<TqParameter>? typeParameters) => parameter =>

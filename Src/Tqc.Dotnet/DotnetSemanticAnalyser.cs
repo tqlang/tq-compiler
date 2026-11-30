@@ -1,24 +1,35 @@
 using Mono.Cecil;
 using Tqc.Build.Model;
+using Tqc.Dotnet.Cache;
 using Tqc.Dotnet.ModuleBuilder;
+using Tqc.Incremental;
 using Tqc.IR.ProgramMembers;
 
 namespace Tqc.Dotnet;
 
 public static class DotnetSemanticAnalyser
 {
-    public static IModule AnalyseDotnetModule(string moduleName, DotnetAssemblyReference[] assemblies)
+    public static IModule AnalyseDotnetModule(string moduleName, DotnetAssemblyReference[] assemblies, CacheDirectory? cache = null)
     {
-        using var resolver = new DefaultAssemblyResolver();
-        ConfigureResolver(resolver);
-        
-        var assemblyDefinitions = assemblies
-            .Select(a => FindAssembly(resolver, a.Name, a.Version)).ToArray();
-        
-        var moduleBuilder = new DotnetModuleBuilder(assemblyDefinitions);
-        return moduleBuilder.Build(moduleName);
+        // Without a cache the assemblies are closed once the module is built, as they always were.
+        if (cache is null)
+        {
+            using var resolver = new DefaultAssemblyResolver();
+            ConfigureResolver(resolver);
+
+            var definitions = assemblies.Select(a => FindAssembly(resolver, a.Name, a.Version)).ToArray();
+            return new DotnetModuleBuilder(definitions).Build(moduleName);
+        }
+
+        // With one they stay open: opening is cheap (Cecil reads them on demand), and what is read from the cache refers to them.
+        var cacheResolver = new DefaultAssemblyResolver();
+        ConfigureResolver(cacheResolver);
+
+        var opened = assemblies.Select(a => FindAssembly(cacheResolver, a.Name, a.Version)).ToArray();
+        return DotnetModuleCache.GetOrBuild(cache, moduleName, opened, cacheResolver,
+            () => new DotnetModuleBuilder(opened).Build(moduleName));
     }
-    
+
     /// <summary>The runtime every .NET program has: `System.Runtime`, without being asked for by a module of the build.</summary>
     public const string RuntimeAssemblyName = "System.Runtime";
 
@@ -42,7 +53,7 @@ public static class DotnetSemanticAnalyser
     /// The reference assemblies come first: they define the types (`System.Runtime.dll` of the runtime only forwards them
     /// to `System.Private.CoreLib`). The assemblies of the running runtime are the last resort.
     /// </summary>
-    private static void ConfigureResolver(DefaultAssemblyResolver resolver)
+    internal static void ConfigureResolver(DefaultAssemblyResolver resolver)
     {
         foreach (var directory in ReferenceAssemblyDirectories()) resolver.AddSearchDirectory(directory);
 
