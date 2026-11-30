@@ -6,6 +6,7 @@ using Tqc.Build.Model;
 using Tqc.Build.Toml;
 using Tqc.Diagnostics;
 using Tqc.Dotnet;
+using Tqc.Incremental;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
 using Tqc.IR.Targets;
@@ -20,7 +21,7 @@ static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir[=dir]] [--debug]");
+            Console.WriteLine("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir] [--debug]");
             Console.WriteLine("       tqc lsp [--build-file=path]");
             Environment.Exit(1);
         }
@@ -40,23 +41,21 @@ static class Program
         Environment.Exit(1);
     }
 
-    /// <summary>`--dump-ir` writes the IR of each Tq module as text, after type checking; `--dump-ir=dir` picks the directory.</summary>
+    /// <summary>`--dump-ir` writes the IR of each Tq module as text, after type checking, in `.tq-cache/debug`.</summary>
     const string DumpIrOption = "--dump-ir";
-    const string DefaultDumpDirectory = "tqir";
 
     /// <summary>`--debug` marks the assemblies as built for debugging: the JIT does not optimize them, and a debugger stops in them.</summary>
     const string DebugOption = "--debug";
 
     static int Build(string[] allArgs)
     {
-        string? dumpDirectory = null;
+        var dumpIr = false;
         var debug = false;
         var args = new List<string>();
         foreach (var argument in allArgs)
         {
             if (argument == DebugOption) debug = true;
-            else if (argument == DumpIrOption) dumpDirectory = DefaultDumpDirectory;
-            else if (argument.StartsWith(DumpIrOption + "=")) dumpDirectory = argument[(DumpIrOption.Length + 1)..];
+            else if (argument == DumpIrOption) dumpIr = true;
             else args.Add(argument);
         }
 
@@ -71,9 +70,11 @@ static class Program
                 manifestFile);
         }
 
-        // The paths inside the build file are relative to the directory of the file, wherever the compiler is run from. The directory of the
-        // dump is the one the user wrote, so it is made absolute first.
-        if (dumpDirectory != null) dumpDirectory = Path.GetFullPath(dumpDirectory);
+        // What the compiler keeps between builds, and the dumps, live next to the build file.
+        var cache = CacheDirectory.Of(manifestFile);
+        string? dumpDirectory = dumpIr ? cache.Debug : null;
+
+        // The paths inside the build file are relative to the directory of the file, wherever the compiler is run from.
         Directory.SetCurrentDirectory(Path.GetDirectoryName(manifestFile)!);
         
         // What the compiler creates for Std (the primitive types), next to the dumps of the modules.
@@ -105,7 +106,7 @@ static class Program
             switch (moduleDescriptor.Type)
             {
                 case "dotnet":
-                    var dotnetModule = BuildDotnetModule(moduleDescriptor);
+                    var dotnetModule = BuildDotnetModule(moduleDescriptor, cache);
                     map.Add(moduleDescriptor, dotnetModule);
                     dotnetModules.Add(dotnetModule);
                     if (dumpDirectory != null) DumpMembers(dotnetModule, moduleDescriptor.Name, dumpDirectory);
@@ -262,9 +263,9 @@ static class Program
         if (diagnostics.HasErrors) Console.Error.WriteLine($"{diagnostics.Count} error(s)");
     }
 
-    static IModule BuildDotnetModule(ModuleDefinition module)
+    static IModule BuildDotnetModule(ModuleDefinition module, CacheDirectory cache)
     {
-        var m = DotnetSemanticAnalyser.AnalyseDotnetModule(module.Name, [.. module.Dependencies.OfType<DotnetAssemblyReference>()]);
+        var m = DotnetSemanticAnalyser.AnalyseDotnetModule(module.Name, [.. module.Dependencies.OfType<DotnetAssemblyReference>()], cache);
         Console.WriteLine($"PARSED {module.Name}");
         return m;
     }

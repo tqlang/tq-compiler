@@ -31,12 +31,15 @@ public class DotnetMethod(
     /// `window.Run()`. What the metadata says; false if the assembly of the method cannot be loaded.
     /// </summary>
     public bool IsExtension => IsStatic && parameterTypes.Count > 0
-        && (isExtension || Definition is { } definition
+        && (isExtension || Traits == null && Definition is { } definition
             && definition.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Runtime.CompilerServices.ExtensionAttribute"));
 
     // What the metadata says; false if the assembly of the method cannot be loaded.
-    public bool IsAbstract => Definition is { IsAbstract: true };
-    public bool IsVirtual => Definition is { IsVirtual: true, IsFinal: false };
+    public bool IsAbstract => Traits?.IsAbstract ?? Definition is { IsAbstract: true };
+    public bool IsVirtual => Traits?.IsVirtual ?? Definition is { IsVirtual: true, IsFinal: false };
+
+    /// <summary>What the metadata says, when it was read from the cache of the module (so the assembly is not opened to ask).</summary>
+    internal MethodTraits? Traits { get; init; }
 
     /// <summary>Virtual, abstract and interface methods can be replaced; the last two are always virtual in the metadata.</summary>
     public bool CanBeOverridden => IsVirtual || IsAbstract;

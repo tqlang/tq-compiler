@@ -8,6 +8,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\Tqc.Build\Tqc.Build.csproj" />
+      <ProjectReference Include="..\Tqc.Incremental\Tqc.Incremental.csproj" />
       <ProjectReference Include="..\Tqc.IR\Tqc.IR.csproj" />
     </ItemGroup>
 

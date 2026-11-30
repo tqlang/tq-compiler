@@ -7,3 +7,5 @@ obj/
 riderModule.iml
 /_ReSharper.Caches/
 Resources/.tq-out/*.pdb
+
+.tq-cache/

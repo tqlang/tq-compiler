@@ -37,7 +37,7 @@ Tq/                   código escrito em Tq
    `Semantics/TreeLower` converte para a IR e o `Semantics/ReferenceBinder` resolve imports e nomes.
 
 `[build.toml]` é o caminho do arquivo de build (padrão: `./build.toml` do diretório atual). Os caminhos dentro do arquivo são relativos ao
-diretório dele, de onde quer que o compilador rode (o diretório de `--dump-ir=pasta` continua relativo a onde você rodou):
+diretório dele, de onde quer que o compilador rode:
 
 ```
 cd Tq
@@ -500,9 +500,23 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
 - Ainda não existem: criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`) e a propagação dentro de expressões maiores.
 
+## Cache (`.tq-cache`)
+
+O compilador e o language server guardam o que pode ser reaproveitado em `.tq-cache`, ao lado do arquivo de build (e da pasta `.tq-out`);
+a pasta pode ser apagada a qualquer momento e entra no `.gitignore`.
+
+- `.tq-cache/inc`: o cache da compilação. Por enquanto, os módulos `dotnet` já analisados (`inc/dotnet/<Módulo>.<hash>.tqc`): ler
+  os metadados de uma biblioteca grande e montar o grafo de tipos é o que mais demora, então o grafo é gravado em binário e lido de volta nas
+  próximas compilações (e pelo language server, que lê e grava a mesma pasta). As referências do Cecil são gravadas pela estrutura
+  (tipo, escopo, assinatura) e resolvidas sob demanda: os assemblies só são abertos quando o backend precisa deles.
+- A chave de cada entrada é o nome do módulo, a versão do formato, a versão do próprio compilador e, para cada assembly, nome, versão,
+  caminho, tamanho e data de modificação. Mudou qualquer um, a entrada antiga é ignorada e uma nova é gravada. Arquivo ilegível, de outro formato
+  ou pasta sem permissão de escrita nunca param a compilação: o módulo é só analisado de novo.
+- `.tq-cache/debug`: os dumps de `--dump-ir`.
+
 ## Dump da IR (`--dump-ir`)
 
-`tqc build_toml [build.toml] --dump-ir[=pasta]` escreve a IR de cada módulo Tq em `pasta/<Módulo>.tqir` (padrão `./tqir`),
+`tqc build_toml [build.toml] --dump-ir` escreve a IR de cada módulo Tq em `.tq-cache/debug/<Módulo>.tqir` (ao lado do arquivo de build),
 depois da checagem de tipos e mesmo quando há erros (`SemanticAnalyser.DumpIr` / `IrDumper`). A sintaxe lembra a LLVM IR: o tipo vem
 antes do valor e toda operação é uma chamada. O controle de fluxo continua estruturado (`if`, `while`, `match`), porque a IR é uma árvore.
 

@@ -16,9 +16,12 @@ public class DotnetClass(TypeReference typeRef, string name) : IStruct, IDotnetT
     public IReadOnlyList<TqParameter> Parameters { get; init; } = [];
 
     // What the metadata says; a type whose assembly cannot be loaded is taken as having no restrictions.
-    public bool IsAbstract => DotnetMetadata.Definition(typeRef) is { IsAbstract: true };
+    /// <summary>What the metadata says about it, when it was read from the cache of the module (so the assembly is not opened to ask).</summary>
+    internal TypeTraits? Traits { get; set; }
+
+    public bool IsAbstract => Traits?.IsAbstract ?? DotnetMetadata.Definition(typeRef) is { IsAbstract: true };
     public bool IsInterface => false;
-    public bool IsFinal => DotnetMetadata.Definition(typeRef) is { IsSealed: true };
+    public bool IsFinal => Traits?.IsFinal ?? DotnetMetadata.Definition(typeRef) is { IsSealed: true };
     public bool IsReference => true;
     
     public ImmutableDictionary<string, IMember> Members { get; set; }
