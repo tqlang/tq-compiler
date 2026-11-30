@@ -63,7 +63,10 @@ internal sealed partial class TypeChecker
 
             case IrLocal local:
                 CheckValueType(local.type);
-                return (local, LocalValueType(local));
+                var localType = LocalValueType(local);
+                if (localType != null && NeedsInferredType(local))
+                    ReferenceRecorder.RecordInferredType(local.Location, TypeFormatter.Format(localType));
+                return (local, localType);
 
             case IrAssign assign:
                 return VisitAssign(assign);

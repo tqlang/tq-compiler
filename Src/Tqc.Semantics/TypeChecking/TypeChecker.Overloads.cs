@@ -65,10 +65,17 @@ internal sealed partial class TypeChecker
             callee = call.callee switch
             {
                 IrAccess access => RecordedAccess(access, function),
-                _ => new IrReference(call.callee.Location, function),
+                _ => RecordedReference(call.callee.Location, function),
             },
             ArgumentsList = call.ArgumentsList with { arguments = ConvertArguments(arguments, winner) },
         };
+    }
+
+    /// <summary>The name of a call, now the overload that was chosen: what the editor shows for it, instead of all of them.</summary>
+    private static IrReference RecordedReference(SourceLocation location, FunctionTypeReference function)
+    {
+        ReferenceRecorder.Record(location, function);
+        return new IrReference(location, function);
     }
 
     private static IrAccess RecordedAccess(IrAccess access, FunctionTypeReference function)

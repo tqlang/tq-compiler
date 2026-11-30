@@ -18,6 +18,8 @@ internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header
     public List<DeclaredSymbol> Children { get; } = [];
     /// <summary>The parameters of a function, by name.</summary>
     public Dictionary<string, DeclaredSymbol> Parameters { get; } = [];
+    /// <summary>The type of a variable that has none written: the one it takes from its value.</summary>
+    public string? InferredType { get; set; }
     /// <summary>The outline lists the declarations of the file and of its types; not the variables and the parameters.</summary>
     public bool InOutline { get; init; } = true;
 }

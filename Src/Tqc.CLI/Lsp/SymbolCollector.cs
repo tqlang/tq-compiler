@@ -31,6 +31,9 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             foreach (var node in tree.Root) Walk(node, index, parent: null, function: null);
         }
 
+        foreach (var (key, type) in recorder.InferredTypes)
+            if (_byStart.TryGetValue(key, out var declared)) declared.InferredType = type;
+
         foreach (var (location, reference) in recorder.References) AddUse(location, reference);
         return _files;
     }
@@ -194,6 +197,9 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             text = $"({SemanticTokenCollector.TokenTypes[kind]}) {reference}";
         }
 
+        // The binder finds the name of a function by its group; the type checker comes later and records the overload that was chosen
+        // for the same name: that is the one to say.
+        file.Uses.RemoveAll(use => use.Range == range);
         file.Uses.Add(new UseSite(range, [.. targets], text));
     }
 

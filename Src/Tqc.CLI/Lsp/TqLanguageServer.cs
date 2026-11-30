@@ -228,7 +228,8 @@ internal sealed class TqLanguageServer : LanguageServer
     /// <summary>The declarations as they are written; the ones of a type say which one it is.</summary>
     private static string DescribeTargets(DeclaredSymbol[] targets)
     {
-        var text = string.Join("\n\n", targets.Select(target => $"```tq\n{target.Header}\n```"));
+        var text = string.Join("\n\n", targets.Select(target =>
+            $"```tq\n{target.Header}\n```" + (target.InferredType is { } type ? $"\n\nType: `{type}`" : "")));
         if (targets is [{ Parent: { } parent }] && parent.Kind is SymbolKind.Struct or SymbolKind.Enum)
             text += $"\n\nIn `{parent.Name}`";
         return text;

@@ -22,11 +22,20 @@ internal sealed partial class TypeChecker
                       ?? (CompilerStd.Types.IsRange(type, out var counted) ? counted : null)
                       ?? (type != null ? EnumeratedElement(type) : null);
 
-        if (element != null) types.Set(loop.Item, element);
+        if (element != null)
+        {
+            types.Set(loop.Item, element);
+            ReferenceRecorder.RecordInferredType(loop.Item.Location, TypeFormatter.Format(element));
+        }
         else if (type != null)
             Error($"'for' iterates an array, a slice, a range or an 'IEnumerable', not '{TypeFormatter.Format(type)}'", collection.Location);
 
-        if (loop.Index != null) types.Set(loop.Index, new StructTypeReference(CompilerStd.Types.Natural(true)));
+        if (loop.Index != null)
+        {
+            var indexType = new StructTypeReference(CompilerStd.Types.Natural(true));
+            types.Set(loop.Index, indexType);
+            ReferenceRecorder.RecordInferredType(loop.Index.Location, TypeFormatter.Format(indexType));
+        }
 
         _loopDepth++;
         var body = (IrStatement)CheckNode(loop.Body);

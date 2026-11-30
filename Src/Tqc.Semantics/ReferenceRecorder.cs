@@ -15,5 +15,17 @@ public sealed class ReferenceRecorder
     /// <summary>The location is the one of the name itself, not of the expression it is part of.</summary>
     public List<(SourceLocation Location, Ref Reference)> References { get; } = [];
 
+    /// <summary>
+    /// The type of the variables that take it from their value (`let x = 5`), by where each one is declared (the file, as a full
+    /// path, and the line and column where the declaration starts), written the way the language does.
+    /// </summary>
+    public Dictionary<(string File, int Line, int Column), string> InferredTypes { get; } = [];
+
     internal static void Record(SourceLocation location, Ref reference) => Current?.References.Add((location, reference));
+
+    internal static void RecordInferredType(SourceLocation location, string type)
+    {
+        if (Current == null || string.IsNullOrEmpty(location.filePath)) return;
+        Current.InferredTypes[(Path.GetFullPath(location.filePath), location.span.LineStart, location.span.ColStart)] = type;
+    }
 }
