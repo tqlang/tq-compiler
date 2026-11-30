@@ -69,6 +69,8 @@ Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`Portab
 - **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. O intervalo de cada ponto é o `span` do nó da instrução, do primeiro ao último token.
 - **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
 
+- **Assemblies para depuração:** `tqc build_toml ... --debug` marca cada assembly com `[assembly: Debuggable(Default | DisableOptimizations)]` (o que o C# faz em Debug): o JIT não otimiza o código e o depurador do .NET para nos breakpoints dos `.tq`. Sem a flag a saída é a de sempre; os `.pdb` saem nos dois casos.
+
 ## O módulo Std do compilador
 
 Os tipos primitivos não são intrínsecos: o compilador cria o módulo `Std` (`IR/ProgramMembers/Primitive/CompilerStd.cs`),
