@@ -277,6 +277,17 @@ internal static partial class ReferenceBinder
             && baseReference.Reference is not UnsolvedRef
             && access.access.Reference is UnsolvedRef memberName)
         {
+            // The cursor is here: list what the left side has instead of looking for a member.
+            if (CompletionRecorder.IsMarker(memberName.Value))
+            {
+                switch (baseReference.Reference)
+                {
+                    case NamespaceReference { Namespace: var @namespace }: CompletionRecorder.RecordNamespace(@namespace, ctx.Accessor); break;
+                    case TypeMetaReference { Type: IMemberContainer container }: CompletionRecorder.RecordContainer(container, false, ctx.Accessor); break;
+                }
+                return access with { baseExpr = baseExpr };
+            }
+
             var member = TryGetStaticMember(baseReference.Reference, memberName.Value, out var isContainer);
             if (member != null)
             {

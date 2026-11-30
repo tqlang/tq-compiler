@@ -103,8 +103,28 @@ public record DocumentSymbol(string Name, SymbolKind Kind, Range Range, Range Se
     public DocumentSymbol[]? Children { get; init; }
 }
 
+public enum CompletionItemKind
+{
+    Text = 1, Method = 2, Function = 3, Constructor = 4, Field = 5, Variable = 6, Class = 7, Interface = 8, Module = 9, Property = 10,
+    Unit = 11, Value = 12, Enum = 13, Keyword = 14, Snippet = 15, Color = 16, File = 17, Reference = 18, Folder = 19, EnumMember = 20,
+    Constant = 21, Struct = 22, Event = 23, Operator = 24, TypeParameter = 25,
+}
+
+/// <summary>One suggestion. What the editor inserts is the label, unless `InsertText` says otherwise.</summary>
+public record CompletionItem(string Label, CompletionItemKind Kind)
+{
+    public string? Detail { get; init; }
+}
+
+public record CompletionOptions
+{
+    /// <summary>The characters that ask for suggestions as soon as they are typed.</summary>
+    public string[]? TriggerCharacters { get; init; }
+}
+
 public record ServerCapabilities
 {
+    public CompletionOptions? CompletionProvider { get; init; }
     public bool HoverProvider { get; init; }
     public bool DefinitionProvider { get; init; }
     public bool DocumentSymbolProvider { get; init; }

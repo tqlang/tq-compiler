@@ -33,7 +33,23 @@ internal sealed class ProjectAnalyser
         finally { ReferenceRecorder.Current = null; }
     }
 
-    private AnalysisResult Analyse(string manifestFile, Func<string, string> readFile, ReferenceRecorder recorder)
+    /// <summary>
+    /// The members that can be written after the `.` at the cursor of a file, the way `Analyse` reads the project: the member
+    /// being typed is a marker for the parser (and `Members` is null if the cursor is not after a `.` that has members).
+    /// </summary>
+    public CompletionRecorder Complete(string manifestFile, Func<string, string> readFile, string file, int line, int column)
+    {
+        var references = new ReferenceRecorder();
+        var completion = new CompletionRecorder();
+        ReferenceRecorder.Current = references;
+        CompletionRecorder.Current = completion;
+        try { Analyse(manifestFile, readFile, references, (file, line, column)); }
+        finally { ReferenceRecorder.Current = null; CompletionRecorder.Current = null; }
+        return completion;
+    }
+
+    private AnalysisResult Analyse(string manifestFile, Func<string, string> readFile, ReferenceRecorder recorder,
+        (string File, int Line, int Column)? cursor = null)
     {
         // The paths in the build file are relative to its directory.
         Directory.SetCurrentDirectory(Path.GetDirectoryName(manifestFile)!);
@@ -73,7 +89,7 @@ internal sealed class ProjectAnalyser
                 case "tq":
                 case null:
                 {
-                    var module = Parse(definition, diagnostics, readFile, out var root);
+                    var module = Parse(definition, diagnostics, readFile, cursor, out var root);
                     foreach (var file in FilesOf(root)) files.Add(Path.GetFullPath(file));
                     // With syntax errors there is nothing reliable to check.
                     if (module == null) return new AnalysisResult(diagnostics, [], [], files);
@@ -106,7 +122,8 @@ internal sealed class ProjectAnalyser
     private static IEnumerable<string> FilesOf(SyntaxNamespaceContainer container) =>
         container.Trees.Select(tree => tree.FilePath).Concat(container.Namespaces.SelectMany(FilesOf));
 
-    private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile, out SyntaxNamespaceContainer root)
+    private static IModule? Parse(ModuleDefinition definition, DiagnosticBag diagnostics, Func<string, string> readFile,
+        (string File, int Line, int Column)? cursor, out SyntaxNamespaceContainer root)
     {
         root = null!;
         if (!definition.ExtraFields.TryGetValue("path", out var value) || value is not string path)
@@ -114,7 +131,7 @@ internal sealed class ProjectAnalyser
 
         var tree = Program.DirectoryParser.BuildTree(path, definition.Name);
         var before = diagnostics.Count;
-        root = Program.ParseNamespaceRecursively(tree, diagnostics, readFile);
+        root = Program.ParseNamespaceRecursively(tree, diagnostics, readFile, cursor);
         if (diagnostics.Count > before) return null;
 
         var module = SemanticAnalyser.Resolve(new SyntaxModuleContainer(definition.Name, root));

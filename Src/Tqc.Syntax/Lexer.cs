@@ -20,14 +20,62 @@ internal class Lexer(string Source, string Path)
     /// <summary>The line and the column after the last token read.</summary>
     public (int Line, int Column) Position => (_line, _column);
 
+    /// <summary>The name that stands in for the member being typed at the cursor. It is not a valid identifier.</summary>
+    public const string CompletionMarker = "<cursor>";
+
+    /// <summary>
+    /// Where the user is typing, if the file is being read to complete something. After a `.`, the member
+    /// at that position comes out as an identifier named <see cref="CompletionMarker"/>: when the name is
+    /// empty (`a.` and the end of the line), a zero-width one is made up, so the parser does not take the next
+    /// line as the name; when the name is half typed, it is replaced.
+    /// </summary>
+    public (int Line, int Column)? Cursor { get; init; }
+
+    private bool _pendingMarker;
+    private bool _afterDot;
+    private int _dotLine, _dotColumn;
+
     public TokenValue NextToken()
     {
-        return Mode switch
+        if (_pendingMarker)
+        {
+            _pendingMarker = false;
+            return new TokenValue(CompletionMarker, TokenKind.Identifier, _line, _column);
+        }
+
+        var token = Mode switch
         {
             LexerMode.Normal => NextGenericToken(),
             LexerMode.String => NextStringToken(),
             _                => throw new InvalidOperationException()
         };
+
+        return Cursor is { } cursor && Mode == LexerMode.Normal ? ApplyCursor(token, cursor) : token;
+    }
+
+    private TokenValue ApplyCursor(TokenValue token, (int Line, int Column) cursor)
+    {
+        var adjacent = _afterDot && token.Line == _dotLine && token.Column == _dotColumn;
+        _afterDot = false;
+
+        switch (token.kind)
+        {
+            case TokenKind.Dot:
+                _afterDot = true;
+                (_dotLine, _dotColumn) = (_line, _column);
+                // A name that already starts here is handled when it comes.
+                if ((_line, _column) == cursor && !(!IsEof() && PeekRune().IsIdentifierStart()))
+                    _pendingMarker = true;
+                break;
+
+            case TokenKind.Identifier when adjacent
+                && cursor.Line == token.Line
+                && cursor.Column >= token.Column
+                && cursor.Column <= token.Column + token.value.Length:
+                return token with { value = CompletionMarker };
+        }
+
+        return token;
     }
     
     private TokenValue NextGenericToken()
@@ -340,12 +388,16 @@ internal class Lexer(string Source, string Path)
         int LastPosition,
         int Line,
         int Column,
-        LexerMode Mode
+        LexerMode Mode,
+        bool PendingMarker,
+        bool AfterDot,
+        int DotLine,
+        int DotColumn
     );
     
     public LexCheckpoint SaveCheckpoint()
     {
-        return new LexCheckpoint(new State(_cursorPosition, _lastPosition, _line, _column, Mode), this);
+        return new LexCheckpoint(new State(_cursorPosition, _lastPosition, _line, _column, Mode, _pendingMarker, _afterDot, _dotLine, _dotColumn), this);
     }
     internal void Restore(State state)
     {
@@ -354,6 +406,10 @@ internal class Lexer(string Source, string Path)
         _line           = state.Line;
         _column         = state.Column;
         Mode            = state.Mode;
+        _pendingMarker  = state.PendingMarker;
+        _afterDot       = state.AfterDot;
+        _dotLine        = state.DotLine;
+        _dotColumn      = state.DotColumn;
     }
 }
 

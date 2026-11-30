@@ -426,6 +426,15 @@ internal sealed partial class TypeChecker
                 : (visited, TypeOfReference(access.access.Reference));
         }
 
+        // The cursor is here: list what the left side has instead of looking for a member.
+        if (CompletionRecorder.IsMarker(name.Value))
+        {
+            var isType = IsTypeOrNamespace(baseExpr) && TypeFromExpression(baseExpr) != null;
+            var listed = ContainerOf(isType ? TypeFromExpression(baseExpr) : TypeOf(baseExpr));
+            if (listed != null) CompletionRecorder.RecordContainer(listed, !isType, _accessor);
+            return (visited, null);
+        }
+
         // The length of a slice is an `int`; it is not a member of any struct, so it stays an unresolved name
         // and the backend knows it by the type of the value.
         if (TypeOf(baseExpr) is SliceTypeRef or ArrayTypeRef && name.Value == "len")

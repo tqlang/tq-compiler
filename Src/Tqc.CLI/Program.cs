@@ -310,7 +310,7 @@ static class Program
         ParseNamespaceRecursively(node, diagnostics, File.ReadAllText);
 
     /// <summary>`readFile` gives the text of a file: the language server answers with what the editor has, saved or not.</summary>
-    internal static SyntaxNamespaceContainer ParseNamespaceRecursively(NamespaceNode node, DiagnosticBag diagnostics, Func<string, string> readFile)
+    internal static SyntaxNamespaceContainer ParseNamespaceRecursively(NamespaceNode node, DiagnosticBag diagnostics, Func<string, string> readFile, (string File, int Line, int Column)? cursor = null)
     {
         var container = new SyntaxNamespaceContainer(node.Name);
         
@@ -318,17 +318,20 @@ static class Program
         {
             var parser = new Parser(diagnostics);
             var sourceText = readFile(file.FilePath);
-            var syntaxTree = parser.Parse(file.FilePath, sourceText);
+            var syntaxTree = parser.Parse(file.FilePath, sourceText,
+                cursor is { } at && SamePath(at.File, file.FilePath) ? (at.Line, at.Column) : null);
             container.Trees.Add(syntaxTree);
         }
         
         foreach (var subNamespace in node.SubNamespaces)
-            container.Namespaces.Add(ParseNamespaceRecursively(subNamespace, diagnostics, readFile));
+            container.Namespaces.Add(ParseNamespaceRecursively(subNamespace, diagnostics, readFile, cursor));
 
         container.Namespaces.TrimExcess();
         container.Trees.TrimExcess();
         return container;
     }
+    private static bool SamePath(string a, string b) => Path.GetFullPath(a) == Path.GetFullPath(b);
+
     internal static BuildManifest ParseManifest(string manifestPath) => TomlBuild.Load(manifestPath);
     
 }

@@ -25,6 +25,7 @@ public abstract class LanguageServer
 
         _connection.OnRequest<TextDocumentPositionParams, Hover?>("textDocument/hover", p => HoverAsync(p.TextDocument, p.Position));
         _connection.OnRequest<TextDocumentPositionParams, Location[]?>("textDocument/definition", p => DefinitionAsync(p.TextDocument, p.Position));
+        _connection.OnRequest<TextDocumentPositionParams, CompletionItem[]?>("textDocument/completion", p => CompletionAsync(p.TextDocument, p.Position));
         _connection.OnRequest<DocumentSymbolParams, DocumentSymbol[]?>("textDocument/documentSymbol", p => DocumentSymbolsAsync(p.TextDocument));
 
         _connection.OnNotification<DidOpenTextDocumentParams>("textDocument/didOpen", p => DidOpenAsync(p.TextDocument));
@@ -48,6 +49,8 @@ public abstract class LanguageServer
 
     protected virtual Task<Hover?> HoverAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<Hover?>(null);
     protected virtual Task<Location[]?> DefinitionAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<Location[]?>(null);
+    /// <summary>What can be written at the position, when the server declares a `CompletionProvider`.</summary>
+    protected virtual Task<CompletionItem[]?> CompletionAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<CompletionItem[]?>(null);
     protected virtual Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document) => Task.FromResult<DocumentSymbol[]?>(null);
 
     protected virtual Task DidOpenAsync(TextDocumentItem document) => Task.CompletedTask;

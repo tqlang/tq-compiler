@@ -1,4 +1,8 @@
 using Tqc.Diagnostics;
+using Tqc.Dotnet.ProgramMembers;
+using Tqc.IR.ProgramMembers;
+using Tqc.IR.ProgramMembers.Tq;
+using Tqc.Semantics;
 using Tqc.Lsp.Protocol;
 using Tqc.Lsp.Protocol.Types;
 using LspDiagnostic = Tqc.Lsp.Protocol.Types.Diagnostic;
@@ -74,6 +78,7 @@ internal sealed class TqLanguageServer : LanguageServer
             HoverProvider = true,
             DefinitionProvider = true,
             DocumentSymbolProvider = true,
+            CompletionProvider = new CompletionOptions { TriggerCharacters = ["."] },
         })
         {
             ServerInfo = new ServerInfo("tqc lsp"),
@@ -162,6 +167,47 @@ internal sealed class TqLanguageServer : LanguageServer
             return [new Location(DocumentUri.FromPath(declaration.File), declaration.NameRange)];
 
         return null;
+    }
+
+    protected override async Task<CompletionItem[]?> CompletionAsync(TextDocumentIdentifier document, Position position)
+    {
+        var path = await SettledPathAsync(document);
+        if (FindBuildFile(path) is not { } buildFile || !File.Exists(buildFile)) return null;
+
+        // The project is read again with the cursor: the member being typed would be a syntax error, or take the next line, otherwise.
+        CompletionRecorder completion;
+        await _analysing.WaitAsync();
+        try { completion = _analyser.Complete(buildFile, ReadFile, path, position.Line, position.Character); }
+        catch (Exception exception)
+        {
+            await LogAsync(MessageType.Error, $"Could not complete in '{buildFile}': {exception}");
+            return null;
+        }
+        finally { _analysing.Release(); }
+
+        return completion.Members == null ? null
+            : [.. completion.Members.Select(member => ToCompletionItem(member, completion.OfNamespace)).OrderBy(item => item.Label, StringComparer.Ordinal)];
+    }
+
+    private static CompletionItem ToCompletionItem(IMember member, bool inNamespace)
+    {
+        var (kind, detail) = member switch
+        {
+            INamespace => (CompletionItemKind.Module, "namespace"),
+            DotnetEnum => (CompletionItemKind.Enum, "enum"),
+            DotnetInterface => (CompletionItemKind.Interface, "interface"),
+            IProtocol => (CompletionItemKind.Interface, "protocol"),
+            IStruct => (CompletionItemKind.Struct, "struct"),
+            TqTypedef => (CompletionItemKind.Enum, "typedef"),
+            IType => (CompletionItemKind.Class, "type"),
+            IMethod { IsConstructor: true } => (CompletionItemKind.Constructor, "constructor"),
+            IFunctionGroup or IFunction => (inNamespace ? CompletionItemKind.Function : CompletionItemKind.Method, inNamespace ? "function" : "method"),
+            TqProperty or DotnetProperty => (CompletionItemKind.Property, "property"),
+            DotnetEvent => (CompletionItemKind.Event, "event"),
+            IField => (CompletionItemKind.Field, "field"),
+            _ => (CompletionItemKind.Text, ""),
+        };
+        return new CompletionItem(member.Name, kind) { Detail = detail == "" ? null : detail };
     }
 
     protected override async Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document)
