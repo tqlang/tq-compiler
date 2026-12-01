@@ -31,7 +31,7 @@ from Std.Collections import
 	@public let string name
 	@public let string type
 
-	@public let extraFields = new Dictionary(string, *Object)()
+	@public let Dictionary(string, *Object) extraFields = new Dictionary(string, *Object)()
 }
 
 @public struct NugetPackages {
