@@ -63,7 +63,7 @@ internal sealed class RecursiveStructChecker(DiagnosticBag diagnostics, Func<IrE
         }
     }
 
-    private static bool IsByValue(TqStruct structure) => !structure.IsInterface && !StructSemantics.IsReference(structure);
+    private static bool IsByValue(TqStruct structure) => !structure.IsInterface && !StructSemantics.IsHandle(structure);
 
     private void Visit(Held held)
     {

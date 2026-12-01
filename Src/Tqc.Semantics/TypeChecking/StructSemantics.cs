@@ -10,10 +10,24 @@ namespace Tqc.Semantics;
 internal static class StructSemantics
 {
     /// <summary>
-    /// By reference: what says so itself (.NET classes, structs of Tq marked `@class`) and whatever extends one of those.
-    /// Everything else is by value, also when it extends another struct.
+    /// By reference where it is written: what says so itself (.NET classes, structs of Tq marked `@class`) and whatever extends one
+    /// of those. Everything else is written as a value, also when it extends another struct, and so are the errors, like `string`.
     /// </summary>
-    public static bool IsReference(IStruct structure) => IsReference(structure, []);
+    public static bool IsReference(IStruct structure) => !IsError(structure) && IsReference(structure, []);
+
+    /// <summary>A value of the struct is the reference to an object: a class, or an `error`, which is written as a value.</summary>
+    public static bool IsHandle(IStruct structure) => IsReference(structure, []);
+
+    /// <summary>`error`, or a struct that extends it.</summary>
+    public static bool IsError(IStruct structure)
+    {
+        HashSet<object> visited = [];
+        var current = structure is GenericInstance instance ? instance.Definition : structure;
+        for (var container = current as IMemberContainer; container != null && visited.Add(container); container = container.Base)
+            if (ReferenceEquals(container, CompilerStd.Types.Error)) return true;
+
+        return false;
+    }
 
     private static bool IsReference(IStruct structure, HashSet<IStruct> visited)
     {

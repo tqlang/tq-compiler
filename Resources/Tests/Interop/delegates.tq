@@ -1,5 +1,5 @@
 from Std import { Test }
-from Dotnet.System import { Action, Object, EventArgs }
+from Dotnet.System import { Action, EventArgs }
 from Dotnet.System.ComponentModel import { Component }
 
 let int hits = 0
@@ -15,9 +15,9 @@ func addToTotal(i32 amount) { total = total + amount as int }
 func doubleToTotal(i32 amount) { total = total + (amount as int) * 2 }
 
 # The signature of `EventHandler`: (object, EventArgs).
-func onDisposed(*Object sender, *EventArgs args) { disposals = disposals + 1 }
+func onDisposed(*opaque sender, *EventArgs args) { disposals = disposals + 1 }
 
-func onDisposedAgain(*Object sender, *EventArgs args) { disposals = disposals + 100 }
+func onDisposedAgain(*opaque sender, *EventArgs args) { disposals = disposals + 100 }
 
 @public func testDelegates() {
     Test.newTestUnit("Interop - delegates - a function becomes the delegate where one is expected")

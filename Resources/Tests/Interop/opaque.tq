@@ -1,0 +1,49 @@
+from Std import { Test }
+from Dotnet.System import { Object }
+
+@class struct Crate {
+    let i32 value = 7
+}
+
+struct Broken extends error {
+}
+
+# `*opaque` is the `object` of .NET: every reference goes there, and `as` brings it back. `UnsafePtr(opaque)` is the `void*`.
+@public func testOpaque() {
+    Test.newTestUnit("Interop - opaque - *opaque is the object of .NET and takes every reference")
+    {
+        let *Crate a = new Crate()
+        let *Crate b = new Crate()
+        let *opaque first = a
+        let *opaque second = a
+        let *opaque other = b
+
+        Test.assert(Object.ReferenceEquals(first, second), true)
+        Test.assert(Object.ReferenceEquals(first, other), false)
+    }
+    {
+        # What a method of .NET that takes an `object` is given: a string, a class, an error.
+        let *opaque text = "hello"
+        Test.assert(Object.Equals(text, "hello"), true)
+
+        let *Crate crate = new Crate()
+        Test.assert(Object.Equals(crate, crate), true)
+
+        let error failure = new Broken()
+        let *opaque raised = failure
+        Test.assert(Object.ReferenceEquals(raised, failure), true)
+    }
+    {
+        # Back from `*opaque` to what it was.
+        let *Crate crate = new Crate()
+        crate.value = 21
+        let *opaque erased = crate
+        let *Crate again = erased as *Crate
+
+        Test.assert(again.value, 21)
+    }
+    {
+        let ?*opaque nothing = null
+        Test.assert(nothing == null, true)
+    }
+}

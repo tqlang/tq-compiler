@@ -44,7 +44,8 @@ internal sealed partial class TypeChecker
             {
                 if (parameter.Type == null) continue;
                 var type = TypeFromExpression(parameter.Type);
-                if (type == null || CompilerStd.Types.IsRef(type, out _) || !Destructors.Has(type)) continue;
+                // What is by reference is of whoever passed it.
+                if (type == null || !Destructors.IsByValue(type) || !Destructors.Has(type)) continue;
 
                 var reference = new IrReference(parameter.Type.location, new ParameterReference(parameter));
                 checker.TypeTable.Set(reference, type);
