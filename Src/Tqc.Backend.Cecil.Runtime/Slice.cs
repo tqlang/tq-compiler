@@ -1,10 +1,13 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Tq;
 
+[DebuggerDisplay("Length = {Length}")]
+[DebuggerTypeProxy(typeof(SliceDebugView<>))]
 public readonly unsafe struct Slice<T>
 {
     private readonly Memory<T> _memory;
@@ -101,4 +104,11 @@ public readonly unsafe struct Slice<T>
 
         return Span.ToArray();
     }
+}
+
+/// <summary>What the debugger shows of a <see cref="Slice{T}"/>: its elements, not its internal fields.</summary>
+internal sealed class SliceDebugView<T>(Slice<T> slice)
+{
+    [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
+    public T[] Items => slice.Span.ToArray();
 }
