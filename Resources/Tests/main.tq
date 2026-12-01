@@ -30,6 +30,7 @@ from Tests import {
     Builtins.testArraysAndSlices()
 
     Builtins.testNullables()
+    Builtins.testTernary()
     Builtins.testFailables()
 
     Builtins.testArithmeticU8()

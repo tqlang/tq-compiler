@@ -43,6 +43,9 @@ internal sealed partial class TypeChecker
             case IrStringConstant:
                 return (expression, StringType());
 
+            case IrConditional conditional:
+                return VisitConditional(conditional);
+
             case IrBinary binary:
                 return VisitBinary(binary);
 
@@ -138,6 +141,56 @@ internal sealed partial class TypeChecker
     /// other arm does; it is required unless the arms already cover every value (`true` and `false` of a `bool`, all the values of a sized integer). The type is the one the arms share; it is not known when they differ or when an arm
     /// is a block, and then the match can only be a statement.
     /// </summary>
+    /// <summary>
+    /// `c ? a : b`: `c` is a `bool`, and the value has the type that both branches can be converted to without `as`
+    /// (`T` and `?T` make a `?T`; a literal takes the type of the other branch). With none, it is an error.
+    /// </summary>
+    private (IrExpression, ITypeRef?) VisitConditional(IrConditional conditional)
+    {
+        var condition = Visit(conditional.Condition);
+        if (TypeOf(condition) is { } conditionType && !IsBool(conditionType))
+            Error($"The condition of '?' must be bool, not '{TypeFormatter.Format(conditionType)}'", condition.Location);
+
+        var then = Visit(conditional.Then);
+        var otherwise = Visit(conditional.Else);
+        var visited = conditional with { Condition = condition, Then = then, Else = otherwise };
+
+        var thenType = TypeOf(then);
+        var elseType = TypeOf(otherwise);
+        if (thenType == null || elseType == null) return (visited, null);
+
+        // The same type, even a literal's: the value is still a literal and takes the type it is used with.
+        if (thenType.Equals(elseType)) return (visited, thenType);
+
+        // A branch that is not a literal is what the other one is converted to; if both are, there is nothing to choose from.
+        ITypeRef? target = null;
+        foreach (var candidate in new[] { thenType, elseType })
+        {
+            if (candidate is ComptimeIntegerTypeRef or ComptimeDecimalTypeRef or NullTypeRef) continue;
+
+            if (ConversionRules.Classify(thenType, then, candidate, conversions, _accessor).Kind != MatchKind.None
+                && ConversionRules.Classify(elseType, otherwise, candidate, conversions, _accessor).Kind != MatchKind.None)
+            {
+                target = candidate;
+                break;
+            }
+        }
+
+        if (target == null)
+        {
+            Error($"The branches of '?' have no type in common: '{TypeFormatter.Format(thenType)}' and '{TypeFormatter.Format(elseType)}'"
+                + "; use `as` to convert one of them", conditional.Location);
+            return (visited, null);
+        }
+
+        const string where = "a branch of '?'";
+        return (visited with
+        {
+            Then = Coerce(then, target, null, where),
+            Else = Coerce(otherwise, target, null, where),
+        }, target);
+    }
+
     private (IrExpression, ITypeRef?) VisitMatch(IrMatch match)
     {
         var subject = Visit(match.Subject);

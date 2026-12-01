@@ -126,6 +126,8 @@ public record IrTypeTest(SourceLocation Location, IrExpression Value, IrExpressi
 /// <summary>`&x`: the slice that refers to the array `x`.</summary>
 public record IrAddressOf(SourceLocation Location, IrExpression Operand) : IrExpression(Location);
 
+/// <summary>`c ? a : b`: only the branch that is chosen is evaluated.</summary>
+public record IrConditional(SourceLocation Location, IrExpression Condition, IrExpression Then, IrExpression Else) : IrExpression(Location);
 public record IrBinary(SourceLocation Location, BinaryOperator Operator, IrExpression Left, IrExpression Right) : IrExpression(Location);
 public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location);
 public record IrIndex(SourceLocation Location, IrExpression Target, IrExpression[] Indices) : IrExpression(Location);

@@ -495,6 +495,11 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   está, então use `try` no começo da expressão: `let i32 y = try f()`). `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo
   operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void` não deixa nada). Nenhum é função: são intrinsics da IR
   (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>` (`Error`, `Value`) direto.
+- **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
+  atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
+  ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.
+  O tipo é o que os dois ramos alcançam sem `as`: `T` e `?T` dão `?T`, `x ? 1 : y` toma o tipo de `y`, e `u8 n = c ? 1 : 2`
+  dá o tipo pedido aos dois literais; sem tipo em comum é erro. O Cecil emite `brfalse`/`br` e os dois ramos deixam um valor do mesmo tipo.
 - Uso de `?T`: `x == null` / `x != null` (só `?T`), `a ?? b` (`BinaryOperator.Coalesce`; `b` é convertido a `T` e só é avaliado se
   `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.

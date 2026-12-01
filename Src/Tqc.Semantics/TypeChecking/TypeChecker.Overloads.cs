@@ -369,6 +369,18 @@ internal sealed partial class TypeChecker
             return retyped;
         }
 
+        // The same for `c ? 1 : 2`: both branches are literals, and take the type that is asked for.
+        if (value is IrConditional literalConditional && valueType is ComptimeIntegerTypeRef or ComptimeDecimalTypeRef)
+        {
+            var retyped = literalConditional with
+            {
+                Then = Coerce(literalConditional.Then, target, null, where),
+                Else = Coerce(literalConditional.Else, target, null, where),
+            };
+            types.Set(retyped, target);
+            return retyped;
+        }
+
         // A literal takes the type it is given: `let [3]u8 x = [1, 2, 3]` has `u8` elements, and `&[1, 2]` for a `[]u8` too.
         if (target is ArrayTypeRef literalTarget && value is IrArray literal && literal.Elements.Length == literalTarget.Length)
             return RetypeLiteral(literal, literalTarget, where);
