@@ -115,7 +115,7 @@ internal sealed partial class BodyEmitter
 
         if (!EmitForIndex(loop, position)) return;
 
-        _breakTargets.Push(end);
+        PushLoop(end);
         if (disposal != null)
         {
             _leftByBreak.Add(end);

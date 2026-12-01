@@ -61,6 +61,9 @@ internal static partial class ReferenceBinder
             case IrUnary unary:
                 return BindUnary(ctx, unary);
 
+            case IrCatch caught:
+                return BindCatch(ctx, caught);
+
             case IrIndex index:
                 return index with
                 {

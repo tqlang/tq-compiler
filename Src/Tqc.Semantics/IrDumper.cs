@@ -428,8 +428,8 @@ public sealed class IrDumper
                 break;
             }
 
-            case IrBreak:
-                Line($"break{at}");
+            case IrBreak @break:
+                Line(@break.Value != null ? $"break {Expr(@break.Value)}{at}" : $"break{at}");
                 break;
 
             case IrDelete @delete:

@@ -638,8 +638,9 @@ public static class TreeLower
                 }
                 break;
 
-                case BreakStatementNode:
-                    yield return new IrBreak(node.GetLoc(ctx.SrcFile));
+                case BreakStatementNode breakStatement:
+                    yield return new IrBreak(node.GetLoc(ctx.SrcFile),
+                        Value: breakStatement.Value != null ? LowerExpression(ctx, breakStatement.Value) : null);
                 break;
 
                 case DeleteStatementNode deleteStatement:
@@ -857,6 +858,13 @@ public static class TreeLower
 
                 return new IrUnary(location, UnaryOperatorOf(prefix.Op.Kind), operand);
             }
+
+            case CatchExpressionNode caught:
+                return new IrCatch(
+                    caught.GetLoc(ctx.SrcFile),
+                    LowerExpression(ctx, caught.Exp),
+                    caught.Error != null ? new IrLocal(caught.Error.GetLoc(ctx.SrcFile), null, caught.Error.Value) : null,
+                    LowerScope(ctx, caught.Body));
 
             case UnaryPostfixExpressionNode postfix:
                 return new IrUnary(

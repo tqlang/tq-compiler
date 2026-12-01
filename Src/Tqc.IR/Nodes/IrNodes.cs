@@ -53,8 +53,8 @@ public record IrFor(
     IrStatement Body
 ) : IrStatement(Location);
 
-/// <summary>`break`: leaves the closest loop.</summary>
-public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null) : IrStatement(Location);
+/// <summary>`break`: leaves the closest loop. With a `Value`, it gives it to the closest `catch` and leaves its block.</summary>
+public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null, IrExpression? Value = null) : IrStatement(Location);
 
 /// <summary>
 /// The destruction of a variable that the type checker adds where the variable goes out of scope (the end of its block, `return`, `break`):
@@ -125,6 +125,12 @@ public record IrTypeTest(SourceLocation Location, IrExpression Value, IrExpressi
 
 /// <summary>`&x`: the slice that refers to the array `x`.</summary>
 public record IrAddressOf(SourceLocation Location, IrExpression Operand) : IrExpression(Location);
+
+/// <summary>
+/// `operand catch(error) { body }`: the value of a `!T`; if it has an error, `Body` runs, with `Error` (if named) holding it. The block
+/// gives the value with `break value`, or leaves (`return`, the `break` of a loop). Nothing is left of a `!void`.
+/// </summary>
+public record IrCatch(SourceLocation Location, IrExpression Operand, IrLocal? Error, IrBody Body) : IrExpression(Location);
 
 /// <summary>`c ? a : b`: only the branch that is chosen is evaluated.</summary>
 public record IrConditional(SourceLocation Location, IrExpression Condition, IrExpression Then, IrExpression Else) : IrExpression(Location);

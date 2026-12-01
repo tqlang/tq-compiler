@@ -1,4 +1,5 @@
 from Std import { Test }
+from Std.Memory import { Unsafe }
 
 func half(int num) !int => num / 2
 
@@ -14,6 +15,53 @@ func halvesInTheMiddle(int num) !int {
     let b = 10 + try half(num + 2)
     return sum(a, sum(b, 1 + try half(try half(num))))
 }
+
+# There is no way to make an error in Tq yet, so the tests build a `!T` that has one from a struct with its layout.
+struct ForgedResult {
+    @public let i32 value
+    @public let string error
+}
+
+struct ForgedNothing {
+    @public let string error
+}
+
+func forge(i32 value, bool broken) !i32 {
+    let ForgedResult forged = new ForgedResult()
+    forged.value = value
+    if broken forged.error = "broke \{value}"
+    return Unsafe.bitCast(!i32, ForgedResult, forged)
+}
+
+func forgeNothing(bool broken) !void {
+    let ForgedNothing forged = new ForgedNothing()
+    if broken forged.error = "broke"
+    return Unsafe.bitCast(!void, ForgedNothing, forged)
+}
+
+func good(i32 value) !i32 => forge(value, false)
+func bad(i32 value) !i32 => forge(value, true)
+func add32(i32 a, i32 b) i32 => a + b
+
+func propagate(bool broken) !i32 {
+    let x = add32(1, try forge(3, broken))
+    return x
+}
+
+func tryStored(!i32 stored) !i32 => try stored
+
+func tryNothing(bool broken) !i32 {
+    try forgeNothing(broken)
+    return 1
+}
+
+func tryInCatch() !i32 => bad(1) catch { break try bad(8) }
+
+func returnInCatch(bool broken) i32 {
+    return add32(1, add32(2, forge(3, broken) catch { return add32(40, bad(1) catch { break 2 }) }))
+}
+
+func natural(int num) int => half(num) catch { break num }
 
 @public func testFailables() {
     Test.newTestUnit("Builtins - failability - a value goes where a failable is returned")
@@ -44,5 +92,81 @@ func halvesInTheMiddle(int num) !int {
     {
         let ?int result = halvesInTheMiddle(8)!
         Test.assert(result ?? -1, 122)
+    }
+
+    Test.newTestUnit("Builtins - failability - catch gives the value or the one of its block")
+    {
+        let a = good(1) catch { break 10 }
+        let b = bad(2) catch { break 20 }
+        Test.assert(a, 1)
+        Test.assert(b, 20)
+        Test.assert(natural(8), 4)
+
+        let !i32 stored = bad(6)
+        Test.assert(stored catch { break 60 }, 60)
+        Test.assert((bad(1) catch { break 8 }) + 1, 9)
+    }
+
+    Test.newTestUnit("Builtins - failability - the block of catch runs only on error")
+    {
+        let i32 runs = 0
+        good(1) catch { runs += 1 }
+        Test.assert(runs, 0)
+        bad(1) catch { runs += 1 }
+        Test.assert(runs, 1)
+        forgeNothing(false) catch { runs += 1 }
+        Test.assert(runs, 1)
+        forgeNothing(true) catch { runs += 1 }
+        Test.assert(runs, 2)
+    }
+
+    Test.newTestUnit("Builtins - failability - catch captures the error")
+    {
+        let string message = ""
+        let a = bad(3) catch(err) {
+            message = "\{err}"
+            break 30
+        }
+        Test.assert(a, 30)
+        Test.assert(message, "broke 3")
+    }
+
+    Test.newTestUnit("Builtins - failability - try passes the error on")
+    {
+        Test.assert(propagate(false) catch { break -1 }, 4)
+        Test.assert(propagate(true) catch { break -1 }, -1)
+
+        let !i32 stored = bad(9)
+        Test.assert(tryStored(stored) catch { break -2 }, -2)
+        Test.assert(tryNothing(false) catch { break -3 }, 1)
+        Test.assert(tryNothing(true) catch { break -3 }, -3)
+
+        let string message = ""
+        let a = tryInCatch() catch(err) {
+            message = "\{err}"
+            break -4
+        }
+        Test.assert(a, -4)
+        Test.assert(message, "broke 8")
+    }
+
+    Test.newTestUnit("Builtins - failability - return and break leave a catch in the middle of an expression")
+    {
+        Test.assert(returnInCatch(false), 6)
+        Test.assert(returnInCatch(true), 42)
+
+        let i32 sum = 0
+        let i32 turns = 0
+        while turns < 10 : turns += 1 {
+            sum = add32(sum, add32(1, forge(turns, turns == 4) catch { break }))
+        }
+        Test.assert(sum, 10)
+        Test.assert(turns, 4)
+
+        let i32 seen = 0
+        for i in 0..10 {
+            seen = add32(seen, add32(100, forge(i as i32, i == 3) catch { break }))
+        }
+        Test.assert(seen, 303)
     }
 }

@@ -60,7 +60,7 @@ internal sealed partial class BodyEmitter
 
         if (!EmitForIndex(loop, position)) return;
 
-        _breakTargets.Push(end);
+        PushLoop(end);
         EmitStatement(loop.Body);
         _breakTargets.Pop();
 

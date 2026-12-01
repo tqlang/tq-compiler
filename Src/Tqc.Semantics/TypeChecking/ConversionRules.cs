@@ -301,7 +301,7 @@ internal static class ConversionRules
     /// The same type, also when two applications of a generic type were not given the same entry of the instance table
     /// (`IEnumerable(i32)` written by hand and the one found in the metadata of .NET): same definition, same arguments.
     /// </summary>
-    private static bool SameType(ITypeRef a, ITypeRef b)
+    internal static bool SameType(ITypeRef a, ITypeRef b)
     {
         if (a.Equals(b)) return true;
 

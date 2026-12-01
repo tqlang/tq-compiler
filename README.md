@@ -531,10 +531,18 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   de uma conversão do próprio valor: `let ?i64 x = 5`, `let ?i32 y = soma(1, 2)`. A conversão custa um passo a mais que a
   exata, então um overload de `T` ganha de um de `?T`. No .NET `?T` de valor é `Nullable<T>` (`newobj`), `?T` de referência
   é a própria referência, e `!T` é `Tq.Failable<T>` com o `Value` preenchido e sem erro.
-- Uso de `!T`: `try x` dá o `T` de um `!T`, ou **devolve o erro da função** (que precisa retornar um `!U`; o `return` deixa a pilha como
-  está, então use `try` no começo da expressão: `let i32 y = try f()`). `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo
-  operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void` não deixa nada). Nenhum é função: são intrinsics da IR
-  (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>` (`Error`, `Value`) direto.
+- Uso de `!T`: `try x` dá o `T` de um `!T`, ou **devolve o erro da função** (que precisa retornar um `!U`; senão é erro de compilação). Vale em
+  qualquer expressão `!T` (chamada, variável, campo) e no meio de uma expressão maior (o que já estava calculado é descartado).
+  `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void`
+  não deixa nada). Nenhum é função: são intrinsics da IR (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>`
+  (`Error`, `Value`) direto.
+- `x catch { ... }` e `x catch(err) { ... }` (`CatchExpressionNode` → `IrCatch`): dá o `T` de um `!T`; o bloco só roda se houve erro, e `err`
+  (`System.Object`) existe só dentro dele. `break valor` dá o valor do `catch` mais próximo e sai do bloco; `break` sem valor continua sendo o
+  do laço, e `return` sai da função. Se o valor é usado, o fim do bloco não pode ser alcançável. Ele pode ser alcançado em `!void` e quando o
+  `catch` é uma instrução inteira (ninguém usa o valor), a não ser que o `T` tenha destrutor. `catch` é postfixo, como `!`: `a + f() catch {...}`
+  é `a + (f() catch {...})` e `try f() catch {...}` é `try (f() catch {...})`. `catch` não é palavra reservada e pode vir na linha seguinte.
+  Só dentro de funções. Um `for` sobre um enumerador com `Dispose` dentro de um `catch` que está no meio de uma expressão ainda é erro (.NET).
+- `return x`, com `x` do mesmo `!T` da função, devolve o `x` como está, com o erro se houver.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
   ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.
@@ -544,7 +552,8 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
   encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
-- Ainda não existem: criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`) e a propagação dentro de expressões maiores.
+- Ainda não existe criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`). Os testes forjam um com `Unsafe.bitCast` de um struct
+  com o mesmo layout (`Resources/Tests/Builtins/failables.tq`).
 
 ## Cache (`.tq-cache`)
 
