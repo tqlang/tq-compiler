@@ -13,6 +13,7 @@ internal sealed partial class TypeChecker
     /// Semantic rule: a class (a struct marked `@class`, a .NET class or interface, or what extends one) only exists by reference,
     /// so it is never read outside a `Ref` node. `List(i32) items` is an error, `*List(i32) items` is not.
     /// Looks through `[]T`, `[n]T`, `?T`, `!T` and the arguments of generic types; `*T` is what is asked for.
+    /// An `error` is the other way around: it is by reference inside, and written as a value, like `string`.
     /// </summary>
     private void CheckValueType(IrExpression? written)
     {
@@ -39,7 +40,13 @@ internal sealed partial class TypeChecker
             // `*T`: the reference is there; what is inside may still have class arguments (`*List(Foo)`).
             if (ReferenceEquals(instance.Definition, CompilerStd.Types.Ref))
             {
-                if (instance.Arguments is [IrReference { Reference: TypeMetaReference { Type: GenericInstance inner } }])
+                if (instance.Arguments is [IrReference { Reference: TypeMetaReference { Type: IStruct referred } }]
+                    && StructSemantics.IsError(referred))
+                {
+                    var name = TypeFormatter.Format(new StructTypeReference(referred));
+                    Error($"'{name}' is an error, which is already handled by reference: write '{name}', without '*'", location);
+                }
+                else if (instance.Arguments is [IrReference { Reference: TypeMetaReference { Type: GenericInstance inner } }])
                     CheckArguments(inner);
                 else if (instance.Arguments is [var operand] && operand is not IrReference) CheckValueType(operand);
                 return;

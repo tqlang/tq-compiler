@@ -224,8 +224,14 @@ internal static class ConversionRules
     /// </summary>
     private static ArgumentMatch ClassifyUpcast(ITypeRef argument, ITypeRef parameter)
     {
-        if (!CompilerStd.Types.IsRef(argument, out var derivedType) || derivedType is not StructTypeReference { Struct: IMemberContainer derived }
-            || !CompilerStd.Types.IsRef(parameter, out var targetType) || targetType is not StructTypeReference { Struct: var target })
+        // An error is a reference without being written as one.
+        ITypeRef? Referred(ITypeRef type) =>
+            CompilerStd.Types.IsRef(type, out var inner) ? inner
+            : type is StructTypeReference { Struct: var structure } && StructSemantics.IsError(structure) ? type
+            : null;
+
+        if (Referred(argument) is not StructTypeReference { Struct: IMemberContainer derived }
+            || Referred(parameter) is not StructTypeReference { Struct: var target })
             return ArgumentMatch.None;
 
         HashSet<IMemberContainer> visited = [];
@@ -259,7 +265,7 @@ internal static class ConversionRules
 
         if (target is not IObjectType { IsInterface: true }) return ArgumentMatch.None;
 
-        foreach (var (reached, steps) in Ancestry.Reachable(derived, StructSemantics.IsReference(derived)))
+        foreach (var (reached, steps) in Ancestry.Reachable(derived, StructSemantics.IsHandle(derived)))
         {
             if (ReferenceEquals(reached, target)) return Convert(Upcast + steps);
         }

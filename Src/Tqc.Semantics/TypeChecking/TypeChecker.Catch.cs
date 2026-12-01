@@ -40,17 +40,8 @@ internal sealed partial class TypeChecker
         return checkedStatement;
     }
 
-    /// <summary>Whether a value of the type is an `error`: a reference to `error` or to a struct that extends it.</summary>
-    private static bool IsError(ITypeRef type)
-    {
-        if (!CompilerStd.Types.IsRef(type, out var referred)) return false;
-
-        HashSet<object> visited = [];
-        for (var current = ConversionRules.DefinitionOf(referred) as IMemberContainer; current != null && visited.Add(current); current = current.Base)
-            if (ReferenceEquals(current, CompilerStd.Types.Error)) return true;
-
-        return false;
-    }
+    private static bool IsError(ITypeRef type) =>
+        type is StructTypeReference { Struct: var structure } && StructSemantics.IsError(structure);
 
     /// <summary>
     /// The expressions a node is made of, not its statements: with the ones of the arms of a `match` and of the versions of what
@@ -89,7 +80,7 @@ internal sealed partial class TypeChecker
 
         if (caught.Error is { } error)
         {
-            var errorType = CompilerStd.Types.RefOf(new StructTypeReference(CompilerStd.Types.Error));
+            var errorType = new StructTypeReference(CompilerStd.Types.Error);
             types.Set(error, errorType);
             ReferenceRecorder.RecordDeclaredType(error.Location, TypeFormatter.Format(errorType));
         }
