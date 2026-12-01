@@ -1005,9 +1005,38 @@ public class Parser(DiagnosticBag diagnostics)
     /// `a ? (b ? c : d) : e`), and the end is another ternary, so `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. The `?` is on the line
     /// where the condition ends; the other parts can go to the next lines. The `:` of a range inside the middle is not a step.
     /// </summary>
+    /// <summary>`a or b`, left associative, below `and` and above the ternary.</summary>
+    private ExpressionNode ParseOr() => ParseLogicalLevel("or", ParseAnd);
+
+    /// <summary>`a and b`, left associative, below the comparisons.</summary>
+    private ExpressionNode ParseAnd() => ParseLogicalLevel("and", ParseRange);
+
+    /// <summary>`operand (word operand)*`; the word is on the line where the left side ends, the right side can be on the next one.</summary>
+    private ExpressionNode ParseLogicalLevel(string word, Func<ExpressionNode> operand)
+    {
+        var left = operand();
+
+        while (true)
+        {
+            var cp = SaveCheckpoint();
+            AdvanceTrivia(_midExpressionConservativeTrivia);
+            if (!CheckKeyword(word))
+            {
+                Rollback(cp);
+                break;
+            }
+
+            var op = AdvanceNode();
+            AdvanceTrivia(_midExpressionTrivia);
+            left = new LogicalExpressionNode(left, op, operand());
+        }
+
+        return left;
+    }
+
     private ExpressionNode ParseTernary()
     {
-        var condition = ParseRange();
+        var condition = ParseOr();
 
         var cp = SaveCheckpoint();
         AdvanceTrivia(_midExpressionConservativeTrivia);
@@ -1061,6 +1090,23 @@ public class Parser(DiagnosticBag diagnostics)
         {
             var cp = SaveCheckpoint();
             AdvanceTrivia(_midExpressionTrivia);
+
+            // `value is Type` and `value is Type name`, at the level of `==`.
+            if (CheckKeyword("is"))
+            {
+                var isKeyword = AdvanceNode();
+                AdvanceTrivia(_midExpressionTrivia);
+                var type = ParseType();
+
+                IdentifierExpressionNode? binding = null;
+                var afterType = SaveCheckpoint();
+                AdvanceTrivia(_midDeclarationConservativeTrivia); // on the same line: the next line is another statement
+                if (Peek() is { kind: TokenKind.Identifier } named && !_notATypeAfterBracket.Contains(named.value)) binding = ParseSingleIdentifier();
+                else Rollback(afterType);
+
+                left = new IsExpressionNode(left, isKeyword, type, binding);
+                continue;
+            }
 
             if (AtEnd() || PeekKind() is not (
                 TokenKind.EqualsEquals or TokenKind.ExactEquals 

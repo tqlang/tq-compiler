@@ -1,0 +1,125 @@
+from Std import { Test }
+from Dotnet.System import { Object, EventArgs }
+
+let i32 sideEffects = 0
+
+func touch(bool result) bool {
+    sideEffects = sideEffects + 1
+    return result
+}
+
+@public func testLogical() {
+    Test.newTestUnit("Builtins - logical - and, or")
+    {
+        Test.assert(true and true, true)
+        Test.assert(true and false, false)
+        Test.assert(false and true, false)
+        Test.assert(false and false, false)
+
+        Test.assert(true or true, true)
+        Test.assert(true or false, true)
+        Test.assert(false or true, true)
+        Test.assert(false or false, false)
+    }
+
+    Test.newTestUnit("Builtins - logical - the right side runs only when the left does not decide")
+    {
+        sideEffects = 0
+        let bool a = false and touch(true)
+        Test.assert(a, false)
+        Test.assert(sideEffects, 0)
+
+        let bool b = true or touch(false)
+        Test.assert(b, true)
+        Test.assert(sideEffects, 0)
+
+        let bool c = true and touch(true)
+        let bool d = false or touch(true)
+        Test.assert(c, true)
+        Test.assert(d, true)
+        Test.assert(sideEffects, 2)
+    }
+
+    Test.newTestUnit("Builtins - logical - and is above or, and both are below the comparisons")
+    {
+        let i32 x = 5
+        let i32 y = 8
+        Test.assert(x < 10 and y > 7, true)
+        Test.assert(x < 10 and y > 9, false)
+        Test.assert(x > 10 and y > 9 or x == 5, true)
+        Test.assert(true or false and false, true)
+        Test.assert((true or false) and false, false)
+        Test.assert(x == 5 or y == 0 and false, true)
+    }
+
+    Test.newTestUnit("Builtins - logical - with the ternary and the negation")
+    {
+        let i32 x = 3
+        let i32 picked = x > 1 and x < 5 ? 10 : 20
+        Test.assert(picked, 10)
+        Test.assert(!(x > 1 and x < 2), true)
+        Test.assert(x > 1 and !(x == 3), false)
+    }
+
+    Test.newTestUnit("Builtins - logical - a line can continue after the word")
+    {
+        let i32 x = 3
+        let bool continued = x > 1 and
+            x < 5
+        Test.assert(continued, true)
+    }
+}
+
+@public func testIs() {
+    Test.newTestUnit("Builtins - is - a value is of a type")
+    {
+        let *Object plain = new Object()
+        let *Object args = new EventArgs()
+
+        Test.assert(plain is Object, true)
+        Test.assert(plain is EventArgs, false)
+        Test.assert(args is EventArgs, true)
+        Test.assert(args is Object, true)
+    }
+
+    Test.newTestUnit("Builtins - is - null is not of any type")
+    {
+        let ?*Object nothing = null
+        Test.assert(nothing is Object, false)
+    }
+
+    Test.newTestUnit("Builtins - is - a name takes the value as the type")
+    {
+        let *Object args = new EventArgs()
+        let bool matched = args is EventArgs typed
+        Test.assert(matched, true)
+        Test.assert((typed as *Object) == args, true)
+
+        let *Object plain = new Object()
+        let bool unmatched = plain is EventArgs other
+        Test.assert(unmatched, false)
+        Test.assert(other is Object, false)
+    }
+
+    Test.newTestUnit("Builtins - is - in a condition, with and")
+    {
+        let *Object args = new EventArgs()
+        let i32 result = 0
+        if (args is EventArgs found and (found as *Object) == args) result = 1
+        else result = 2
+        Test.assert(result, 1)
+
+        let *Object plain = new Object()
+        let i32 other = 0
+        if (plain is EventArgs unused and (unused as *Object) == plain) other = 1
+        else other = 2
+        Test.assert(other, 2)
+    }
+
+    Test.newTestUnit("Builtins - is - at the level of ==")
+    {
+        let *Object args = new EventArgs()
+        Test.assert(args is EventArgs == true, true)
+        Test.assert(args is Object and args is EventArgs, true)
+    }
+}

@@ -1342,6 +1342,7 @@ internal sealed partial class BodyEmitter
             case IrAssign assign: return EmitAssign(assign, discard);
             case IrFunctionDelegate function: return EmitFunctionDelegate(function);
             case IrDelegateChain chain: return EmitDelegateChain(chain);
+            case IrLogical logical: return EmitLogical(logical);
             case IrConditional conditional: return EmitConditional(conditional, expected);
             case IrBinary binary: return EmitBinary(binary);
             case IrUnary unary: return EmitUnary(unary, expected, discard);
@@ -1769,9 +1770,37 @@ internal sealed partial class BodyEmitter
 
         var actual = EmitValue(test.Value, null);
         if (actual.IsValueType || actual is GenericParameter) _il.Emit(OpCodes.Box, actual);
+
+        if (test.Binding is not { } binding)
+        {
+            _il.Emit(OpCodes.Isinst, wanted);
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Cgt_Un);
+            return Core("System.Boolean");
+        }
+
+        // `value is Foo f`: `f` is the value as a `Foo` when it is one, and the default of `Foo` when it is not.
+        var named = GetLocal(binding);
+        _boxedLocals.Remove(binding);
+        var held = new VariableDefinition(Core("System.Object"));
+        _il.Body.Variables.Add(held);
+        var no = _il.Create(OpCodes.Nop);
+        var end = _il.Create(OpCodes.Nop);
+
+        _il.Emit(OpCodes.Stloc, held);
+        _il.Emit(OpCodes.Ldloc, held);
         _il.Emit(OpCodes.Isinst, wanted);
-        _il.Emit(OpCodes.Ldnull);
-        _il.Emit(OpCodes.Cgt_Un);
+        _il.Emit(OpCodes.Brfalse, no);
+        _il.Emit(OpCodes.Ldloc, held);
+        _il.Emit(OpCodes.Unbox_Any, named.VariableType);
+        _il.Emit(OpCodes.Stloc, named);
+        _il.Emit(OpCodes.Ldc_I4_1);
+        _il.Emit(OpCodes.Br, end);
+        _il.Append(no);
+        _il.Emit(OpCodes.Ldloca, named);
+        _il.Emit(OpCodes.Initobj, named.VariableType);
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Append(end);
         return Core("System.Boolean");
     }
 
@@ -2664,6 +2693,22 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>`a ?? b`: the value of `a` if it has one, `b` if not (which is only evaluated then).</summary>
+    /// <summary>`a and b`, `a or b`: the right side runs only when the left does not decide.</summary>
+    private TypeReference EmitLogical(IrLogical logical)
+    {
+        var decided = _il.Create(OpCodes.Nop);
+        var end = _il.Create(OpCodes.Nop);
+
+        EmitValue(logical.Left, Core("System.Boolean"));
+        _il.Emit(logical.IsAnd ? OpCodes.Brfalse : OpCodes.Brtrue, decided);
+        EmitValue(logical.Right, Core("System.Boolean"));
+        _il.Emit(OpCodes.Br, end);
+        _il.Append(decided);
+        _il.Emit(logical.IsAnd ? OpCodes.Ldc_I4_0 : OpCodes.Ldc_I4_1);
+        _il.Append(end);
+        return Core("System.Boolean");
+    }
+
     /// <summary>`c ? a : b`: only the branch that is chosen runs, and both leave a value of the same type on the stack.</summary>
     private TypeReference? EmitConditional(IrConditional conditional, TypeReference? expected)
     {

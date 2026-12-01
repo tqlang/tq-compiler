@@ -121,12 +121,14 @@ public record IrMatch(SourceLocation Location, IrExpression Subject, IrMatchArm[
 /// A pattern of `match` that is a type: whether `Value` is a `Type`. When `Value` is itself a type (`SameType`: the subject of the
 /// match is a `Type`, as the parameter of a generic function), whether it is that very type.
 /// </summary>
-public record IrTypeTest(SourceLocation Location, IrExpression Value, IrExpression Type, bool SameType = false) : IrExpression(Location);
+public record IrTypeTest(SourceLocation Location, IrExpression Value, IrExpression Type, bool SameType = false, IrLocal? Binding = null) : IrExpression(Location);
 
 /// <summary>`&x`: the slice that refers to the array `x`.</summary>
 public record IrAddressOf(SourceLocation Location, IrExpression Operand) : IrExpression(Location);
 
 /// <summary>`c ? a : b`: only the branch that is chosen is evaluated.</summary>
+/// <summary>`a and b` and `a or b`: the right side runs only when the left does not decide.</summary>
+public record IrLogical(SourceLocation Location, bool IsAnd, IrExpression Left, IrExpression Right) : IrExpression(Location);
 public record IrConditional(SourceLocation Location, IrExpression Condition, IrExpression Then, IrExpression Else) : IrExpression(Location);
 public record IrBinary(SourceLocation Location, BinaryOperator Operator, IrExpression Left, IrExpression Right) : IrExpression(Location);
 public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location);

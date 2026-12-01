@@ -535,6 +535,12 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   está, então use `try` no começo da expressão: `let i32 y = try f()`). `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo
   operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void` não deixa nada). Nenhum é função: são intrinsics da IR
   (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>` (`Error`, `Value`) direto.
+- **`and` / `or`** (`LogicalExpressionNode` → `IrLogical`): só `bool` nos dois lados (outro tipo é erro), valor `bool`, com curto-circuito (o lado direito só
+  roda se o esquerdo não decide). `and` é mais forte que `or`; os dois ficam abaixo das comparações (e dos ranges) e acima do ternário
+  (`a < 1 and b > 2 or c ? x : y` é `((a < 1 and b > 2) or c) ? x : y`). A palavra fica na linha onde o lado esquerdo termina; o lado direito pode ir para a seguinte.
+- **`value is Type`** (`IsExpressionNode` → `IrTypeTest`, o mesmo nó do `case Type` do `match`): `bool`, `null` nunca é de tipo nenhum; no nível de `==`/`!=`.
+  `value is Type name` também declara `name` com o valor como `Type` (o default de `Type`, `null` para referência, quando não é): o escopo é o do bloco onde o teste está,
+  da declaração em diante, então `if (x is Foo f and f.ok) ...` e `if !(x is Foo f) return` usam `f`. A `name` fica na mesma linha do tipo.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
   ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.

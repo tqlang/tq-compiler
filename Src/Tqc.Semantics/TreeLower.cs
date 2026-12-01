@@ -827,6 +827,23 @@ public static class TreeLower
                 return new IrAssign(location, target, source);
             }
 
+            case LogicalExpressionNode logical:
+                return new IrLogical(
+                    logical.GetLoc(ctx.SrcFile),
+                    logical.Op.Value == "and",
+                    LowerExpression(ctx, logical.Left),
+                    LowerExpression(ctx, logical.Right));
+
+            case IsExpressionNode isExpression:
+                return new IrTypeTest(
+                    isExpression.GetLoc(ctx.SrcFile),
+                    LowerExpression(ctx, isExpression.Value),
+                    LowerExpression(ctx, isExpression.Type),
+                    SameType: false,
+                    Binding: isExpression.Binding is { } binding
+                        ? new IrLocal(binding.GetLoc(ctx.SrcFile), null, binding.Value)
+                        : null);
+
             case TernaryExpressionNode ternary:
                 return new IrConditional(
                     ternary.GetLoc(ctx.SrcFile),

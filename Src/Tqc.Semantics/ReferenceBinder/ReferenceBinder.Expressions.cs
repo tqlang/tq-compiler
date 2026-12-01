@@ -50,6 +50,18 @@ internal static partial class ReferenceBinder
             case IrBinary binary:
                 return binary with { Left = BindExpression(ctx, binary.Left), Right = BindExpression(ctx, binary.Right) };
 
+            case IrLogical logical:
+                return logical with { Left = BindExpression(ctx, logical.Left), Right = BindExpression(ctx, logical.Right) };
+
+            // `x is Foo f`: `f` is declared in the scope that the test is in, from there on.
+            case IrTypeTest test:
+            {
+                var value = BindExpression(ctx, test.Value);
+                var type = BindExpression(ctx, test.Type);
+                var binding = test.Binding != null ? (IrLocal)BindLocal(ctx, test.Binding) : null;
+                return test with { Value = value, Type = type, Binding = binding };
+            }
+
             case IrConditional conditional:
                 return conditional with
                 {

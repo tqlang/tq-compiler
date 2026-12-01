@@ -31,6 +31,8 @@ from Tests import {
 
     Builtins.testNullables()
     Builtins.testTernary()
+    Builtins.testLogical()
+    Builtins.testIs()
     Builtins.testGlobalAcrossFiles()
     Builtins.testGlobalAcrossFilesAfter()
     Builtins.testFailables()

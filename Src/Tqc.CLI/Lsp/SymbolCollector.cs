@@ -108,6 +108,11 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
                     isConst: local.IsConst);
             break;
 
+            // `value is Foo f` declares `f`.
+            case IsExpressionNode { Binding: { } binding }:
+                DeclareVariable(file, binding, function);
+            break;
+
             case ForStatementNode @for:
                 DeclareVariable(file, @for.Item, function);
                 if (@for.Index != null) DeclareVariable(file, @for.Index, function);

@@ -586,7 +586,7 @@ public sealed class IrDumper
                     ArmHead(arm) + " => " + (arm.Body is IrExpression value ? Expr(value) : "{ ... }"))) + " }");
 
             case IrTypeTest test:
-                return Typed(test, $"{(test.SameType ? "is.exact" : "is")}({Expr(test.Value)}, {TypeExpr(test.Type)})");
+                return Typed(test, $"{(test.SameType ? "is.exact" : "is")}({Expr(test.Value)}, {TypeExpr(test.Type)}){(test.Binding != null ? $" as {test.Binding.name}" : "")}");
 
             case IrRange range:
                 var rangeStart = range.From != null ? Expr(range.From) : "0";
@@ -596,6 +596,9 @@ public sealed class IrDumper
 
             case IrAddressOf addressOf:
                 return Typed(addressOf, $"addr({Expr(addressOf.Operand)})");
+
+            case IrLogical logical:
+                return Typed(logical, $"{(logical.IsAnd ? "and" : "or")}.lazy({Expr(logical.Left)}, {Expr(logical.Right)})");
 
             case IrConditional conditional:
                 return Typed(conditional, $"select({Expr(conditional.Condition)}, {Expr(conditional.Then)}, {Expr(conditional.Else)})");

@@ -43,6 +43,12 @@ internal sealed partial class TypeChecker
             case IrStringConstant:
                 return (expression, StringType());
 
+            case IrLogical logical:
+                return VisitLogical(logical);
+
+            case IrTypeTest typeTest:
+                return VisitTypeTest(typeTest);
+
             case IrConditional conditional:
                 return VisitConditional(conditional);
 
@@ -141,6 +147,41 @@ internal sealed partial class TypeChecker
     /// other arm does; it is required unless the arms already cover every value (`true` and `false` of a `bool`, all the values of a sized integer). The type is the one the arms share; it is not known when they differ or when an arm
     /// is a block, and then the match can only be a statement.
     /// </summary>
+    /// <summary>`a and b`, `a or b`: both sides are `bool`; the value is `bool`.</summary>
+    private (IrExpression, ITypeRef?) VisitLogical(IrLogical logical)
+    {
+        var left = Visit(logical.Left);
+        var right = Visit(logical.Right);
+        var word = logical.IsAnd ? "and" : "or";
+
+        foreach (var side in new[] { left, right })
+            if (TypeOf(side) is { } sideType && !IsBool(sideType))
+                Error($"'{word}' takes bool on both sides, not '{TypeFormatter.Format(sideType)}'", side.Location);
+
+        return (logical with { Left = left, Right = right }, BoolType());
+    }
+
+    /// <summary>`value is Type` (and `value is Type name`, where `name` is the value as the type): a `bool`.</summary>
+    private (IrExpression, ITypeRef?) VisitTypeTest(IrTypeTest test)
+    {
+        var value = Visit(test.Value);
+        var type = Visit(test.Type);
+        var visited = test with { Value = value, Type = type };
+
+        if (TypeOf(type) is not StructTypeReference { Struct: var meta } || !ReferenceEquals(meta, CompilerStd.Types.Type))
+        {
+            if (TypeOf(type) != null) Error("'is' takes a type on the right", test.Type.Location);
+            return (visited, BoolType());
+        }
+
+        if (test.Binding != null && TypeFromExpression(type) is { } narrowed)
+        {
+            types.Set(test.Binding, narrowed);
+            ReferenceRecorder.RecordDeclaredType(test.Binding.Location, TypeFormatter.Format(narrowed));
+        }
+        return (visited, BoolType());
+    }
+
     /// <summary>
     /// `c ? a : b`: `c` is a `bool`, and the value has the type that both branches can be converted to without `as`
     /// (`T` and `?T` make a `?T`; a literal takes the type of the other branch). With none, it is an error.

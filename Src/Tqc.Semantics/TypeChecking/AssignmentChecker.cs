@@ -117,6 +117,12 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
                 break;
             }
 
+            // `value is Foo f` gives `f` a value (the default of `Foo` when the value is not one): it is not a declaration without one.
+            case IrTypeTest test:
+                Visit(test.Value, ref state);
+                if (state != null) Visit(test.Type, ref state);
+                return;
+
             // The arms cover every value (see VisitMatch), so one of them runs.
             case IrMatch match:
             {
