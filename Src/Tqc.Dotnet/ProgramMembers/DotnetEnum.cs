@@ -31,5 +31,8 @@ public class DotnetEnum(TypeReference typeRef, string name) : IStruct, IDotnetTy
     public IMember? TryGetMember(string memberName) => DotnetInheritance.Find(this, Members, memberName, DotnetInheritance.ObjectOf(ObjectType));
     public IEnumerable<IMember> OwnMembers => Members?.Values ?? [];
     
+    public override bool Equals(object? obj) => DotnetTypeIdentity.Same(this, obj);
+    public override int GetHashCode() => DotnetTypeIdentity.Hash(this);
+
     public override string ToString() => $"enum {name}";
 }

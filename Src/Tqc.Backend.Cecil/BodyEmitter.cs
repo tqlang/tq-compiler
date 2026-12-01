@@ -1792,12 +1792,15 @@ internal sealed partial class BodyEmitter
             return _owner.Use(_owner.Backend.RefInterfaces[value.VariableType.FullName]);
         }
 
-        // `&x` of a variable or parameter that is a value (`i32`, a struct): its address, a managed pointer. It is what a
-        // `ref` or `out` parameter of .NET takes (`dictionary.TryGetValue(key, &value)`).
-        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference } && TypeOfNode(addressOf.Operand) is { IsValueType: true } valueType)
+        // `&x` of a variable or parameter: its address, a managed pointer. It is what a `ref` or `out` parameter of .NET takes
+        // (`dictionary.TryGetValue(key, &value)`), whether the variable has a value (`i32`, a struct) or a reference (`*Object`, `string`:
+        // `bag.TryGetValue(key, &object)`). An array is not that: `&array` is the slice of it.
+        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference }
+            && _types.Get(addressOf.Operand) is not (ArrayTypeRef or SliceTypeRef)
+            && TypeOfNode(addressOf.Operand) is { } variableType and not (ArrayType or ByReferenceType))
         {
             EmitAddress(addressOf.Operand);
-            return new ByReferenceType(valueType);
+            return new ByReferenceType(variableType);
         }
 
         var actual = Emit(addressOf.Operand, null);

@@ -51,5 +51,8 @@ public class DotnetInterface(TypeReference typeRef, string name) : IProtocol, ID
     }
     public IEnumerable<IMember> OwnMembers => Members?.Values ?? [];
 
+    public override bool Equals(object? obj) => DotnetTypeIdentity.Same(this, obj);
+    public override int GetHashCode() => DotnetTypeIdentity.Hash(this);
+
     public override string ToString() => $"interface {name}";
 }

@@ -40,5 +40,8 @@ public class DotnetClass(TypeReference typeRef, string name) : IStruct, IDotnetT
     /// <summary>A member of the class or, failing that, of its base classes.</summary>
     public IMember? TryGetMember(string memberName) => DotnetInheritance.Find(this, Members, memberName);
 
+    public override bool Equals(object? obj) => DotnetTypeIdentity.Same(this, obj);
+    public override int GetHashCode() => DotnetTypeIdentity.Hash(this);
+
     public override string ToString() => $"class {name}";
 }

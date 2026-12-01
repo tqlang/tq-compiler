@@ -1,4 +1,5 @@
 from Std import { Test }
+from Dotnet.System import { Object }
 from Dotnet.System.Collections.Generic import { Dictionary }
 
 # `out` and `ref` parameters of .NET are `Ref(T)`: `&x` of a variable is the address that they take.
@@ -16,5 +17,30 @@ from Dotnet.System.Collections.Generic import { Dictionary }
         let i32 missing = 7
         Test.assert(dict.TryGetValue("three", &missing), false)
         Test.assert(missing, 0)
+    }
+
+    Test.newTestUnit("Interop - ref parameters - out of a reference type (string)")
+    {
+        let dict = new Dictionary(i32, string)()
+        dict.Add(1, "one")
+
+        let string found = ""
+        Test.assert(dict.TryGetValue(1, &found), true)
+        Test.assert(found == "one", true)
+
+        let string missing = "unchanged"
+        Test.assert(dict.TryGetValue(2, &missing), false)
+        Test.assert(missing == "", false)
+    }
+
+    Test.newTestUnit("Interop - ref parameters - out of a class (*Object)")
+    {
+        let dict = new Dictionary(string, *Object)()
+        let *Object stored = new Object()
+        dict.Add("key", stored)
+
+        let *Object found = new Object()
+        Test.assert(dict.TryGetValue("key", &found), true)
+        Test.assert(found == stored, true)
     }
 }
