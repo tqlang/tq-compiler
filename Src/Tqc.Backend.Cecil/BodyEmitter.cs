@@ -1218,6 +1218,24 @@ internal sealed partial class BodyEmitter
     {
         var returnType = ReturnType;
 
+        // `throw e`: a `!T` with the error.
+        if (statement.Throws)
+        {
+            if (!IsFailable(returnType, out _))
+            {
+                Report("'throw' returns an error from the function, which has to return a '!T'", statement.Location);
+                return;
+            }
+
+            var thrown = NewTemp(returnType);
+            _il.Emit(OpCodes.Ldloca, thrown);
+            EmitValue(statement.ReturnValue!, ErrorType);
+            _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
+            _il.Emit(OpCodes.Ldloc, thrown);
+            EmitRet();
+            return;
+        }
+
         if (statement.ReturnValue == null)
         {
             if (IsVoid(returnType)) EmitRet();
@@ -2783,7 +2801,18 @@ internal sealed partial class BodyEmitter
     {
         var definition = failable.FullName == "Tq.Failable" ? _owner.Backend.Runtime.Failable : _owner.Backend.Runtime.FailableOf;
         var field = definition.Fields.First(candidate => candidate.Name == name);
-        return new CecilField(field.Name, field.FieldType, failable);
+        // `Error` is a type of `Tq.Runtime`, which the signature of the field has to refer to from here.
+        return new CecilField(field.Name, name == "Error" ? ErrorType : field.FieldType, failable);
+    }
+
+    /// <summary>`Tq.Error`, as the module the code goes to refers to it.</summary>
+    private TypeReference ErrorType
+    {
+        get
+        {
+            var error = _owner.Backend.Runtime.Error;
+            return error.Module == _target ? error : _target.ImportReference(error);
+        }
     }
 
     /// <summary>

@@ -1,5 +1,4 @@
 from Std import { Test }
-from Std.Memory import { Unsafe }
 
 func half(int num) !int => num / 2
 
@@ -16,27 +15,35 @@ func halvesInTheMiddle(int num) !int {
     return sum(a, sum(b, 1 + try half(try half(num))))
 }
 
-# There is no way to make an error in Tq yet, so the tests build a `!T` that has one from a struct with its layout.
-struct ForgedResult {
-    @public let i32 value
-    @public let string error
+struct Broken extends error {
+    @public let i32 value = 0
 }
 
-struct ForgedNothing {
-    @public let string error
+struct VeryBroken extends Broken { }
+
+struct Empty extends error { }
+
+func broken(i32 value) *Broken {
+    let made = new Broken()
+    made.value = value
+    return made
 }
 
-func forge(i32 value, bool broken) !i32 {
-    let ForgedResult forged = new ForgedResult()
-    forged.value = value
-    if broken forged.error = "broke \{value}"
-    return Unsafe.bitCast(!i32, ForgedResult, forged)
+func forge(i32 value, bool fails) !i32 {
+    if fails throw broken(value)
+    return value
 }
 
-func forgeNothing(bool broken) !void {
-    let ForgedNothing forged = new ForgedNothing()
-    if broken forged.error = "broke"
-    return Unsafe.bitCast(!void, ForgedNothing, forged)
+func forgeNothing(bool fails) !void {
+    if fails {
+        throw new Empty()
+    }
+}
+
+# The value of the error, to see which one arrived.
+func valueOf(*error failure) i32 => match failure {
+    case Broken it => it.value
+    default => -1
 }
 
 func good(i32 value) !i32 => forge(value, false)
@@ -62,6 +69,35 @@ func returnInCatch(bool broken) i32 {
 }
 
 func natural(int num) int => half(num) catch { break num }
+
+# What `throw` leaves behind is destroyed, as before a `return`.
+let i32 released = 0
+
+struct Resource {
+    @public let i32 id = 0
+
+    destructor() {
+        released = released * 10 + id
+    }
+}
+
+func throwWithResources(bool fails) !void {
+    let first = new Resource()
+    first.id = 1
+    if fails {
+        let second = new Resource()
+        second.id = 2
+        throw new Empty()
+    }
+}
+
+func rethrow() !i32 => bad(5) catch(err) { throw err }
+
+func replace() !i32 => bad(5) catch { throw new VeryBroken() }
+
+func throwInTheMiddle(bool fails) !i32 {
+    return add32(1, add32(2, forge(3, fails) catch(err) { throw err }))
+}
 
 @public func testFailables() {
     Test.newTestUnit("Builtins - failability - a value goes where a failable is returned")
@@ -122,13 +158,13 @@ func natural(int num) int => half(num) catch { break num }
 
     Test.newTestUnit("Builtins - failability - catch captures the error")
     {
-        let string message = ""
+        let i32 caught = 0
         let a = bad(3) catch(err) {
-            message = "\{err}"
+            caught = valueOf(err)
             break 30
         }
         Test.assert(a, 30)
-        Test.assert(message, "broke 3")
+        Test.assert(caught, 3)
     }
 
     Test.newTestUnit("Builtins - failability - try passes the error on")
@@ -141,13 +177,13 @@ func natural(int num) int => half(num) catch { break num }
         Test.assert(tryNothing(false) catch { break -3 }, 1)
         Test.assert(tryNothing(true) catch { break -3 }, -3)
 
-        let string message = ""
+        let i32 caught = 0
         let a = tryInCatch() catch(err) {
-            message = "\{err}"
+            caught = valueOf(err)
             break -4
         }
         Test.assert(a, -4)
-        Test.assert(message, "broke 8")
+        Test.assert(caught, 8)
     }
 
     Test.newTestUnit("Builtins - failability - return and break leave a catch in the middle of an expression")
@@ -168,5 +204,39 @@ func natural(int num) int => half(num) catch { break num }
             seen = add32(seen, add32(100, forge(i as i32, i == 3) catch { break }))
         }
         Test.assert(seen, 303)
+    }
+
+    Test.newTestUnit("Builtins - failability - throw gives the error")
+    {
+        let i32 caught = 0
+        rethrow() catch(err) {
+            caught = valueOf(err)
+            break 0
+        }
+        Test.assert(caught, 5)
+
+        let bool derived = false
+        replace() catch(err) {
+            match err {
+                case VeryBroken it => derived = true
+                default => derived = false
+            }
+            break 0
+        }
+        Test.assertTrue(derived)
+
+        Test.assert(throwInTheMiddle(false) catch { break -1 }, 6)
+        Test.assert(throwInTheMiddle(true) catch { break -1 }, -1)
+    }
+
+    Test.newTestUnit("Builtins - failability - throw destroys what goes out of scope")
+    {
+        released = 0
+        throwWithResources(false) catch { Test.assertTrue(false) }
+        Test.assert(released, 1)
+
+        released = 0
+        throwWithResources(true) catch { }
+        Test.assert(released, 21)
     }
 }

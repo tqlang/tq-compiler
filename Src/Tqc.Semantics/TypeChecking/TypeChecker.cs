@@ -40,7 +40,7 @@ internal sealed partial class TypeChecker(
         InheritanceChecker.Check(module.RootNamespace, diagnostics);
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
-        new TypeChecker(module.Types, diagnostics, conversions, operators) { _errorType = FindErrorType(roots), _targetAbi = abi }
+        new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi }
             .CheckNamespace(module.RootNamespace, []);
 
         // After the types of the fields that are declared without one are known.
@@ -207,6 +207,8 @@ internal sealed partial class TypeChecker(
     /// </summary>
     private IrStatement CheckReturn(IrReturnStatement returnStatement)
     {
+        if (returnStatement.Throws) return CheckThrow(returnStatement);
+
         // `return f()`: a call is chosen by what it returns, which has to be what the function returns.
         ITypeRef? expectedReturn = null;
         if (returnStatement.ReturnValue is IrCall or IrCatch { Operand: IrCall } && _function is { } current && current is not (TqConstructor or TqDestructor))

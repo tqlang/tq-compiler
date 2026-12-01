@@ -638,6 +638,10 @@ public static class TreeLower
                 }
                 break;
 
+                case ThrowStatementNode throwStatement:
+                    yield return new IrReturnStatement(node.GetLoc(ctx.SrcFile), LowerExpression(ctx, throwStatement.Value), Throws: true);
+                    break;
+
                 case BreakStatementNode breakStatement:
                     yield return new IrBreak(node.GetLoc(ctx.SrcFile),
                         Value: breakStatement.Value != null ? LowerExpression(ctx, breakStatement.Value) : null);

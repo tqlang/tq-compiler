@@ -26,6 +26,9 @@ internal sealed class TqRuntimeAssembly
     public TypeDefinition Failable { get; }
     public TypeDefinition FailableOf { get; }
 
+    /// <summary>`Tq.Error`: what `error` is.</summary>
+    public TypeDefinition Error { get; }
+
     /// <summary>`Tq.Slice&lt;T&gt;`: what `[]T` is.</summary>
     public TypeDefinition Slice { get; }
 
@@ -63,6 +66,7 @@ internal sealed class TqRuntimeAssembly
 
         Failable = Require("Failable");
         FailableOf = Require("Failable`1");
+        Error = Require("Error");
         Slice = Require("Slice`1");
         Range = Require("Range`1");
         Ops = Require("Ops");

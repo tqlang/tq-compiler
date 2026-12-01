@@ -1,8 +1,8 @@
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
+using Tqc.IR.ProgramMembers.Tq;
 using Tqc.IR.References;
-using Tqc.Dotnet.ProgramMembers;
 
 namespace Tqc.Semantics;
 
@@ -20,8 +20,37 @@ internal sealed partial class TypeChecker
     /// <summary>The blocks that are checked already: an expression is checked once for each size of the target, its blocks only once.</summary>
     private readonly HashSet<IrBody> _checkedCatches = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>`System.Object`, the type of the error of a `catch`; null if .NET is not among the dependencies.</summary>
-    private ITypeRef? _errorType;
+    /// <summary>`throw value`: the value is an `error`, and the function returns a `!T`.</summary>
+    private IrStatement CheckThrow(IrReturnStatement statement)
+    {
+        var value = Visit(statement.ReturnValue!);
+        var checkedStatement = statement with { ReturnValue = value };
+
+        var declared = _function is { ReturnType: { } written } and not (TqConstructor or TqDestructor)
+            ? TypeFromExpression(written)
+            : null;
+
+        if (_function == null || _function is TqConstructor or TqDestructor || _function.ReturnType == null
+            || (declared != null && !CompilerStd.Types.IsFailable(declared, out _)))
+            Error("'throw' returns an error from the function, so the function has to return a '!T'", statement.Location);
+
+        if (TypeOf(value) is { } type && !IsError(type))
+            Error($"'throw' takes a value that extends 'error', not '{TypeFormatter.Format(type)}'", value.Location);
+
+        return checkedStatement;
+    }
+
+    /// <summary>Whether a value of the type is an `error`: a reference to `error` or to a struct that extends it.</summary>
+    private static bool IsError(ITypeRef type)
+    {
+        if (!CompilerStd.Types.IsRef(type, out var referred)) return false;
+
+        HashSet<object> visited = [];
+        for (var current = ConversionRules.DefinitionOf(referred) as IMemberContainer; current != null && visited.Add(current); current = current.Base)
+            if (ReferenceEquals(current, CompilerStd.Types.Error)) return true;
+
+        return false;
+    }
 
     /// <summary>
     /// The expressions a node is made of, not its statements: with the ones of the arms of a `match` and of the versions of what
@@ -39,17 +68,6 @@ internal sealed partial class TypeChecker
         };
 
         return children.Where(child => child is not IrStatement);
-    }
-
-    private static ITypeRef? FindErrorType(IEnumerable<INamespace> roots)
-    {
-        foreach (var root in roots)
-        {
-            var system = root.TryGetNamespace("System") ?? root.TryGetNamespace("Dotnet")?.TryGetNamespace("System");
-            if (system?.TryGetMember("Object") is DotnetClass found) return CompilerStd.Types.RefOf(new StructTypeReference(found));
-        }
-
-        return null;
     }
 
     private (IrExpression, ITypeRef?) VisitCatch(IrCatch caught)
@@ -71,12 +89,9 @@ internal sealed partial class TypeChecker
 
         if (caught.Error is { } error)
         {
-            if (_errorType != null)
-            {
-                types.Set(error, _errorType);
-                ReferenceRecorder.RecordDeclaredType(error.Location, TypeFormatter.Format(_errorType));
-            }
-            else Error("The error of a 'catch' is a 'System.Object', which is not among the dependencies", error.Location);
+            var errorType = CompilerStd.Types.RefOf(new StructTypeReference(CompilerStd.Types.Error));
+            types.Set(error, errorType);
+            ReferenceRecorder.RecordDeclaredType(error.Location, TypeFormatter.Format(errorType));
         }
 
         // A value that has a destructor is destroyed even when nobody keeps it, so there has to be one.

@@ -712,6 +712,7 @@ public class Parser(DiagnosticBag diagnostics)
         // Misc
         else if (CheckKeyword("return")) statement =  ParseReturnStatement();
         else if (CheckKeyword("delete")) statement = ParseDeleteStatement();
+        else if (CheckKeyword("throw")) statement = ParseThrowStatement();
         else if (Check(TokenKind.LeftBrace)) statement = ParseScope();
         
         else statement = ParseExpressionStatement();
@@ -872,6 +873,15 @@ public class Parser(DiagnosticBag diagnostics)
         return new ForStatementNode(
             forKeyword, openParenthesis, item, comma, index, inKeyword, collection, closingParenthesis, body, []);
     }
+    private ThrowStatementNode ParseThrowStatement()
+    {
+        var keyword = ExpectNode("throw", "'throw' keyword");
+        AdvanceTrivia(TokenKind.Whitespace);
+        var value = ParseExpression();
+
+        return new ThrowStatementNode(keyword, value, ConsumeStatementLeadingTrivia());
+    }
+
     private BreakStatementNode ParseBreakStatement()
     {
         var keyword = ExpectNode("break", "'break' keyword");
