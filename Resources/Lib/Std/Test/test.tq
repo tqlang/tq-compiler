@@ -37,7 +37,7 @@ const logger = new Log.Logger("Test")
 @public func assertFalse(bool value) => __assert__impl__(!value, value as string, "false")
 
 # slice misc testing
-@public func assert(type T, []T value, []T reference) => __assert__impl__(Memory.compare(value, reference), value as string, reference as string)
+@public func assert(type T, []T value, []T reference) => __assert__impl__(Memory.compare(T, value, reference), value as string, reference as string)
 
 
 @public func newTestUnit(string title) {

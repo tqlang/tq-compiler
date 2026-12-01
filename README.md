@@ -479,6 +479,12 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `UnsafePtr(Opaque)`, `T**` é `UnsafePtr(UnsafePtr(T))`); `ref`/`out`/`in` continuam `Ref(T)`. No backend é `T*` do IL. O único valor
   que o Tq escreve é `null` (o ponteiro 0, em qualquer posição de argumento, atribuição ou declaração); nenhum outro literal converte, e `Ref(T)`
   e fatias nunca convertem para ele nem ele para elas. Desreferenciar, indexar e converter serão funções intrínsecas, ainda não feitas.
+- `opaque` (`StdTypes.Opaque`) só existe por referência: `*opaque` é o `object` do .NET (o `System.Object` de um parâmetro, retorno ou
+  campo é importado como ele) e `UnsafePtr(opaque)` é o `void*`; são tipos diferentes, e a conversão explícita entre eles (por `GCHandle`) ainda não foi feita. `opaque` sem `*`
+  (variável, parâmetro, `[]opaque`, `?opaque`) é erro de compilação. Toda referência vai para `*opaque` sem conversão (classe, `*S` de
+  protocolo ou interface, `string`, `error`) e volta com `as`; um valor (`5`, uma struct por valor) não vai. O `Object` importado de
+  `Dotnet.System` continua existindo para os membros estáticos (`Object.ReferenceEquals`). `anytype` não vira mais `object`: ele só
+  vale em tempo de compilação (parâmetros de funções intrínsecas), e quem precisava de "qualquer fatia" escreve `func f(type T, []T x)`.
 - ABI do alvo (`TargetAbi`, em `Tqc.IR/Targets`): o backend responde os tamanhos que a linguagem não escreve: bits do `byte`, de `int/uint` e de
   `iptr/uptr`, cada um como lista de candidatos (`CecilBackend.Abi`: `int` = {32}, `iptr` = {32, 64}). O CLI escolhe o backend pelo `target` do `[project]`
   (o que vem antes do primeiro `-`; backend desconhecido dá `TargetAbi.Unknown`, sem nenhuma relação) e entrega ao analisador (`SemanticAnalyser.TypeCheck`

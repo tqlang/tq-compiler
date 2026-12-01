@@ -11,7 +11,7 @@
 @public func copy([]i128 source, []i128 target) { __copy_impl__(i128, source, target) }
 @public func copy([]u128 source, []u128 target) { __copy_impl__(u128, source, target) }
 @public func copy([]bool source, []bool target) { __copy_impl__(bool, source, target) }
-@public func copy([]anytype source, []anytype target) { __copy_impl__(anytype, source, target) }
+@public func copy(type T, []T source, []T target) { __copy_impl__(T, source, target) }
 
 func __copy_impl__(type T, []T source, []T target) {
     if (source.len != target.len) return
@@ -30,7 +30,7 @@ func __copy_impl__(type T, []T source, []T target) {
 @public func compare([]i128 a, []i128 b) bool { return __compare_impl__(i128, a, b) }
 @public func compare([]u128 a, []u128 b) bool { return __compare_impl__(u128, a, b) }
 @public func compare([]bool a, []bool b) bool { return __compare_impl__(bool, a, b) }
-@public func compare([]anytype a, []anytype b) bool { return __compare_impl__(anytype, a, b) }
+@public func compare(type T, []T a, []T b) bool { return __compare_impl__(T, a, b) }
 
 func __compare_impl__(type T, []T a, []T b) bool {
     if (a.len != b.len) return false
@@ -52,7 +52,7 @@ func __compare_impl__(type T, []T a, []T b) bool {
 @public func fill([]i128 slice, i128 value) { __fill_impl__(i128, slice, value) }
 @public func fill([]u128 slice, u128 value) { __fill_impl__(u128, slice, value) }
 @public func fill([]bool slice, bool value) { __fill_impl__(bool, slice, value) }
-@public func fill([]anytype slice, anytype value) { __fill_impl__(anytype, slice, value) }
+@public func fill(type T, []T slice, T value) { __fill_impl__(T, slice, value) }
 
 func __fill_impl__(type T, []T slice, T value) {
 	while (let i = 0 : i < slice.len : i++) slice[i] = value

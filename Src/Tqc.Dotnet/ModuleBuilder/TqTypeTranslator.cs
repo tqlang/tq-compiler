@@ -50,6 +50,9 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup)
 
         ["System.String"]  = new StructTypeReference(Std.String),
 
+        // `object` is `*opaque`: a reference to whatever, which can only be handled through a reference.
+        ["System.Object"]  = CompilerStd.Types.RefOf(new StructTypeReference(Std.Opaque)),
+
         // Decimal stays out: it remains a struct.
     };
 

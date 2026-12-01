@@ -59,6 +59,8 @@ internal static class ConversionRules
     private const int Upcast = 10;
     private const int SliceView = 20;
     private const int UserConversion = 100;
+    /// <summary>`*opaque` is above everything: farther than any base a hierarchy has.</summary>
+    private const int ObjectSteps = 50;
     private const int GenericParameter = 1000;
     private const int NullToNullable = 1;
     private const int Wrapping = 1;
@@ -229,6 +231,28 @@ internal static class ConversionRules
             CompilerStd.Types.IsRef(type, out var inner) ? inner
             : type is StructTypeReference { Struct: var structure } && StructSemantics.IsError(structure) ? type
             : null;
+
+        // `*opaque` is the `object`: every reference goes there, whatever it is a reference to.
+        if (CompilerStd.Types.IsRef(parameter, out var object_) && IsStruct(object_, CompilerStd.Types.Opaque))
+        {
+            if (CompilerStd.Types.IsRef(argument, out var handled))
+            {
+                // A reference to a value is a managed pointer, which is not an object.
+                var isObject = handled switch
+                {
+                    StructTypeReference { Struct: var structure } => StructSemantics.IsHandle(structure) || StructSemantics.IsError(structure)
+                        || ReferenceEquals(structure, CompilerStd.Types.String),
+                    ProtocolTypeReference => true,
+                    _ => false,
+                };
+                return isObject ? Convert(Upcast + ObjectSteps) : ArgumentMatch.None;
+            }
+
+            return argument is StructTypeReference { Struct: var written }
+                && (StructSemantics.IsError(written) || ReferenceEquals(written, CompilerStd.Types.String))
+                ? Convert(Upcast + ObjectSteps)
+                : ArgumentMatch.None;
+        }
 
         if (Referred(argument) is not StructTypeReference { Struct: IMemberContainer derived }
             || Referred(parameter) is not StructTypeReference { Struct: var target })

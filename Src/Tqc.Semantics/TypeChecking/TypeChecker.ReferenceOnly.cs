@@ -58,7 +58,19 @@ internal sealed partial class TypeChecker
                 return;
             }
 
+            // `UnsafePtr(opaque)` is the `void*`: an `opaque` behind a pointer is what it is for.
+            if (ReferenceEquals(instance.Definition, CompilerStd.Types.UnsafePtr)
+                && instance.Arguments is [IrReference { Reference: TypeMetaReference { Type: var pointee } }]
+                && ReferenceEquals(pointee, CompilerStd.Types.Opaque))
+                return;
+
             CheckArguments(instance);
+            return;
+        }
+
+        if (ReferenceEquals(structure, CompilerStd.Types.Opaque))
+        {
+            Error("'opaque' is the 'object' of .NET and only exists behind a reference; use '*opaque'", location);
             return;
         }
 
