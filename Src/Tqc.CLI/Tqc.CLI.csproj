@@ -13,6 +13,7 @@
       <ProjectReference Include="..\Tqc.Diagnostics\Tqc.Diagnostics.csproj" />
       <ProjectReference Include="..\Protocols\Tqc.Lsp.Protocol\Tqc.Lsp.Protocol.csproj" />
       <ProjectReference Include="..\Tqc.Dotnet\Tqc.Dotnet.csproj" />
+      <ProjectReference Include="..\Tqc.Nuget\Tqc.Nuget.csproj" />
       <ProjectReference Include="..\Tqc.Semantics\Tqc.Semantics.csproj" />
       <ProjectReference Include="..\Tqc.Syntax\Tqc.Syntax.csproj" />
     </ItemGroup>

@@ -10,4 +10,5 @@ public sealed class BuildManifest(string directory)
     public ProjectDefinition? Project { get; init; }
 
     public List<ModuleDefinition> Modules { get; } = [];
+    public List<NugetPackage> NugetPackages { get; } = [];
 }

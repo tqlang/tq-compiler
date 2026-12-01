@@ -17,6 +17,7 @@ public static class DotnetSemanticAnalyser
             using var resolver = new DefaultAssemblyResolver();
             ConfigureResolver(resolver);
 
+            AddAssemblyDirectories(resolver, assemblies);
             var definitions = assemblies.Select(a => FindAssembly(resolver, a.Name, a.Version)).ToArray();
             return new DotnetModuleBuilder(definitions).Build(moduleName);
         }
@@ -25,9 +26,39 @@ public static class DotnetSemanticAnalyser
         var cacheResolver = new DefaultAssemblyResolver();
         ConfigureResolver(cacheResolver);
 
+        AddAssemblyDirectories(cacheResolver, assemblies);
         var opened = assemblies.Select(a => FindAssembly(cacheResolver, a.Name, a.Version)).ToArray();
         return DotnetModuleCache.GetOrBuild(cache, moduleName, opened, cacheResolver,
             () => new DotnetModuleBuilder(opened).Build(moduleName));
+    }
+
+    /// <summary>Every assembly of the module may refer to another of the ones given by path, whatever the order they are opened in.</summary>
+    private static void AddAssemblyDirectories(DefaultAssemblyResolver resolver, DotnetAssemblyReference[] assemblies)
+    {
+        foreach (var assembly in assemblies.Where(a => File.Exists(a.Name)))
+            resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(assembly.Name))!);
+    }
+
+    private static HashSet<string>? _frameworkAssemblies;
+
+    /// <summary>
+    /// Whether an assembly (its simple name) is part of the framework: the reference assemblies and the ones of the runtime. These
+    /// are on every machine that runs a .NET program; the others have to be shipped with it.
+    /// </summary>
+    public static bool IsFrameworkAssembly(string simpleName)
+    {
+        if (_frameworkAssemblies is null)
+        {
+            var directories = ReferenceAssemblyDirectories().ToList();
+            try { directories.Add(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory()); }
+            catch (Exception exception) when (exception is ArgumentException or PathTooLongException) { }
+
+            _frameworkAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var directory in directories.Where(Directory.Exists))
+                foreach (var file in Directory.EnumerateFiles(directory, "*.dll"))
+                    _frameworkAssemblies.Add(Path.GetFileNameWithoutExtension(file));
+        }
+        return _frameworkAssemblies.Contains(simpleName);
     }
 
     /// <summary>The runtime every .NET program has: `System.Runtime`, without being asked for by a module of the build.</summary>
@@ -124,7 +155,12 @@ public static class DotnetSemanticAnalyser
         };
 
         if (File.Exists(nameOrPath))
-            return AssemblyDefinition.ReadAssembly(Path.GetFullPath(nameOrPath), parameters);
+        {
+            // What this assembly refers to is looked for beside it too (the other assemblies of the same package or folder).
+            var full = Path.GetFullPath(nameOrPath);
+            resolver.AddSearchDirectory(Path.GetDirectoryName(full)!);
+            return AssemblyDefinition.ReadAssembly(full, parameters);
+        }
 
         var simpleName = nameOrPath;
         var reference = new AssemblyNameReference(simpleName, version);

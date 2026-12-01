@@ -60,6 +60,31 @@ quanto no `dotnet publish`. No `path` de um módulo do build file, `res://` é s
 
 A pasta é copiada inteira, menos o que é saída de build (`.tq-out`, `.tq-cache`). Só o `path` de módulos Tq entende `res://`.
 
+### Assemblies .NET fora do framework e pacotes do NuGet
+
+- Um assembly dado por caminho (`"dotnet : Extern/Foo.dll : 1.0.0.0"`) e os assemblies de pacotes do NuGet são copiados para `out-dir`
+  (`.tq-out`) junto com os módulos emitidos, que os encontram ao lado. Os assemblies do framework (referência por nome, como
+  `System.Runtime`) não são copiados: o runtime já os tem.
+- Os pacotes são declarados em `[[nuget]]` e usados por nome em um módulo `dotnet`:
+
+```toml
+[[nuget]]
+    name = "Silk.NET.Windowing"
+    version = "2.22.0"
+    # source = "https://api.nuget.org/v3-flatcontainer"   # opcional: servidor (flat container) ou uma pasta com .nupkg
+
+[[module]]
+    type = "dotnet"
+    name = "Silk"
+    dependencies = [ "nuget : Silk.NET.Windowing" ]
+```
+
+  O pacote e as dependências dele são baixados (nuget.org por padrão) para `.tq-cache/packages/<nome>/<versão>` na primeira vez e
+  reaproveitados depois, até sem rede. A versão do pacote do build file é exata; a de cada dependência é a menor que o
+  pacote aceita (a menor existente, se aquela não existir) e, se dois pacotes pedem versões diferentes, a maior. Dos
+  assemblies de um pacote vale a pasta `lib/<framework>` mais nova compatível com o alvo (`net11.0` ou menor, depois `netcoreapp`, depois
+  `netstandard`); dependências que o framework já tem (`System.*`) não são baixadas. Ainda não há lockfile nem assets nativos (`runtimes/`).
+
 ## Language server
 
 `tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.

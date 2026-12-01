@@ -100,13 +100,16 @@ static class Program
         DiagnosticBag diagnostics = new();
         List<(IModule Module, string Name)> tqModules = [];
         List<IModule> dotnetModules = [];
+        List<string> bundledAssemblies = [];
         
         foreach (var moduleDescriptor in order)
         {
             switch (moduleDescriptor.Type)
             {
                 case "dotnet":
-                    var dotnetModule = BuildDotnetModule(moduleDescriptor, cache);
+                    var dotnetAssemblies = DotnetDependencies.Expand(moduleDescriptor, manifest, cache);
+                    bundledAssemblies.AddRange(DotnetDependencies.Bundled(dotnetAssemblies));
+                    var dotnetModule = BuildDotnetModule(moduleDescriptor, dotnetAssemblies, cache);
                     map.Add(moduleDescriptor, dotnetModule);
                     dotnetModules.Add(dotnetModule);
                     if (dumpDirectory != null) DumpMembers(dotnetModule, moduleDescriptor.Name, dumpDirectory);
@@ -150,7 +153,7 @@ static class Program
         if (!diagnostics.HasErrors && manifest.Project.Target == "dotnet")
         {
             var outDirectory = Path.Combine(Path.GetDirectoryName(manifestFile)!, manifest.OutDirectory ?? ".tq-out");
-            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics);
+            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics, bundledAssemblies);
         }
 
         PrintDiagnostics(diagnostics);
@@ -173,7 +176,8 @@ static class Program
         string root,
         string outDirectory,
         bool debug,
-        DiagnosticBag diagnostics
+        DiagnosticBag diagnostics,
+        IEnumerable<string> bundledAssemblies
     )
     {
         var backend = new CecilBackend(diagnostics) { Debuggable = debug };
@@ -183,7 +187,21 @@ static class Program
         if (diagnostics.HasErrors) return;
 
         backend.Write(outDirectory);
+        CopyAssemblies(bundledAssemblies, outDirectory);
         Console.WriteLine($"EMITTED {modules.Count} module(s) to {outDirectory}");
+    }
+
+    /// <summary>The assemblies that are not from the framework go beside the ones of the program: the runtime looks for them there.</summary>
+    static void CopyAssemblies(IEnumerable<string> assemblies, string outDirectory)
+    {
+        Directory.CreateDirectory(outDirectory);
+        foreach (var assembly in assemblies.Distinct())
+        {
+            var destination = Path.Combine(outDirectory, Path.GetFileName(assembly));
+            if (Path.GetFullPath(destination) == assembly) continue;
+            File.Copy(assembly, destination, overwrite: true);
+            Console.WriteLine($"COPIED {Path.GetFileName(assembly)}");
+        }
     }
 
     /// <summary>Members of a module that is not Tq: `Name.tqir` is the one of the Tq module, so these are `Name.dotnet.tqir`.</summary>
@@ -263,9 +281,9 @@ static class Program
         if (diagnostics.HasErrors) Console.Error.WriteLine($"{diagnostics.Count} error(s)");
     }
 
-    static IModule BuildDotnetModule(ModuleDefinition module, CacheDirectory cache)
+    static IModule BuildDotnetModule(ModuleDefinition module, DotnetAssemblyReference[] assemblies, CacheDirectory cache)
     {
-        var m = DotnetSemanticAnalyser.AnalyseDotnetModule(module.Name, [.. module.Dependencies.OfType<DotnetAssemblyReference>()], cache);
+        var m = DotnetSemanticAnalyser.AnalyseDotnetModule(module.Name, assemblies, cache);
         Console.WriteLine($"PARSED {module.Name}");
         return m;
     }
