@@ -34,6 +34,20 @@ public static class TomlBuild
                 throw new Exception("'module' must be an array of tables.");
             foreach (var value in modules) manifest.Modules.Add(ParseModule(value));
         }
+
+        if (root.TryGetValue("nuget", out var nugetValue))
+        {
+            if (nugetValue is not TomlTableArray packages)
+                throw new Exception("'nuget' must be an array of tables.");
+            foreach (var table in packages)
+            {
+                var package = new NugetPackage(
+                    GetRequiredString(table, "name"), GetRequiredString(table, "version"), GetOptionalString(table, "source"));
+                if (manifest.NugetPackages.Any(existing => string.Equals(existing.Name, package.Name, StringComparison.OrdinalIgnoreCase)))
+                    throw new Exception($"The nuget package '{package.Name}' is declared more than once.");
+                manifest.NugetPackages.Add(package);
+            }
+        }
         return manifest;
     }
 
@@ -69,6 +83,9 @@ public static class TomlBuild
 
                 case "dependencies": ParseDependencies(value, module.Dependencies); break;
 
+                // `res://` is the folder `Resources` published with the compiler.
+                case "path" when value is string path: module.ExtraFields[key] = ResourcePaths.Resolve(path); break;
+
                 default: module.ExtraFields[key] = ConvertValue(value); break;
             }
         }
@@ -93,6 +110,9 @@ public static class TomlBuild
         {
             ["module", var name] =>
                 new ModuleReference(name),
+
+            ["nuget", var name] =>
+                new NugetReference(name),
 
             ["dotnet", var name, var version]when Version.TryParse(version, out var parsedVersion) =>
                 new DotnetAssemblyReference(name, parsedVersion),

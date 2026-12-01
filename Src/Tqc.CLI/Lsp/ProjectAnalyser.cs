@@ -80,7 +80,7 @@ internal sealed class ProjectAnalyser
                     if (!_dotnetModules.TryGetValue(definition.Name, out var dotnetModule))
                     {
                         dotnetModule = DotnetSemanticAnalyser.AnalyseDotnetModule(
-                            definition.Name, [.. definition.Dependencies.OfType<DotnetAssemblyReference>()],
+                            definition.Name, DotnetDependencies.Expand(definition, manifest, Tqc.Incremental.CacheDirectory.Of(manifestFile)),
                             Tqc.Incremental.CacheDirectory.Of(manifestFile));
                         _dotnetModules[definition.Name] = dotnetModule;
                     }
