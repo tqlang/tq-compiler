@@ -649,6 +649,9 @@ internal sealed partial class BodyEmitter
     /// <summary>The variables that are arrays whose memory is a block of the stack: the pointer, the type of the elements and how many.</summary>
     private readonly Dictionary<IrLocal, (VariableDefinition Pointer, TypeReference Element, int Length)> _stackLocals = [];
 
+    /// <summary>In a build for debugging: the `Slice<T>` the debugger shows for each array of the stack.</summary>
+    private readonly Dictionary<IrLocal, VariableDefinition> _debugViews = [];
+
     /// <summary>The parameters that are `[N]T` passed whole (an `[InlineArray]`): the pointer to the copy the function has, the type of the elements and how many.</summary>
     private readonly Dictionary<ParameterDefinition, (VariableDefinition Pointer, TypeReference Element, int Length)> _parameterBlocks = [];
 
@@ -761,7 +764,7 @@ internal sealed partial class BodyEmitter
             _il.InsertBefore(first, _il.Create(OpCodes.Stloc, block.Pointer));
         }
 
-        foreach (var (_, block) in _stackLocals)
+        foreach (var (local, block) in _stackLocals)
         {
             _il.InsertBefore(first, _il.Create(OpCodes.Ldc_I4, block.Length));
             _il.InsertBefore(first, _il.Create(OpCodes.Sizeof, block.Element));
@@ -769,6 +772,15 @@ internal sealed partial class BodyEmitter
             _il.InsertBefore(first, _il.Create(OpCodes.Conv_U));
             _il.InsertBefore(first, _il.Create(OpCodes.Localloc));
             _il.InsertBefore(first, _il.Create(OpCodes.Stloc, block.Pointer));
+
+            if (_debugViews.TryGetValue(local, out var view))
+            {
+                _il.InsertBefore(first, _il.Create(OpCodes.Ldloc, block.Pointer));
+                _il.InsertBefore(first, _il.Create(OpCodes.Ldc_I4, block.Length));
+                _il.InsertBefore(first, _il.Create(OpCodes.Newobj,
+                    _owner.SliceMember(_owner.SliceOf(block.Element), ".ctor", 2, candidate => candidate.Parameters[0].ParameterType is PointerType)));
+                _il.InsertBefore(first, _il.Create(OpCodes.Stloc, view));
+            }
         }
     }
 
@@ -821,9 +833,18 @@ internal sealed partial class BodyEmitter
         if (!local.IsReadOnly && type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
         {
             var pointer = NewTemp(new PointerType(storage.ElementType));
-            NameVariable(pointer, local.name);
             _locals[local] = pointer;
             _stackLocals[local] = (pointer, storage.ElementType, blockLength);
+
+            // For debugging the variable shown is a `Slice<T>` over the block (the debugger shows a pointer as the address of its first element
+            // only); the pointer itself is left without a name, so it is not listed.
+            if (_owner.Backend.Debuggable)
+            {
+                var view = NewTemp(_owner.SliceOf(storage.ElementType));
+                NameVariable(view, local.name);
+                _debugViews[local] = view;
+            }
+            else NameVariable(pointer, local.name);
             return pointer;
         }
 
