@@ -835,14 +835,20 @@ public static class TreeLower
                     LowerExpression(ctx, logical.Right));
 
             case IsExpressionNode isExpression:
-                return new IrTypeTest(
-                    isExpression.GetLoc(ctx.SrcFile),
+            {
+                var location = isExpression.GetLoc(ctx.SrcFile);
+                var test = new IrTypeTest(
+                    location,
                     LowerExpression(ctx, isExpression.Value),
                     LowerExpression(ctx, isExpression.Type),
                     SameType: false,
                     Binding: isExpression.Binding is { } binding
                         ? new IrLocal(binding.GetLoc(ctx.SrcFile), null, binding.Value)
                         : null);
+
+                // `is not` is the test, negated.
+                return isExpression.Not != null ? new IrUnary(location, UnaryOperator.Not, test) : test;
+            }
 
             case TernaryExpressionNode ternary:
                 return new IrConditional(

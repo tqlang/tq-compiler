@@ -541,6 +541,7 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
 - **`value is Type`** (`IsExpressionNode` → `IrTypeTest`, o mesmo nó do `case Type` do `match`): `bool`, `null` nunca é de tipo nenhum; no nível de `==`/`!=`.
   `value is Type name` também declara `name` com o valor como `Type` (o default de `Type`, `null` para referência, quando não é): o escopo é o do bloco onde o teste está,
   da declaração em diante, então `if (x is Foo f and f.ok) ...` e `if !(x is Foo f) return` usam `f`. A `name` fica na mesma linha do tipo.
+  `value is not Type [name]` é o oposto (`null is not Type` é `true`), com o mesmo `name`: `if (x is not Foo f) return` e, depois do `if`, `f` é o valor como `Foo`.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
   ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.

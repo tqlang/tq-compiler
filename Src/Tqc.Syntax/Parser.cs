@@ -1096,6 +1096,8 @@ public class Parser(DiagnosticBag diagnostics)
             {
                 var isKeyword = AdvanceNode();
                 AdvanceTrivia(_midExpressionTrivia);
+                var not = CheckKeyword("not") ? AdvanceNode() : null;
+                if (not != null) AdvanceTrivia(_midExpressionTrivia);
                 var type = ParseType();
 
                 IdentifierExpressionNode? binding = null;
@@ -1104,7 +1106,7 @@ public class Parser(DiagnosticBag diagnostics)
                 if (Peek() is { kind: TokenKind.Identifier } named && !_notATypeAfterBracket.Contains(named.value)) binding = ParseSingleIdentifier();
                 else Rollback(afterType);
 
-                left = new IsExpressionNode(left, isKeyword, type, binding);
+                left = new IsExpressionNode(left, isKeyword, not, type, binding);
                 continue;
             }
 

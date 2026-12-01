@@ -122,4 +122,34 @@ func touch(bool result) bool {
         Test.assert(args is EventArgs == true, true)
         Test.assert(args is Object and args is EventArgs, true)
     }
+
+    Test.newTestUnit("Builtins - is not - the opposite of is")
+    {
+        let *Object plain = new Object()
+        let *Object args = new EventArgs()
+        let ?*Object nothing = null
+
+        Test.assert(plain is not EventArgs, true)
+        Test.assert(args is not EventArgs, false)
+        Test.assert(args is not Object, false)
+        Test.assert(nothing is not Object, true)
+        Test.assert(plain is not EventArgs and args is EventArgs, true)
+        Test.assert(args is not EventArgs or plain is not EventArgs, true)
+    }
+
+    Test.newTestUnit("Builtins - is not - a name is the value as the type, usable after the test")
+    {
+        let *Object args = new EventArgs()
+        let i32 result = 0
+        if (args is not EventArgs typed) result = 1
+        else result = 2
+        Test.assert(result, 2)
+        Test.assert((typed as *Object) == args, true)
+
+        let *Object plain = new Object()
+        let i32 early = 0
+        if (plain is not EventArgs other) early = 1
+        Test.assert(early, 1)
+        Test.assert(other is Object, false)
+    }
 }
