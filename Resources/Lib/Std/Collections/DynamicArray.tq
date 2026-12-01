@@ -4,6 +4,8 @@ from Dotnet.System.Collections.Generic import { List }
 
 	let _list = new List(T)()
 
+	@public let len => _list.Count
+
 	@indexerGet @public func indexerGet(int index) T => _list[index]
 	@indexerSet @public func indexerSet(int index, T value) => _list[index] = value
 

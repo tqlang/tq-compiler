@@ -8,10 +8,10 @@ from Std import { Console }
 		this.scope = scope
 	}
 
-	@public func debug(string value) { log_raw(LogLevel.debug, scope, value) }
-	@public func warn(string value) { log_raw(LogLevel.warn, scope, value) }
-	@public func info(string value) { log_raw(LogLevel.info, scope, value) }
-	@public func err(string value) { log_raw(LogLevel.error, scope, value) }
+	@public func debug(string value) => log_raw(LogLevel.debug, scope, value)
+	@public func warn(string value) => log_raw(LogLevel.warn, scope, value)
+	@public func info(string value) => log_raw(LogLevel.info, scope, value)
+	@public func error(string value) => log_raw(LogLevel.error, scope, value)
 
 }
 

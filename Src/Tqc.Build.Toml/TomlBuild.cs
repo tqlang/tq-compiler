@@ -37,14 +37,24 @@ public static class TomlBuild
 
         if (root.TryGetValue("nuget", out var nugetValue))
         {
-            if (nugetValue is not TomlTableArray packages)
-                throw new Exception("'nuget' must be an array of tables.");
+            var packages = nugetValue switch
+            {
+                TomlTableArray tableArray => tableArray,
+                TomlArray array when array.All(x => x is TomlTable) => array.Cast<TomlTable>(),
+                _ => throw new Exception("'nuget' must be an array of tables."),
+            };
+
             foreach (var table in packages)
             {
                 var package = new NugetPackage(
-                    GetRequiredString(table, "name"), GetRequiredString(table, "version"), GetOptionalString(table, "source"));
+                    GetRequiredString(table, "name"),
+                    GetRequiredString(table, "version"),
+                    GetOptionalString(table, "source")
+                );
+
                 if (manifest.NugetPackages.Any(existing => string.Equals(existing.Name, package.Name, StringComparison.OrdinalIgnoreCase)))
                     throw new Exception($"The nuget package '{package.Name}' is declared more than once.");
+
                 manifest.NugetPackages.Add(package);
             }
         }
@@ -89,7 +99,7 @@ public static class TomlBuild
                 default: module.ExtraFields[key] = ConvertValue(value); break;
             }
         }
-
+    
         return module;
     }
     
@@ -108,11 +118,8 @@ public static class TomlBuild
 
         return parts switch
         {
-            ["module", var name] =>
-                new ModuleReference(name),
-
-            ["nuget", var name] =>
-                new NugetReference(name),
+            ["module", var name] => new ModuleReference(name),
+            ["nuget", var name] => new NugetReference(name),
 
             ["dotnet", var name, var version]when Version.TryParse(version, out var parsedVersion) =>
                 new DotnetAssemblyReference(name, parsedVersion),
@@ -136,8 +143,7 @@ public static class TomlBuild
             float  => value,
             double => value,
 
-            TomlArray array =>
-                array.Select(ConvertValue).ToArray(),
+            TomlArray array => array.Select(ConvertValue).ToArray(),
 
             TomlTable table =>
                 table.ToDictionary(
@@ -160,3 +166,4 @@ public static class TomlBuild
         return text;
     }
 }
+    

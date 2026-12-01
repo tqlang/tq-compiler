@@ -1,21 +1,45 @@
 from Std.Console import
 from Std.Process import
 from Std.Log import
-from Tests import { runTests }
+
+let log = new Logger("main")
+
+const string dumpIrOption = "--dump-ir"
+const string debugOption = "--debug"
 
 @public func main() {
-    let log = new Logger("main")
+    let args = getProgramArguments()
+    args = &[
+        args[0],
+        "build_toml",
+        "/home/leo/Documentos/repos/tq-compiler/tq-compiler-vibes/Resources/build.tests.toml"
+    ]
 
-    log.info("Hello, World!")
-
-    if (true) {
-        log.debug("It looks like the compiler is working!")
+    if (args.len <= 1) {
+        writeln("No argument provided")
+        printHelp()
+        exit(1)
     }
 
-    let args = getProgramArguments()
-    log.warn("Program arguments:")
-    while (let i = 0 : i < args.len : i++) log.warn(" - " + args[i])
+    match (args[1]) {
+        default => {
+            writeln("Invalid argument \'\{args[1]}\'")
+            printHelp()
+            exit(1)
+        }
 
-    writeln()
-    runTests()
+        case "build_toml" => exit(buildToml(args[2..*]))
+        case "lsp" => exit(runLsp(args[2..*]))
+    }
+
+}
+
+@private func runLsp([]string args) uint {
+    log.error("TODO")
+    return 1
+}
+
+@private func printHelp() {
+    writeln("Usage: tqc build_toml [build file (default: ./build.toml)] [--dump-ir] [--debug]")
+    writeln("       tqc lsp [--build-file=path]")
 }

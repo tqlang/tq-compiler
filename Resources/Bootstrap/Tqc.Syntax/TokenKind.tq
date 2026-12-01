@@ -1,13 +1,13 @@
 @public typedef TokenKind {
     case undefined              # undefined token (default value)
-        
+
     case integerNumberLiteral
     case floatingNumberLiteral
-    
+
     case stringLiteral
     case characterLiteral
     case identifier
-    
+
     case fromKeyword            # from
     case importKeyword          # import
     case typeKeyword
@@ -21,7 +21,7 @@
     case caseKeyword            # case
     case constructorKeyword     # constructor
     case destructorKeyword      # destructor
-    
+
     case matchKeyword           # match
     case ifKeyword              # if
     case elifKeyword            # elif
@@ -41,7 +41,7 @@
     case nullKeyword            # null
     case trueKeyword            # true
     case falseKeyword           # false
-    
+
     case bitwiseAndKeyword      # AND
     case bitwiseOrKeyword       # OR
     case bitwiseXorKeyword      # XOR
@@ -97,7 +97,7 @@
 
     case andOperator            # and
     case orOperator             # or
-    
+
     case bitShiftLeftOperator   # <<
     case bitShiftRightOperator  # >>
 

@@ -1,6 +1,10 @@
 out-dir = ".tq-out"
 cache-dir = ".tq-cache"
 
+nuget = [
+    { name = "Tomlyn", version = "2.11.1" },
+]
+
 [project]
     name = "myapp"
     target = "dotnet"
@@ -10,8 +14,10 @@ cache-dir = ".tq-cache"
     name = "Tqc"
     path = "./Bootstrap/Tqc"
     dependencies = [
-        "module : Tests",
         "module : Tqc.Syntax",
+        "module : Tqc_Caching",
+        "module : Tqc_Build",
+        "module : Tqc_Build_Toml",
         "module : Std",
     ]
 
@@ -19,8 +25,32 @@ cache-dir = ".tq-cache"
    name = "Tqc.Syntax"
    path = "./Bootstrap/Tqc.Syntax"
    dependencies = [
-       "module : Tqc.Syntax",
-       "module : Std"
+       "module : Std",
+   ]
+
+[[module]]
+   name = "Tqc_Caching"
+   path = "./Bootstrap/Tqc.Caching"
+   dependencies = [
+       "module : Std",
+   ]
+
+[[module]]
+   name = "Tqc_Build"
+   path = "./Bootstrap/Tqc.Build"
+   dependencies = [
+        "module : Std",
+        "module : Dotnet",
+   ]
+
+[[module]]
+   name = "Tqc_Build_Toml"
+   path = "./Bootstrap/Tqc.Build.Toml"
+   dependencies = [
+       "module : Std",
+       "module : Tqc_Build",
+       "module : Dotnet",
+       "module : Tomlyn",
    ]
 
 [[module]]
@@ -40,4 +70,12 @@ cache-dir = ".tq-cache"
         "dotnet : System.Threading : 11.0.0.0",
         "dotnet : System.ComponentModel.Primitives : 11.0.0.0",
         "dotnet : System.Runtime.InteropServices : 11.0.0.0",
+    ]
+
+
+[[module]]
+    type = "dotnet"
+    name = "Tomlyn"
+    dependencies = [
+        "nuget : Tomlyn",
     ]

@@ -5,16 +5,8 @@ from Dotnet.System import { Console }
 	extends Stream
 	implements TextWriter
 {
+	@public @override func write(string value) => Console.Out.Write(value)
+	@public @override func writeLine(string value) => Console.Out.WriteLine(value)
 
-	@public @override func write(string value) {
-		Console.Out.Write(value)
-	}
-
-	@public @override func writeLine(string value) {
-		Console.Out.WriteLine(value)
-	}
-
-	@public @override func flush() {
-		Console.Out.Flush()
-	}
+	@public @override func flush() => Console.Out.Flush()
 }

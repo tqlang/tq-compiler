@@ -1,0 +1,13 @@
+from Dotnet.System.IO import {
+	Path as CsPath,
+	Directory as CsDir
+}
+
+@public func getRootedPath(string relative) string => CsPath.GetFullPath(relative)
+@public func getDirectoryName(string path) string => CsPath.GetDirectoryName(path)
+@public func getFileName(string path, bool includes_extension) string
+	=> includes_extension ? CsPath.GetFileName(path) : CsPath.GetFileNameWithoutExtension(path)
+
+@public func combine([]string parts) string => CsPath.Combine(parts)
+
+@public func setCwd(string path) => CsDir.SetCurrentDirectory(path)
