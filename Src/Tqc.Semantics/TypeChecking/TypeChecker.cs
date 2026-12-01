@@ -37,8 +37,12 @@ internal sealed partial class TypeChecker(
         InheritanceChecker.Check(module.RootNamespace, diagnostics);
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
-        new TypeChecker(module.Types, diagnostics, conversions, operators)
-            .CheckNamespace(module.RootNamespace, []);
+        var checker = new TypeChecker(module.Types, diagnostics, conversions, operators);
+
+        // The fields of the whole module first: one without a type has the type of its value, and the code of every file needs it,
+        // wherever the field is declared (another file of the namespace, or another namespace).
+        checker.CheckNamespace(module.RootNamespace, [], fieldsOnly: true);
+        checker.CheckNamespace(module.RootNamespace, [], fieldsOnly: false);
 
         // After the types of the fields that are declared without one are known.
         RecursiveStructChecker.Check(module.RootNamespace, diagnostics, value => module.Types.Get(value));
@@ -64,18 +68,28 @@ internal sealed partial class TypeChecker(
         finally { _silenced--; }
     }
 
-    private void CheckNamespace(TqNamespace namespaceNode, List<TqNamespace> path)
+    /// <summary>The fields of the namespaces that were checked already (by the first pass, which does only them).</summary>
+    private readonly HashSet<TqField> _checkedFields = [];
+
+    private void CheckNamespace(TqNamespace namespaceNode, List<TqNamespace> path, bool fieldsOnly)
     {
         path.Add(namespaceNode);
 
         foreach (var fileScope in namespaceNode.FileScopes)
         foreach (var member in fileScope.Members.Values.OrderBy(member => member is TqField ? 0 : 1))
         {
+            if (member is TqField field)
+            {
+                // Once: in the first pass, and not again in the second.
+                if (!_checkedFields.Add(field)) continue;
+            }
+            else if (fieldsOnly) continue;
+
             _accessor = AccessContext.Of(path);
             CheckMember(member);
         }
 
-        foreach (var child in namespaceNode.Namespaces.Values) CheckNamespace(child, path);
+        foreach (var child in namespaceNode.Namespaces.Values) CheckNamespace(child, path, fieldsOnly);
 
         path.RemoveAt(path.Count - 1);
     }

@@ -31,6 +31,8 @@ from Tests import {
 
     Builtins.testNullables()
     Builtins.testTernary()
+    Builtins.testGlobalAcrossFiles()
+    Builtins.testGlobalAcrossFilesAfter()
     Builtins.testFailables()
 
     Builtins.testArithmeticU8()

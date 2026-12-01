@@ -1,0 +1,9 @@
+from Std import { Test }
+
+@public func testGlobalAcrossFilesAfter() {
+    Test.newTestUnit("Builtins - a global without a type, declared in a file checked earlier")
+    {
+        Test.assert(sharedGlobalValue, 7)
+        Test.assert(sharedGlobalCounter.value(), 7)
+    }
+}

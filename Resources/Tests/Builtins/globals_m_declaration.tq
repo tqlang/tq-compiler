@@ -1,0 +1,7 @@
+@public struct SharedCounter {
+    @public constructor() { }
+    @public func value() i32 { return 7 }
+}
+
+let sharedGlobalValue = 7
+let sharedGlobalCounter = new SharedCounter()
