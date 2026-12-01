@@ -969,6 +969,7 @@ public static class TreeLower
         TokenKind.Increment => UnaryOperator.Increment,
         TokenKind.Decrement => UnaryOperator.Decrement,
         TokenKind.Tilde => UnaryOperator.BitNot,
+        TokenKind.DotQuestion => UnaryOperator.Unwrap,
         _ => throw new InvalidOperationException($"Not a unary operator: {kind}"),
     };
 

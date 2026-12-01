@@ -17,6 +17,6 @@ public enum BinaryOperator
 
 /// <summary>
 /// `Try`: `try x` of a `!T` gives the `T`, or returns the error from the function. `Ignored`: `x.ignored()` and `x!`, the `!T` as a `?T` that is
-/// `null` when it failed. `Unwrap`: `x.unwrap()` and `x.value`, the `T` of a `?T`. They are intrinsics: the backend reads the fields itself.
+/// `null` when it failed. `Unwrap`: `x.?`, `x.unwrap()` and `x.value`, the `T` of a `?T`. They are intrinsics: the backend reads the fields itself.
 /// </summary>
 public enum UnaryOperator { Not, Negate, Increment, Decrement, Nullable, Try, Ignored, Unwrap, BitNot }

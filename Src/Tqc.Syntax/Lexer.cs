@@ -108,6 +108,7 @@ internal class Lexer(string Source, string Path)
             case '"': return GetTokenValue(TokenKind.DoubleQuote);
             
             case '.' when NextRuneIf('.'): return GetTokenValue(TokenKind.DotDot);
+            case '.' when NextRuneIf('?'): return GetTokenValue(TokenKind.DotQuestion);
             case '.': return GetTokenValue(TokenKind.Dot);
             case ',': return GetTokenValue(TokenKind.Comma);
             

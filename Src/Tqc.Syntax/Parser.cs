@@ -1414,6 +1414,15 @@ public class Parser(DiagnosticBag diagnostics)
                 continue;
             }
             
+            // `x.?`: the same as `x.unwrap()`.
+            if (Check(TokenKind.DotQuestion))
+            {
+                var unwrap = AdvanceNode();
+                expr = new UnaryPostfixExpressionNode(expr, unwrap);
+
+                continue;
+            }
+
             // `x!`: the same as `x.ignored()`.
             if (Check(TokenKind.Bang))
             {

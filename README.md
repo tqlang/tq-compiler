@@ -541,7 +541,8 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   O tipo é o que os dois ramos alcançam sem `as`: `T` e `?T` dão `?T`, `x ? 1 : y` toma o tipo de `y`, e `u8 n = c ? 1 : 2`
   dá o tipo pedido aos dois literais; sem tipo em comum é erro. O Cecil emite `brfalse`/`br` e os dois ramos deixam um valor do mesmo tipo.
 - Uso de `?T`: `x == null` / `x != null` (só `?T`), `a ?? b` (`BinaryOperator.Coalesce`; `b` é convertido a `T` e só é avaliado se
-  `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). Em `Nullable<T>` o backend usa
+  `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
+  encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
 - Ainda não existem: criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`) e a propagação dentro de expressões maiores.
 
@@ -607,7 +608,7 @@ um `u8`, não um literal sem tamanho), então `Test.assert(u8.max, 255)` escolhe
 `null` é um literal de tipo `null`, que só se converte para um `?T` (parâmetro, atribuição, retorno, campo: `let ?i32 x = null`).
 Para `T` de referência (`?string`) sai `ldnull`; para `T` de valor, `?T` é `System.Nullable<T>` e `null` é o valor vazio
 (`initobj`). `let x = null` é erro (não há tipo a inferir), e `null` onde não cabe diz que só um tipo `?T` pode ser `null`.
-`x == null`, `??` e `.unwrap()` estão na seção de `Ref`/`Failable`/`Nullable`.
+`x == null`, `??`, `.?` e `.unwrap()` estão na seção de `Ref`/`Failable`/`Nullable`.
 
 ## Operadores de inteiros em .NET
 

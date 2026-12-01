@@ -48,6 +48,31 @@ from Std import { Test }
         Test.assert(manualUnwrap, 30)
     }
 
+    Test.newTestUnit("Builtins - nullability - unwrap operator")
+    {
+        let ?int number = getNullableValue(30)
+        Test.assert(number.?, 30)
+        Test.assert(number.? + 1, 31)
+        Test.assert(getNullableValue(7).?, 7)
+
+        # It is postfix: what comes after it takes the value.
+        let ?Reading reading = readingOf(4)
+        Test.assert(reading.?.value, 4)
+        Test.assert(reading.?.doubled(), 8)
+        let []int items = &[10, 20, 30]
+        let ?[]int view = items
+        Test.assert(view.?[1], 20)
+        Test.assert(view.?.len, 3)
+
+        # The `?` of a conditional expression is another one.
+        Test.assert(number.? > 0 ? number.? : 0, 30)
+
+        # The nullable is evaluated once.
+        unwrapCalls = 0
+        Test.assert(countedNullable().?, 1)
+        Test.assert(unwrapCalls, 1)
+    }
+
     Test.newTestUnit("Builtins - nullability - value of a nullable")
     {
         let ?int validNum = getNullableValue(55)
@@ -58,3 +83,22 @@ from Std import { Test }
 func getNullableValue(int num) ?int => num
 
 func orZero(?int num) int => num ?? 0
+
+let int unwrapCalls = 0
+
+struct Reading {
+    @public let int value = 0
+
+    @public func doubled() int => value * 2
+}
+
+func readingOf(int value) ?Reading {
+    let Reading reading = new Reading()
+    reading.value = value
+    return reading
+}
+
+func countedNullable() ?int {
+    unwrapCalls++
+    return unwrapCalls
+}
