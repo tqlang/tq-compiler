@@ -27,6 +27,7 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
     private readonly HashSet<(string, SourceLocation)> _reported = [];
     private readonly Stack<List<State>> _breaks = new();
+    private readonly Stack<List<State>> _given = new();
     private readonly Dictionary<object, string> _names = [];
 
     public void Check(TqFunction function)
@@ -96,6 +97,27 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                 if (returnStatement.ReturnValue != null) VisitNode(returnStatement.ReturnValue, ref state);
                 state = null;
                 return;
+
+            case IrBreak { Value: { } value }:
+                VisitNode(value, ref state);
+                if (state != null && _given.Count > 0) _given.Peek().Add(Copy(state)!);
+                state = null;
+                return;
+
+            case IrCatch caught:
+            {
+                VisitNode(caught.Operand, ref state);
+                if (state == null) return;
+
+                var failed = Copy(state);
+                if (caught.Error != null) failed!.Remove((caught.Error.name, caught.Error.Location));
+                _given.Push([]);
+                VisitNode(caught.Body, ref failed);
+                var given = _given.Pop();
+                state = Join(state, failed);
+                foreach (var one in given) state = Join(state, one);
+                return;
+            }
 
             case IrBreak:
                 if (_breaks.Count > 0) _breaks.Peek().Add(Copy(state)!);

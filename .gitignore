@@ -9,3 +9,4 @@ riderModule.iml
 Resources/.tq-out/*.pdb
 
 .tq-cache/
+.tq-out/

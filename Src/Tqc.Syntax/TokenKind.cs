@@ -27,6 +27,7 @@ public enum TokenKind
     Comma,        // ,
     Dot,          // .
     DotDot,       // ..
+    DotQuestion,  // .?
     Colon,        // :
     Tilde,        // ~
     Pipe,         // |

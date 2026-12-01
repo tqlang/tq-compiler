@@ -40,8 +40,36 @@ internal sealed partial class BodyEmitter
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
     private readonly Stack<Instruction> _breakTargets = new();
 
-    /// <summary>Where each path that leaves the function from the middle of an expression begins.</summary>
-    private readonly List<Instruction> _earlyReturns = [];
+    /// <summary>
+    /// Where each path that leaves from the middle of an expression begins (a `try`, or a `return` and the `break` of a loop inside a
+    /// `catch`), with the mark of the place it goes to, whose values stay on the stack; none for what returns.
+    /// </summary>
+    private readonly List<(Instruction Start, Instruction? Base)> _earlyLeaves = [];
+
+    /// <summary>For the end of each loop, a mark where the loop is, which has the stack the loop has.</summary>
+    private readonly Dictionary<Instruction, Instruction> _loopMarks = [];
+
+    /// <summary>The `catch`es around the code being emitted: where their value goes, and what is around them.</summary>
+    private readonly Stack<CatchTarget> _catches = new();
+
+    private sealed record CatchTarget(Instruction Done, VariableDefinition? Result, int Loops, int Protected);
+
+    /// <summary>A `break` of this loop is about to be emitted from here.</summary>
+    private void PushLoop(Instruction end)
+    {
+        var mark = _il.Create(OpCodes.Nop);
+        _il.Append(mark);
+        _loopMarks[end] = mark;
+        _breakTargets.Push(end);
+    }
+
+    /// <summary>What comes next leaves the values that are on the stack (see DiscardBeforeEarlyLeaves).</summary>
+    private void MarkEarlyLeave(Instruction? to = null)
+    {
+        var start = _il.Create(OpCodes.Nop);
+        _il.Append(start);
+        _earlyLeaves.Add((start, to));
+    }
 
     public BodyEmitter(ModuleEmitter owner, TqFunction function, MethodDefinition method, ILProcessor il)
     {
@@ -126,7 +154,7 @@ internal sealed partial class BodyEmitter
             EmitReturnValue();
         }
 
-        DiscardBeforeEarlyReturns();
+        DiscardBeforeEarlyLeaves();
         CheckProtectedBlocks();
         EmitStackBlocks();
         FinishDebugInformation();
@@ -1073,6 +1101,9 @@ internal sealed partial class BodyEmitter
             case IrFor @for:
                 EmitFor(@for); break;
 
+            case IrBreak { Value: not null } given:
+                EmitCatchValue(given); break;
+
             case IrBreak @break:
                 if (_breakTargets.Count == 0)
                 {
@@ -1080,8 +1111,10 @@ internal sealed partial class BodyEmitter
                     break;
                 }
 
-                if (@break.Cleanup != null) foreach (var cleanup in @break.Cleanup) EmitStatement(cleanup);
                 var loopEnd = _breakTargets.Peek();
+                // The loop is around a `catch` that may be in the middle of an expression: what that one computed stays behind.
+                if (_catches.TryPeek(out var inside) && _breakTargets.Count == inside.Loops) MarkEarlyLeave(_loopMarks[loopEnd]);
+                if (@break.Cleanup != null) foreach (var cleanup in @break.Cleanup) EmitStatement(cleanup);
                 _il.Emit(_leftByBreak.Contains(loopEnd) ? OpCodes.Leave : OpCodes.Br, loopEnd);
             break;
 
@@ -1140,7 +1173,7 @@ internal sealed partial class BodyEmitter
         EmitValue(loop.Condition, Core("System.Boolean"));
         _il.Emit(OpCodes.Brfalse, end);
 
-        _breakTargets.Push(end);
+        PushLoop(end);
         EmitStatement(loop.Body);
         _breakTargets.Pop();
 
@@ -1171,14 +1204,37 @@ internal sealed partial class BodyEmitter
 
     private void EmitReturn(IrReturnStatement statement)
     {
+        // Inside a `catch` there may be values on the stack.
+        if (_catches.Count > 0) MarkEarlyLeave();
+
+        // A `catch` in the value may have a `return` of its own.
+        var outer = _returnCleanup;
         _returnCleanup = statement.Cleanup;
         try { EmitReturnStatement(statement); }
-        finally { _returnCleanup = null; }
+        finally { _returnCleanup = outer; }
     }
 
     private void EmitReturnStatement(IrReturnStatement statement)
     {
         var returnType = ReturnType;
+
+        // `throw e`: a `!T` with the error.
+        if (statement.Throws)
+        {
+            if (!IsFailable(returnType, out _))
+            {
+                Report("'throw' returns an error from the function, which has to return a '!T'", statement.Location);
+                return;
+            }
+
+            var thrown = NewTemp(returnType);
+            _il.Emit(OpCodes.Ldloca, thrown);
+            EmitValue(statement.ReturnValue!, ErrorType);
+            _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
+            _il.Emit(OpCodes.Ldloc, thrown);
+            EmitRet();
+            return;
+        }
 
         if (statement.ReturnValue == null)
         {
@@ -1191,6 +1247,15 @@ internal sealed partial class BodyEmitter
         if (IsVoid(returnType))
         {
             EmitDiscard(statement.ReturnValue);
+            EmitRet();
+            return;
+        }
+
+        // A `!T` as the one the function returns is returned as it is.
+        if (IsFailable(returnType, out _) && _types.Get(statement.ReturnValue) is { } given
+            && _owner.MapType(given, statement.ReturnValue.Location).FullName == returnType.FullName)
+        {
+            EmitValue(statement.ReturnValue, returnType);
             EmitRet();
             return;
         }
@@ -1352,6 +1417,7 @@ internal sealed partial class BodyEmitter
             case IrAddressOf addressOf: return EmitAddressOf(addressOf);
             case IrMatch match: return EmitMatch(match, expected, discard);
             case IrTypeTest test: return EmitTypeTest(test);
+            case IrCatch caught: return EmitCatch(caught, discard);
 
             // `let T x`: the variable only exists.
             case IrLocal local:
@@ -2783,13 +2849,24 @@ internal sealed partial class BodyEmitter
     {
         var definition = failable.FullName == "Tq.Failable" ? _owner.Backend.Runtime.Failable : _owner.Backend.Runtime.FailableOf;
         var field = definition.Fields.First(candidate => candidate.Name == name);
-        return new CecilField(field.Name, field.FieldType, failable);
+        // `Error` is a type of `Tq.Runtime`, which the signature of the field has to refer to from here.
+        return new CecilField(field.Name, name == "Error" ? ErrorType : field.FieldType, failable);
+    }
+
+    /// <summary>`Tq.Error`, as the module the code goes to refers to it.</summary>
+    private TypeReference ErrorType
+    {
+        get
+        {
+            var error = _owner.Backend.Runtime.Error;
+            return error.Module == _target ? error : _target.ImportReference(error);
+        }
     }
 
     /// <summary>
     /// `try x`: if the `!T` has an error, the function returns a `!U` with that error; if not, the value is the `T`.
     /// `try` can be anywhere in an expression: what was computed before it is thrown away when it returns
-    /// (see DiscardBeforeEarlyReturns).
+    /// (see DiscardBeforeEarlyLeaves).
     /// </summary>
     private TypeReference? EmitTry(IrUnary unary)
     {
@@ -2801,8 +2878,7 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Ldloca, failed);
         _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
         _il.Emit(OpCodes.Brfalse, ok);
-        _earlyReturns.Add(_il.Create(OpCodes.Nop));
-        _il.Append(_earlyReturns[^1]);
+        MarkEarlyLeave();
 
         var returnType = ReturnType;
         if (!IsFailable(returnType, out _))

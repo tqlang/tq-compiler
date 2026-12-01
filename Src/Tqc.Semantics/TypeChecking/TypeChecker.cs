@@ -22,6 +22,9 @@ internal sealed partial class TypeChecker(
     /// <summary>The namespace of the code being checked; what it can reach depends on it.</summary>
     private AccessContext _accessor;
 
+    /// <summary>The target, with every size it can have.</summary>
+    private TargetAbi _targetAbi = null!;
+
     /// <summary>The function whose body is being checked; `return` is checked against it.</summary>
     private TqFunction? _function;
 
@@ -37,7 +40,7 @@ internal sealed partial class TypeChecker(
         InheritanceChecker.Check(module.RootNamespace, diagnostics);
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
-        var checker = new TypeChecker(module.Types, diagnostics, conversions, operators);
+        var checker = new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi };
 
         // The fields of the whole module first: one without a type has the type of its value, and the code of every file needs it,
         // wherever the field is declared (another file of the namespace, or another namespace).
@@ -218,9 +221,11 @@ internal sealed partial class TypeChecker(
     /// </summary>
     private IrStatement CheckReturn(IrReturnStatement returnStatement)
     {
+        if (returnStatement.Throws) return CheckThrow(returnStatement);
+
         // `return f()`: a call is chosen by what it returns, which has to be what the function returns.
         ITypeRef? expectedReturn = null;
-        if (returnStatement.ReturnValue is IrCall && _function is { } current && current is not (TqConstructor or TqDestructor))
+        if (returnStatement.ReturnValue is IrCall or IrCatch { Operand: IrCall } && _function is { } current && current is not (TqConstructor or TqDestructor))
         {
             expectedReturn = current.ReturnType == null ? new StructTypeReference(CompilerStd.Types.Void) : TypeFromExpression(current.ReturnType);
             if (CompilerStd.Types.IsFailable(expectedReturn, out var inside)) expectedReturn = StructSemantics.ValueTypeOf(inside);
@@ -236,7 +241,12 @@ internal sealed partial class TypeChecker(
         var returnsNothing = function is TqConstructor or TqDestructor || function.ReturnType == null;
         var declared = returnsNothing ? null : TypeFromExpression(function.ReturnType!);
 
-        // `!T` returns a `T` (the error side is raised, not returned): the value is checked against `T`.
+        // A `!T` that is the very one the function returns goes as it is, with its error if it has one.
+        if (value != null && declared != null && CompilerStd.Types.IsFailable(declared, out _)
+            && TypeOf(value) is { } given && ConversionRules.SameType(given, declared))
+            return returnStatement with { ReturnValue = value };
+
+        // Otherwise `!T` returns a `T`, which has no error: the value is checked against `T`.
         var failable = CompilerStd.Types.IsFailable(declared, out var result);
         if (failable) declared = StructSemantics.ValueTypeOf(result);
         var isVoid = returnsNothing || (declared != null && ConversionRules.IsStruct(declared, CompilerStd.Types.Void));
@@ -281,6 +291,7 @@ internal sealed partial class TypeChecker(
                 return CheckPerSize(returnStatement, () => CheckReturn(returnStatement));
 
             case IrExpressionStatement expressionStatement:
+                if (expressionStatement.Expression is IrCatch discardedCatch) _discardedCatch = discardedCatch.Body;
                 return expressionStatement with { Expression = VisitPerSize(expressionStatement.Expression, Expectation.Discard) };
 
             case IrDelete deleteStatement:
@@ -330,6 +341,9 @@ internal sealed partial class TypeChecker(
 
             case IrFor loop:
                 return CheckFor(loop);
+
+            case IrBreak { Value: not null } breakStatement:
+                return CheckPerSize(breakStatement, () => CheckCatchValue(breakStatement));
 
             case IrBreak breakStatement:
                 if (_loopDepth == 0) Error("'break' can only be used inside a loop", breakStatement.Location);

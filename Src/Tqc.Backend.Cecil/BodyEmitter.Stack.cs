@@ -5,21 +5,25 @@ namespace Tqc.Backend.Cecil;
 
 /// <summary>
 /// In .NET only the result can be on the stack when a method returns. A `try` in the middle of an expression
-/// (`add(x, try f())`) returns while there are values waiting there, so they are popped first. How many there are is
-/// read from the code, once all of it is emitted.
+/// (`add(x, try f())`) returns while there are values waiting there, so they are popped first; the same for a `return`,
+/// or the `break` of a loop, inside a `catch`. How many there are is read from the code, once all of it is emitted.
 /// </summary>
 internal sealed partial class BodyEmitter
 {
-    private void DiscardBeforeEarlyReturns()
+    private void DiscardBeforeEarlyLeaves()
     {
-        if (_earlyReturns.Count == 0) return;
+        if (_earlyLeaves.Count == 0) return;
 
-        var depths = StackDepths();
-        foreach (var start in _earlyReturns)
+        var leaves = new Dictionary<Instruction, Instruction?>(ReferenceEqualityComparer.Instance);
+        foreach (var (start, to) in _earlyLeaves) leaves[start] = to;
+
+        var depths = StackDepths(leaves);
+        foreach (var (start, to) in _earlyLeaves)
         {
             // Nothing is there for a code that is never reached.
             if (!depths.TryGetValue(start, out var depth)) continue;
-            for (var i = 0; i < depth; i++) _il.InsertAfter(start, _il.Create(OpCodes.Pop));
+            var kept = to == null ? 0 : depths.GetValueOrDefault(to);
+            for (var i = kept; i < depth; i++) _il.InsertAfter(start, _il.Create(OpCodes.Pop));
         }
     }
 
@@ -33,8 +37,11 @@ internal sealed partial class BodyEmitter
             Report("A 'for' that disposes its enumerator cannot be in the middle of an expression in .NET", _function.SourceLocation);
     }
 
-    /// <summary>The number of values on the stack before each instruction that can be reached.</summary>
-    private Dictionary<Instruction, int> StackDepths()
+    /// <summary>
+    /// The number of values on the stack before each instruction that can be reached. What follows a mark of `leaves` has what
+    /// the place it goes to has: the rest is popped there.
+    /// </summary>
+    private Dictionary<Instruction, int> StackDepths(Dictionary<Instruction, Instruction?>? leaves = null)
     {
         var depths = new Dictionary<Instruction, int>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(Instruction Instruction, int Depth)>();
@@ -55,6 +62,9 @@ internal sealed partial class BodyEmitter
                 ? 0
                 : depth - Pops(instruction) + Pushes(instruction);
             var flow = instruction.OpCode.FlowControl;
+
+            // The mark of the place is before this one on every path, so its depth is known.
+            if (leaves != null && leaves.TryGetValue(instruction, out var to)) after = to == null ? 0 : depths.GetValueOrDefault(to);
 
             if (instruction.Operand is Instruction target) pending.Push((target, after));
             if (instruction.Operand is Instruction[] targets)

@@ -23,6 +23,9 @@ internal static partial class ReferenceBinder
             case IrReturnStatement { ReturnValue: not null } returnStatement:
                 return returnStatement with { ReturnValue = BindExpression(ctx, returnStatement.ReturnValue) };
 
+            case IrBreak { Value: not null } breakStatement:
+                return breakStatement with { Value = BindExpression(ctx, breakStatement.Value) };
+
             case IrDelete deleteStatement:
                 return deleteStatement with { Operand = BindExpression(ctx, deleteStatement.Operand) };
 
@@ -74,6 +77,19 @@ internal static partial class ReferenceBinder
             default:
                 return node;
         }
+    }
+
+    private static IrExpression BindCatch(BindingContext ctx, IrCatch caught)
+    {
+        var operand = BindExpression(ctx, caught.Operand);
+
+        // The name of the error is seen by the block only.
+        ctx.PushFrame();
+        var error = caught.Error != null ? (IrLocal)BindLocal(ctx, caught.Error) : null;
+        BindBody(ctx, caught.Body);
+        ctx.PopFrame();
+
+        return caught with { Operand = operand, Error = error };
     }
 
     /// <summary>A branch has its own scope, also when it is a single statement.</summary>

@@ -44,6 +44,8 @@ internal sealed partial class TypeChecker
         if (expression is IrCall) _expected = expectation;
         // `try f()`: what is said about the value is about what is inside the `!T` that `f` gives.
         else if (expression is IrUnary { Operator: UnaryOperator.Try, Operand: IrCall }) _expected = expectation with { Tried = true };
+        // `f() catch { ... }`: the same, as the value of the `catch` is the one inside the `!T`.
+        else if (expression is IrCatch { Operand: IrCall }) _expected = expectation with { Tried = true };
         try { return Visit(expression); }
         finally { _expected = null; }
     }

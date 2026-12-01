@@ -223,7 +223,7 @@ internal sealed partial class TypeChecker
 
     /// <summary>
     /// `try x` (a `!T` is a `T`, or the error leaves the function, which has to return a `!U` itself), `x.ignored()` / `x!` (a `!T` is a `?T`
-    /// that is null if it failed) and `x.unwrap()` / `x.value` (a `?T` is a `T`; null is an error).
+    /// that is null if it failed) and `x.?` / `x.unwrap()` / `x.value` (a `?T` is a `T`; null is an error).
     /// </summary>
     private (IrExpression, ITypeRef?) VisitWrapperOperator(IrUnary unary, IrExpression operand)
     {
@@ -271,7 +271,7 @@ internal sealed partial class TypeChecker
             default:
                 if (!nullable)
                 {
-                    Error($"'unwrap' and 'value' take a '?T', not '{shown}'", unary.Location);
+                    Error($"'.?', 'unwrap' and 'value' take a '?T', not '{shown}'", unary.Location);
                     return (visited, null);
                 }
 

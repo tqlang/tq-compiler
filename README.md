@@ -116,10 +116,10 @@ Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`Portab
 Os tipos primitivos não são intrínsecos: o compilador cria o módulo `Std` (`IR/ProgramMembers/Primitive/CompilerStd.cs`),
 que existe mesmo sem uma biblioteca Std no `build.toml`.
 
-- `Std.Types`: `Bool`, `Char`, `String`, `Void`, `Opaque`, `NoReturn`, `Label`, `Type`, `AnyType` e os genéricos
+- `Std.Types`: `Bool`, `Char`, `String`, `Void`, `Opaque`, `NoReturn`, `Label`, `Type`, `AnyType`, `Error` e os genéricos
   `Integer(bool signed, int bitSize)`, `NaturalInteger(bool signed)`, `NativeInteger(bool signed)`, `Float(int bitSize)`.
 - `Std.Memory`: vazio por enquanto.
-- As keywords (`i32`, `u8`, `int`, `iptr`, `f64`, `bool`, `string`...) são aliases desses membros, como `int` em C#, e valem em
+- As keywords (`i32`, `u8`, `int`, `iptr`, `f64`, `bool`, `string`, `error`...) são aliases desses membros, como `int` em C#, e valem em
   qualquer arquivo. Escrever `Std.Types.Integer` diretamente exige o import.
 - Se o projeto tiver um módulo chamado `Std`, ele é fundido com o do compilador: namespaces iguais se unem e um nome
   declarado dos dois lados é erro (`Semantics/StdMerger.cs`).
@@ -531,26 +531,46 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   de uma conversão do próprio valor: `let ?i64 x = 5`, `let ?i32 y = soma(1, 2)`. A conversão custa um passo a mais que a
   exata, então um overload de `T` ganha de um de `?T`. No .NET `?T` de valor é `Nullable<T>` (`newobj`), `?T` de referência
   é a própria referência, e `!T` é `Tq.Failable<T>` com o `Value` preenchido e sem erro.
-- Uso de `!T`: `try x` dá o `T` de um `!T`, ou **devolve o erro da função** (que precisa retornar um `!U`; o `return` deixa a pilha como
-  está, então use `try` no começo da expressão: `let i32 y = try f()`). `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo
-  operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void` não deixa nada). Nenhum é função: são intrinsics da IR
-  (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>` (`Error`, `Value`) direto.
-- **`and` / `or`** (`LogicalExpressionNode` → `IrLogical`): só `bool` nos dois lados (outro tipo é erro), valor `bool`, com curto-circuito (o lado direito só
-  roda se o esquerdo não decide). `and` é mais forte que `or`; os dois ficam abaixo das comparações (e dos ranges) e acima do ternário
-  (`a < 1 and b > 2 or c ? x : y` é `((a < 1 and b > 2) or c) ? x : y`). A palavra fica na linha onde o lado esquerdo termina; o lado direito pode ir para a seguinte.
-- **`value is Type`** (`IsExpressionNode` → `IrTypeTest`, o mesmo nó do `case Type` do `match`): `bool`, `null` nunca é de tipo nenhum; no nível de `==`/`!=`.
-  `value is Type name` também declara `name` com o valor como `Type` (o default de `Type`, `null` para referência, quando não é): o escopo é o do bloco onde o teste está,
-  da declaração em diante, então `if (x is Foo f and f.ok) ...` e `if !(x is Foo f) return` usam `f`. A `name` fica na mesma linha do tipo.
-  `value is not Type [name]` é o oposto (`null is not Type` é `true`), com o mesmo `name`: `if (x is not Foo f) return` e, depois do `if`, `f` é o valor como `Foo`.
+- Uso de `!T`: `try x` dá o `T` de um `!T`, ou **devolve o erro da função** (que precisa retornar um `!U`; senão é erro de compilação). Vale em
+  qualquer expressão `!T` (chamada, variável, campo) e no meio de uma expressão maior (o que já estava calculado é descartado).
+  `x.ignored()` e o postfixo `x!` (que o parser baixa para o mesmo operador, `UnaryOperator.Ignored`) dão um `?T`, `null` se houve erro (`!void`
+  não deixa nada). Nenhum é função: são intrinsics da IR (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>`
+  (`Error`, `Value`) direto.
+- `x catch { ... }` e `x catch(err) { ... }` (`CatchExpressionNode` → `IrCatch`): dá o `T` de um `!T`; o bloco só roda se houve erro, e `err`
+  (`*error`) existe só dentro dele. `break valor` dá o valor do `catch` mais próximo e sai do bloco; `break` sem valor continua sendo o
+  do laço, e `return` sai da função. Se o valor é usado, o fim do bloco não pode ser alcançável. Ele pode ser alcançado em `!void` e quando o
+  `catch` é uma instrução inteira (ninguém usa o valor), a não ser que o `T` tenha destrutor. `catch` é postfixo, como `!`: `a + f() catch {...}`
+  é `a + (f() catch {...})` e `try f() catch {...}` é `try (f() catch {...})`. `catch` não é palavra reservada e pode vir na linha seguinte.
+  Só dentro de funções. Um `for` sobre um enumerador com `Dispose` dentro de um `catch` que está no meio de uma expressão ainda é erro (.NET).
+- `return x`, com `x` do mesmo `!T` da função, devolve o `x` como está, com o erro se houver.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
   ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.
   O tipo é o que os dois ramos alcançam sem `as`: `T` e `?T` dão `?T`, `x ? 1 : y` toma o tipo de `y`, e `u8 n = c ? 1 : 2`
   dá o tipo pedido aos dois literais; sem tipo em comum é erro. O Cecil emite `brfalse`/`br` e os dois ramos deixam um valor do mesmo tipo.
 - Uso de `?T`: `x == null` / `x != null` (só `?T`), `a ?? b` (`BinaryOperator.Coalesce`; `b` é convertido a `T` e só é avaliado se
-  `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). Em `Nullable<T>` o backend usa
+  `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
+  encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
-- Ainda não existem: criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`) e a propagação dentro de expressões maiores.
+- **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro, por referência (escreve-se `*error`). Um erro é uma struct que
+  estende `error`, direta ou indiretamente (`struct NaoAchou extends error { ... }`); como quem estende uma classe do .NET, ela é por referência
+  mesmo sem `@class` (`new NaoAchou()` dá `*NaoAchou`). `new error()` é erro: só o que o estende é criado. No .NET é a classe abstrata
+  `Tq.Error` do `Tq.Runtime`, e o campo `Error` do `Tq.Failable<T>` é desse tipo.
+- `throw valor` devolve o erro da função, que precisa retornar um `!T` (senão é erro de compilação); `valor` é um `*error` ou `*X` de um `X`
+  que estende `error` (um `?*X` precisa de `.?`). Como o `return`, destrói o que sai de escopo. Na IR é um `IrReturnStatement` com `Throws`.
+  `throw err` dentro de um `catch(err)` relança; `case NaoAchou e` num `match err` diz qual erro é. Um erro que sai de um `main` `!void` é
+  ignorado.
+- **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
+  atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
+  ali dentro não conta) e o `else` é outro ternário, associativo à direita (`a ? b : c ? d : e`). O `?` fica na linha onde a condição termina.
+  O tipo é o que os dois ramos alcançam sem `as`: `T` e `?T` dão `?T`, `x ? 1 : y` toma o tipo de `y`, e `u8 n = c ? 1 : 2`
+  dá o tipo pedido aos dois literais; sem tipo em comum é erro. O Cecil emite `brfalse`/`br` e os dois ramos deixam um valor do mesmo tipo.
+- Uso de `?T`: `x == null` / `x != null` (só `?T`), `a ?? b` (`BinaryOperator.Coalesce`; `b` é convertido a `T` e só é avaliado se
+  `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
+  encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
+  `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
+- Ainda não existe criar um erro (nada lança/retorna um `Error` ainda; `Error` é `object`). Os testes forjam um com `Unsafe.bitCast` de um struct
+  com o mesmo layout (`Resources/Tests/Builtins/failables.tq`).
 
 ## Cache (`.tq-cache`)
 

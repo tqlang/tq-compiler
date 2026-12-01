@@ -20,9 +20,10 @@ public record IrArgumentsList(SourceLocation location, IrExpression[] arguments)
 public abstract record IrStatement(SourceLocation Location) : IrNode(Location);
 /// <summary>
 /// `return`. `Cleanup` is what the type checker adds: the destruction of the variables that go out of scope, which runs after the value is
-/// calculated and before the function returns.
+/// calculated and before the function returns. With `Throws` it is `throw`: the value is the error of the `!T` the function returns.
 /// </summary>
-public record IrReturnStatement(SourceLocation Location, IrExpression? ReturnValue, IrStatement[]? Cleanup = null) : IrStatement(Location);
+public record IrReturnStatement(SourceLocation Location, IrExpression? ReturnValue, IrStatement[]? Cleanup = null, bool Throws = false)
+    : IrStatement(Location);
 public record IrExpressionStatement(SourceLocation Location, IrExpression Expression) : IrStatement(Location);
 
 /// <summary>`if c { } elif d { } else { }` is an `IrIf` whose `Else` is the next `IrIf`.</summary>
@@ -53,8 +54,8 @@ public record IrFor(
     IrStatement Body
 ) : IrStatement(Location);
 
-/// <summary>`break`: leaves the closest loop.</summary>
-public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null) : IrStatement(Location);
+/// <summary>`break`: leaves the closest loop. With a `Value`, it gives it to the closest `catch` and leaves its block.</summary>
+public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null, IrExpression? Value = null) : IrStatement(Location);
 
 /// <summary>
 /// The destruction of a variable that the type checker adds where the variable goes out of scope (the end of its block, `return`, `break`):
@@ -125,6 +126,12 @@ public record IrTypeTest(SourceLocation Location, IrExpression Value, IrExpressi
 
 /// <summary>`&x`: the slice that refers to the array `x`.</summary>
 public record IrAddressOf(SourceLocation Location, IrExpression Operand) : IrExpression(Location);
+
+/// <summary>
+/// `operand catch(error) { body }`: the value of a `!T`; if it has an error, `Body` runs, with `Error` (if named) holding it. The block
+/// gives the value with `break value`, or leaves (`return`, the `break` of a loop). Nothing is left of a `!void`.
+/// </summary>
+public record IrCatch(SourceLocation Location, IrExpression Operand, IrLocal? Error, IrBody Body) : IrExpression(Location);
 
 /// <summary>`c ? a : b`: only the branch that is chosen is evaluated.</summary>
 /// <summary>`a and b` and `a or b`: the right side runs only when the left does not decide.</summary>

@@ -23,9 +23,10 @@ internal sealed partial class TypeChecker
         public IrExpression Variable { get; } = variable;
     }
 
-    private sealed class DestructionScope(bool isLoop)
+    private sealed class DestructionScope(bool isLoop, bool isCatch = false)
     {
         public bool IsLoop { get; } = isLoop;
+        public bool IsCatch { get; } = isCatch;
         public List<Owned> Variables { get; } = [];
     }
 
@@ -53,13 +54,30 @@ internal sealed partial class TypeChecker
             Body(function.Body!, isLoop: false, parameters);
         }
 
-        private void Body(IrBody body, bool isLoop, IEnumerable<Owned>? first = null)
+        private readonly HashSet<IrBody> _catches = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>A statement of a block: the blocks of the `catch`es of its expressions are done where it is.</summary>
+        private IrNode Statement(IrNode node)
         {
-            var scope = new DestructionScope(isLoop);
+            if (node is not IrBody) Catches(node);
+            return Node(node);
+        }
+
+        private void Catches(IrNode node)
+        {
+            foreach (var child in ExpressionsOf(node)) Catches(child);
+
+            // After its operand; the same block is in each version of an expression that depends on the sizes of the target.
+            if (node is IrCatch caught && _catches.Add(caught.Body)) Body(caught.Body, isLoop: false, isCatch: true);
+        }
+
+        private void Body(IrBody body, bool isLoop, IEnumerable<Owned>? first = null, bool isCatch = false)
+        {
+            var scope = new DestructionScope(isLoop, isCatch);
             if (first != null) scope.Variables.AddRange(first);
             _scopes.Add(scope);
 
-            for (var index = 0; index < body.Children.Count; index++) body.Children[index] = Node(body.Children[index]);
+            for (var index = 0; index < body.Children.Count; index++) body.Children[index] = Statement(body.Children[index]);
 
             _scopes.RemoveAt(_scopes.Count - 1);
             if (body.Children.Count == 0 || body.Children[^1] is not (IrReturnStatement or IrBreak))
@@ -80,7 +98,7 @@ internal sealed partial class TypeChecker
 
             var scope = new DestructionScope(isLoop);
             _scopes.Add(scope);
-            var rewritten = (IrStatement)Node(statement);
+            var rewritten = (IrStatement)Statement(statement);
             _scopes.RemoveAt(_scopes.Count - 1);
             if (scope.Variables.Count == 0 && !isLoop) return rewritten;
 
@@ -120,12 +138,12 @@ internal sealed partial class TypeChecker
 
                 case IrBreak @break:
                 {
-                    // The scopes the loop leaves: the ones inside it, down to its own.
+                    // The scopes the loop (or, with a value, the `catch`) leaves: the ones inside it, down to its own.
                     var leaving = new List<Owned>();
                     for (var index = _scopes.Count - 1; index >= 0; index--)
                     {
                         leaving.InsertRange(0, _scopes[index].Variables);
-                        if (_scopes[index].IsLoop) break;
+                        if (@break.Value != null ? _scopes[index].IsCatch : _scopes[index].IsLoop) break;
                     }
 
                     var cleanup = Destroys(leaving).ToArray();
@@ -135,11 +153,11 @@ internal sealed partial class TypeChecker
                 case IrSizeChoiceStatement choice:
                     return choice with
                     {
-                        Variants = choice.Variants.Select(variant => variant with { Statement = (IrStatement)Node(variant.Statement) }).ToArray(),
+                        Variants = choice.Variants.Select(variant => variant with { Statement = (IrStatement)Statement(variant.Statement) }).ToArray(),
                     };
 
                 // The value of a call that nobody keeps is destroyed at once.
-                case IrExpressionStatement { Expression: IrCall call }
+                case IrExpressionStatement { Expression: var call and (IrCall or IrCatch) }
                     when checker.TypeTable.Get(call) is { } resultType && Destructors.IsByValue(resultType) && Destructors.Has(resultType):
                     return new IrDestroy(call.Location, call);
 

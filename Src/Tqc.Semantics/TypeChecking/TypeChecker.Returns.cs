@@ -37,13 +37,17 @@ internal sealed partial class TypeChecker
     {
         if (node is IrExpression expression && TypeOf(expression) is { } type && IsNoReturn(type)) return false;
 
+        // A `catch` in what is evaluated here can `break` the loop around.
+        if (breaks != null && node is not IrBody) CatchBreaks(node, breaks);
+
         switch (node)
         {
             case IrReturnStatement or IrSizeChoiceStatement:
                 return false;
 
             case IrBreak breakStatement:
-                breaks?.Add(breakStatement);
+                // With a value it leaves a `catch`, not a loop.
+                if (breakStatement.Value == null) breaks?.Add(breakStatement);
                 return false;
 
             // What is after a statement that does not end never runs.
@@ -82,6 +86,19 @@ internal sealed partial class TypeChecker
             default:
                 return true;
         }
+    }
+
+    /// <summary>The `break`s of loops that are in the blocks of the `catch`es of the expressions of a node (not of its statements).</summary>
+    private void CatchBreaks(IrNode node, List<IrBreak> breaks)
+    {
+        if (node is IrCatch caught)
+        {
+            CatchBreaks(caught.Operand, breaks);
+            CanReachEnd(caught.Body, breaks);
+            return;
+        }
+
+        foreach (var child in ExpressionsOf(node)) CatchBreaks(child, breaks);
     }
 
     private static bool IsNoReturn(ITypeRef type) => ConversionRules.IsStruct(type, CompilerStd.Types.NoReturn);

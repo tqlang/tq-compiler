@@ -39,6 +39,9 @@ public sealed class StdTypes
     public PrimitiveStruct NoReturn { get; } = new("NoReturn");
     public PrimitiveStruct Label { get; } = new("Label");
 
+    /// <summary>`error`: the base of the errors.</summary>
+    public PrimitiveStruct Error { get; } = new ErrorStruct();
+
     // Types of comptime parameters, e.g. `func assert(type T, anytype other)`.
     public PrimitiveStruct Type { get; } = new("Type");
     public PrimitiveStruct AnyType { get; } = new("AnyType");
@@ -129,7 +132,7 @@ public sealed class StdTypes
 
     public IEnumerable<IMember> All =>
     [
-        Bool, Char, String, Void, Opaque, NoReturn, Label, Type, AnyType,
+        Bool, Char, String, Void, Opaque, NoReturn, Label, Type, AnyType, Error,
         NaturalInteger, NativeInteger, Integer, Float, Const, Ref, Failable, Nullable, UnsafePtr, Range,
     ];
 

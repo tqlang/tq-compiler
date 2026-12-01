@@ -712,6 +712,7 @@ public class Parser(DiagnosticBag diagnostics)
         // Misc
         else if (CheckKeyword("return")) statement =  ParseReturnStatement();
         else if (CheckKeyword("delete")) statement = ParseDeleteStatement();
+        else if (CheckKeyword("throw")) statement = ParseThrowStatement();
         else if (Check(TokenKind.LeftBrace)) statement = ParseScope();
         
         else statement = ParseExpressionStatement();
@@ -872,10 +873,24 @@ public class Parser(DiagnosticBag diagnostics)
         return new ForStatementNode(
             forKeyword, openParenthesis, item, comma, index, inKeyword, collection, closingParenthesis, body, []);
     }
+    private ThrowStatementNode ParseThrowStatement()
+    {
+        var keyword = ExpectNode("throw", "'throw' keyword");
+        AdvanceTrivia(TokenKind.Whitespace);
+        var value = ParseExpression();
+
+        return new ThrowStatementNode(keyword, value, ConsumeStatementLeadingTrivia());
+    }
+
     private BreakStatementNode ParseBreakStatement()
     {
         var keyword = ExpectNode("break", "'break' keyword");
-        return new BreakStatementNode(keyword, ConsumeStatementLeadingTrivia());
+        AdvanceTrivia(TokenKind.Whitespace);
+        var value = AtEnd() || PeekKind() is TokenKind.LineFeed or TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.Comment or TokenKind.Eof
+            ? null
+            : ParseExpression();
+
+        return new BreakStatementNode(keyword, value, ConsumeStatementLeadingTrivia());
     }
     #endregion
 
@@ -896,7 +911,10 @@ public class Parser(DiagnosticBag diagnostics)
 
         return new DeleteStatementNode(keyword, value, ConsumeStatementLeadingTrivia());
     }
-    private ScopeNode ParseScope()
+    /// <summary>`{ ... }`. As a statement, nothing else is on its last line; in an expression (`catch`), what comes after is the expression's.</summary>
+    private ScopeNode ParseScope() => ParseScope(isStatement: true);
+
+    private ScopeNode ParseScope(bool isStatement)
     {
         var content = new List<StatementNode>();
         
@@ -910,7 +928,7 @@ public class Parser(DiagnosticBag diagnostics)
         }
         var end = ExpectNode(TokenKind.RightBrace, "'}'");
         
-        return new ScopeNode(start, [..content], end, ConsumeStatementLeadingTrivia());
+        return new ScopeNode(start, [..content], end, isStatement ? ConsumeStatementLeadingTrivia() : []);
     }
     private ExpressionStatementNode ParseExpressionStatement()
     {
@@ -1462,6 +1480,23 @@ public class Parser(DiagnosticBag diagnostics)
                 continue;
             }
             
+            // `x catch { ... }`, `x catch(error) { ... }`: the block runs if the `!T` has an error.
+            if (CheckKeyword("catch"))
+            {
+                expr = ParseCatch(expr);
+
+                break;
+            }
+
+            // `x.?`: the same as `x.unwrap()`.
+            if (Check(TokenKind.DotQuestion))
+            {
+                var unwrap = AdvanceNode();
+                expr = new UnaryPostfixExpressionNode(expr, unwrap);
+
+                continue;
+            }
+
             // `x!`: the same as `x.ignored()`.
             if (Check(TokenKind.Bang))
             {
@@ -1494,6 +1529,27 @@ public class Parser(DiagnosticBag diagnostics)
         }
         
         return expr;
+    }
+
+    private CatchExpressionNode ParseCatch(ExpressionNode value)
+    {
+        var keyword = ExpectNode("catch", "'catch' keyword");
+        AdvanceTrivia(_midExpressionTrivia);
+
+        TokenNode? leftParenthesis = null, rightParenthesis = null;
+        IdentifierExpressionNode? error = null;
+        if (Check(TokenKind.LeftParenthesis))
+        {
+            leftParenthesis = AdvanceNode();
+            AdvanceTrivia(_midExpressionTrivia);
+            error = ParseSingleIdentifier();
+            AdvanceTrivia(_midExpressionTrivia);
+            rightParenthesis = ExpectNode(TokenKind.RightParenthesis, "')' after the name of the error");
+            AdvanceTrivia(_midExpressionTrivia);
+        }
+
+        var body = Enclosed(() => ParseScope(isStatement: false));
+        return new CatchExpressionNode(value, keyword, leftParenthesis, error, rightParenthesis, body);
     }
 
     private ExpressionNode ParsePrimary()

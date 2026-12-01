@@ -489,6 +489,9 @@ internal sealed partial class ModuleEmitter
                     ? Use(method)
                     : null;
 
+            case ErrorStruct:
+                return _module.ImportReference(_backend.Runtime.Error.Methods.First(c0 => c0.IsConstructor && !c0.IsStatic && !c0.HasParameters));
+
             case DotnetClass dotnet:
                 TypeDefinition? resolved;
                 try { resolved = dotnet.TypeReference.Resolve(); }

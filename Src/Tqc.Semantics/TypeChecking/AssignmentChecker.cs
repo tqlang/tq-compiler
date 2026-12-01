@@ -27,6 +27,9 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
     /// <summary>For each loop around the place, what its `break`s leave without a value.</summary>
     private readonly Stack<List<State>> _breaks = new();
 
+    /// <summary>For each `catch` around the place, what its `break value`s leave without a value.</summary>
+    private readonly Stack<List<State>> _given = new();
+
     private readonly HashSet<(string, SourceLocation)> _reported = [];
 
     public void Check(IrBody body)
@@ -84,6 +87,26 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
                 if (returnStatement.ReturnValue != null) Visit(returnStatement.ReturnValue, ref state);
                 state = null;
                 return;
+
+            case IrBreak { Value: { } value }:
+                Visit(value, ref state);
+                if (state != null && _given.Count > 0) _given.Peek().Add(Copy(state)!);
+                state = null;
+                return;
+
+            // The block runs only if there is an error: what it assigns may not be.
+            case IrCatch caught:
+            {
+                Visit(caught.Operand, ref state);
+                if (state == null) return;
+
+                var failed = Copy(state);
+                _given.Push([]);
+                Visit(caught.Body, ref failed);
+                foreach (var given in _given.Pop()) state = Join(state, given);
+                state = Join(state, failed);
+                return;
+            }
 
             case IrBreak:
                 if (_breaks.Count > 0) _breaks.Peek().Add(Copy(state)!);

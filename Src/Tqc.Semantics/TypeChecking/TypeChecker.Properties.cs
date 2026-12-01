@@ -107,7 +107,7 @@ internal sealed partial class TypeChecker
     private void InferPropertyType(TqProperty property)
     {
         if (!property.InfersType || property.Type != null || !_inferringProperties.Add(property)) return;
-        if (property.GetterFunction is not { Body.Children: [IrReturnStatement { ReturnValue: { } written } statement] } getter) return;
+        if (property.GetterFunction is not { Body.Children: [IrReturnStatement { ReturnValue: { } written, Throws: false } statement] } getter) return;
 
         IrExpression? value = null;
         void Run()

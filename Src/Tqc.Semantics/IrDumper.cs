@@ -372,7 +372,8 @@ public sealed class IrDumper
                 break;
 
             case IrReturnStatement @return:
-                Line(@return.ReturnValue == null ? $"ret void{at}" : $"ret {Expr(@return.ReturnValue)}{at}");
+                var how = @return.Throws ? "throw" : "ret";
+                Line(@return.ReturnValue == null ? $"ret void{at}" : $"{how} {Expr(@return.ReturnValue)}{at}");
                 break;
 
             case IrExpressionStatement statement:
@@ -428,8 +429,8 @@ public sealed class IrDumper
                 break;
             }
 
-            case IrBreak:
-                Line($"break{at}");
+            case IrBreak @break:
+                Line(@break.Value != null ? $"break {Expr(@break.Value)}{at}" : $"break{at}");
                 break;
 
             case IrDelete @delete:

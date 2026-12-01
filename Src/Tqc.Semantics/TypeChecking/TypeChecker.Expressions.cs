@@ -58,6 +58,9 @@ internal sealed partial class TypeChecker
             case IrUnary unary:
                 return VisitUnary(unary);
 
+            case IrCatch caught:
+                return VisitCatch(caught);
+
             case IrIndex index:
                 return VisitIndex(index);
 
@@ -697,7 +700,7 @@ internal sealed partial class TypeChecker
     }
 
     private static bool IsCallOrTry(IrExpression expression) =>
-        expression is IrCall or IrUnary { Operator: UnaryOperator.Try, Operand: IrCall };
+        expression is IrCall or IrUnary { Operator: UnaryOperator.Try, Operand: IrCall } or IrCatch { Operand: IrCall };
 
     private IrExpression VisitTarget(IrExpression written)
     {

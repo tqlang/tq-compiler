@@ -41,6 +41,7 @@ internal static class BuiltinTypes
             case "opaque":   return types.Opaque.GetReference();
             case "noreturn": return types.NoReturn.GetReference();
             case "label":    return types.Label.GetReference();
+            case "error":    return types.Error.GetReference();
 
             // Comptime parameter types, e.g. `func assert(type T, anytype other)`
             case "type":    return types.Type.GetReference();
