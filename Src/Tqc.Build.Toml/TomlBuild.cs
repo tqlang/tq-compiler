@@ -69,6 +69,9 @@ public static class TomlBuild
 
                 case "dependencies": ParseDependencies(value, module.Dependencies); break;
 
+                // `res://` is the folder `Resources` published with the compiler.
+                case "path" when value is string path: module.ExtraFields[key] = ResourcePaths.Resolve(path); break;
+
                 default: module.ExtraFields[key] = ConvertValue(value); break;
             }
         }

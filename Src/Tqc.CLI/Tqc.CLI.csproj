@@ -17,6 +17,13 @@
       <ProjectReference Include="..\Tqc.Syntax\Tqc.Syntax.csproj" />
     </ItemGroup>
 
+    <!-- The folder Resources (the standard library and the like) goes next to the executable, in the build and in the publish: `res://` in the build file. -->
+    <ItemGroup>
+      <Content Include="..\..\Resources\**\*" Exclude="..\..\Resources\.tq-out\**;..\..\Resources\.tq-cache\**"
+               Link="Resources\%(RecursiveDir)%(Filename)%(Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup>
       <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     </ItemGroup>

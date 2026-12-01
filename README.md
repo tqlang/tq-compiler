@@ -45,6 +45,21 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+### `res://`
+
+A pasta `Resources` (a stdlib em `Lib/Std`, os exemplos e os testes) é copiada para ao lado do executável do compilador, tanto no build
+quanto no `dotnet publish`. No `path` de um módulo do build file, `res://` é substituído literalmente pelo caminho completo dessa pasta
+(`<pasta do tqc>/Resources`), então qualquer projeto usa a stdlib instalada com o compilador, sem uma cópia local:
+
+```toml
+[[module]]
+    name = "Std"
+    path = "res://Lib/Std"
+    dependencies = [ "module : Dotnet" ]
+```
+
+A pasta é copiada inteira, menos o que é saída de build (`.tq-out`, `.tq-cache`). Só o `path` de módulos Tq entende `res://`.
+
 ## Language server
 
 `tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.
