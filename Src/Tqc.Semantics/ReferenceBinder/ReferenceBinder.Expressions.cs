@@ -50,6 +50,14 @@ internal static partial class ReferenceBinder
             case IrBinary binary:
                 return binary with { Left = BindExpression(ctx, binary.Left), Right = BindExpression(ctx, binary.Right) };
 
+            case IrConditional conditional:
+                return conditional with
+                {
+                    Condition = BindExpression(ctx, conditional.Condition),
+                    Then = BindExpression(ctx, conditional.Then),
+                    Else = BindExpression(ctx, conditional.Else),
+                };
+
             case IrUnary unary:
                 return BindUnary(ctx, unary);
 

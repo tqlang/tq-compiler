@@ -827,6 +827,13 @@ public static class TreeLower
                 return new IrAssign(location, target, source);
             }
 
+            case TernaryExpressionNode ternary:
+                return new IrConditional(
+                    ternary.GetLoc(ctx.SrcFile),
+                    LowerExpression(ctx, ternary.Condition),
+                    LowerExpression(ctx, ternary.Then),
+                    LowerExpression(ctx, ternary.Else));
+
             case BinaryExpressionNode binary:
                 return new IrBinary(
                     binary.GetLoc(ctx.SrcFile),

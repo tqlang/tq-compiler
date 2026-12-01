@@ -597,6 +597,9 @@ public sealed class IrDumper
             case IrAddressOf addressOf:
                 return Typed(addressOf, $"addr({Expr(addressOf.Operand)})");
 
+            case IrConditional conditional:
+                return Typed(conditional, $"select({Expr(conditional.Condition)}, {Expr(conditional.Then)}, {Expr(conditional.Else)})");
+
             case IrBinary binary:
                 return Typed(binary, $"{Operators.GetValueOrDefault(binary.Operator, binary.Operator.ToString().ToLowerInvariant())}({Expr(binary.Left)}, {Expr(binary.Right)})");
 

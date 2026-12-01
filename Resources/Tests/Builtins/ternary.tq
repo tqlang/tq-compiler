@@ -1,0 +1,115 @@
+from Std import { Test }
+
+let i32 evaluated = 0
+
+func count(i32 value) i32 {
+    evaluated = evaluated + 1
+    return value
+}
+
+func ternaryPick(bool flag) i32 => flag ? 10 : 20
+
+@public func testTernary() {
+    Test.newTestUnit("Builtins - ternary - the branch that is chosen")
+    {
+        let i32 yes = true ? 1 : 2
+        let i32 no = false ? 1 : 2
+        Test.assert(yes, 1)
+        Test.assert(no, 2)
+        Test.assert(ternaryPick(true), 10)
+        Test.assert(ternaryPick(false), 20)
+    }
+
+    Test.newTestUnit("Builtins - ternary - the condition is any bool expression")
+    {
+        let i32 a = 5
+        let i32 b = 3
+        let i32 bigger = a > b ? a : b
+        let i32 smaller = a < b ? a : b
+        Test.assert(bigger, 5)
+        Test.assert(smaller, 3)
+    }
+
+    Test.newTestUnit("Builtins - ternary - only the chosen branch runs")
+    {
+        evaluated = 0
+        let i32 first = true ? count(1) : count(2)
+        Test.assert(first, 1)
+        Test.assert(evaluated, 1)
+
+        let i32 second = false ? count(1) : count(2)
+        Test.assert(second, 2)
+        Test.assert(evaluated, 2)
+    }
+
+    Test.newTestUnit("Builtins - ternary - chained in the else")
+    {
+        let i32 n = 7
+        let i32 sign = n < 0 ? -1 : n == 0 ? 0 : 1
+        Test.assert(sign, 1)
+        let i32 zero = 0
+        let i32 zeroSign = zero < 0 ? -1 : zero == 0 ? 0 : 1
+        Test.assert(zeroSign, 0)
+        let i32 negative = -4
+        let i32 negativeSign = negative < 0 ? -1 : negative == 0 ? 0 : 1
+        Test.assert(negativeSign, -1)
+    }
+
+    Test.newTestUnit("Builtins - ternary - nested in the middle")
+    {
+        let i32 a = 1
+        let i32 b = 2
+        let i32 value = a == 1 ? b == 2 ? 100 : 200 : 300
+        Test.assert(value, 100)
+        let i32 other = a == 1 ? b == 3 ? 100 : 200 : 300
+        Test.assert(other, 200)
+        let i32 last = a == 2 ? b == 2 ? 100 : 200 : 300
+        Test.assert(last, 300)
+    }
+
+    Test.newTestUnit("Builtins - ternary - a literal takes the type of the other branch")
+    {
+        let u8 small = 9
+        let u8 left = true ? small : 1
+        let u8 right = false ? 1 : small
+        Test.assert(left, 9)
+        Test.assert(right, 9)
+
+        let i64 wide = 5000000000
+        let i64 widened = false ? wide : 3
+        Test.assert(widened, 3)
+    }
+
+    Test.newTestUnit("Builtins - ternary - literal branches take the type that is asked for")
+    {
+        let u8 octet = true ? 200 : 1
+        Test.assert(octet, 200)
+        let i64 wide = false ? 1 : 5000000000
+        Test.assert(wide, 5000000000)
+    }
+
+    Test.newTestUnit("Builtins - ternary - a value and a nullable make a nullable")
+    {
+        let ?i32 maybe = 4
+        let ?i32 chosen = true ? 7 : maybe
+        Test.assert(chosen ?? 0, 7)
+        let ?i32 fallback = false ? 7 : maybe
+        Test.assert(fallback ?? 0, 4)
+        let ?i32 absent = true ? null : maybe
+        Test.assert(absent == null, true)
+    }
+
+    Test.newTestUnit("Builtins - ternary - strings and in a call")
+    {
+        let string text = true ? "yes" : "no"
+        Test.assert(text == "yes", true)
+        Test.assert((false ? "yes" : "no") == "no", true)
+    }
+
+    Test.newTestUnit("Builtins - ternary - with a coalescing in a branch")
+    {
+        let ?i32 maybe = null
+        let i32 value = true ? maybe ?? 9 : 0
+        Test.assert(value, 9)
+    }
+}

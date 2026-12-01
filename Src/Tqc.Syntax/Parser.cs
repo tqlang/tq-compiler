@@ -1000,9 +1000,43 @@ public class Parser(DiagnosticBag diagnostics)
         return new RangeExpressionNode(from, dots, to, star, colon, step);
     }
 
+    /// <summary>
+    /// `c ? a : b`, below the range and above the assignments. The middle is a whole expression up to the `:` (so `a ? b ? c : d : e` is
+    /// `a ? (b ? c : d) : e`), and the end is another ternary, so `a ? b : c ? d : e` is `a ? b : (c ? d : e)`. The `?` is on the line
+    /// where the condition ends; the other parts can go to the next lines. The `:` of a range inside the middle is not a step.
+    /// </summary>
+    private ExpressionNode ParseTernary()
+    {
+        var condition = ParseRange();
+
+        var cp = SaveCheckpoint();
+        AdvanceTrivia(_midExpressionConservativeTrivia);
+        if (!Check(TokenKind.QuestionMark))
+        {
+            Rollback(cp);
+            return condition;
+        }
+
+        var question = AdvanceNode();
+        AdvanceTrivia(_midExpressionTrivia);
+
+        var taken = _colonIsTaken;
+        _colonIsTaken = true;
+        ExpressionNode then;
+        try { then = ParseAssignment(); }
+        finally { _colonIsTaken = taken; }
+
+        AdvanceTrivia(_midExpressionTrivia);
+        var colon = ExpectNode(TokenKind.Colon, "':' of the conditional expression");
+        AdvanceTrivia(_midExpressionTrivia);
+        var otherwise = ParseTernary();
+
+        return new TernaryExpressionNode(condition, question, then, colon, otherwise);
+    }
+
     private ExpressionNode ParseAssignment()
     {
-        var left = ParseRange();
+        var left = ParseTernary();
         var cp = SaveCheckpoint();
         AdvanceTrivia(_midExpressionTrivia);
         

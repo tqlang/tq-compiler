@@ -1342,6 +1342,7 @@ internal sealed partial class BodyEmitter
             case IrAssign assign: return EmitAssign(assign, discard);
             case IrFunctionDelegate function: return EmitFunctionDelegate(function);
             case IrDelegateChain chain: return EmitDelegateChain(chain);
+            case IrConditional conditional: return EmitConditional(conditional, expected);
             case IrBinary binary: return EmitBinary(binary);
             case IrUnary unary: return EmitUnary(unary, expected, discard);
             case IrIndex index: return EmitIndex(index);
@@ -2660,6 +2661,23 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>`a ?? b`: the value of `a` if it has one, `b` if not (which is only evaluated then).</summary>
+    /// <summary>`c ? a : b`: only the branch that is chosen runs, and both leave a value of the same type on the stack.</summary>
+    private TypeReference? EmitConditional(IrConditional conditional, TypeReference? expected)
+    {
+        var resultType = expected ?? (_types.Get(conditional) is { } known ? _owner.MapType(known, conditional.Location) : null);
+        var otherwise = _il.Create(OpCodes.Nop);
+        var end = _il.Create(OpCodes.Nop);
+
+        EmitValue(conditional.Condition, Core("System.Boolean"));
+        _il.Emit(OpCodes.Brfalse, otherwise);
+        var thenType = EmitValue(conditional.Then, resultType);
+        _il.Emit(OpCodes.Br, end);
+        _il.Append(otherwise);
+        EmitValue(conditional.Else, resultType ?? thenType);
+        _il.Append(end);
+        return resultType ?? thenType;
+    }
+
     private TypeReference EmitCoalesce(IrBinary binary)
     {
         // A `?T` that is a variable is asked and read from the variable itself, which is not copied.
