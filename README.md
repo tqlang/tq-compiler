@@ -259,7 +259,7 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   struct (ou `@static`) recebe todos os operandos; uma função de instância recebe o operando da esquerda como `this`.
   O operador embutido vale primeiro; a sobrecarga é usada quando ele não existe para os tipos. O resultado é uma
   chamada (`IrCall`) à função escolhida.
-- `char` é um codepoint Unicode (`System.Text.Rune`). Literais: `'a'`, `'\n'`, `'\''`, `'\u{1F600}'` (um codepoint só). Só converte para/de inteiros com `as`
+- `char` é um codepoint Unicode (`System.Text.Rune`). Literais: `'a'`, `'\n'`, `'\''` ou `'''`, `'\u{1F600}'` (um codepoint só). Só converte para/de inteiros com `as`
   (`c as u32`, `n as char`; um valor que não é codepoint válido lança exceção) e compara com `== != < > <= >=`. O `char` do .NET
   (`System.Char`, unidade UTF-16) é o tipo `char16`. Um `'` dentro de uma string de aspas duplas não precisa de escape (`"it's"`).
 - `a[i]`: slices e strings aceitam qualquer inteiro (string é indexada por codepoint e dá `char`; custa O(n)); outros tipos usam funções `@indexerGet`

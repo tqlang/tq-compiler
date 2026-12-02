@@ -1741,6 +1741,13 @@ public class Parser(DiagnosticBag diagnostics)
         List<TokenNode> content = [];
         var codePoints = new List<int>();
 
+        // `'''`: a single quote needs no escape here either (an empty `''` is not a character, so the quote that comes first is the one inside).
+        if (Check(TokenKind.Quote))
+        {
+            content.Add(AdvanceNode());
+            codePoints.Add('\'');
+        }
+
         while (!AtEnd() && !Check(TokenKind.Quote) && !Check(TokenKind.LineFeed) && !Check(TokenKind.DoubleQuote))
         {
             var token = Current();
