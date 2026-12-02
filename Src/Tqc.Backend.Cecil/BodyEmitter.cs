@@ -2384,8 +2384,6 @@ internal sealed partial class BodyEmitter
             case TqFunction unsafeFunction when StdMemoryUnsafe.TryGet(unsafeFunction, out var unsafeOperation):
                 return EmitUnsafe(unsafeOperation, call);
 
-            case TqFunction sizeFunction when StdType.IsIntrinsic(sizeFunction):
-                return EmitTypeSize(call, bits: ReferenceEquals(sizeFunction, StdType.BitSizeOf));
 
             case TqFunction tq when _owner.Backend.Definitions.TryGetValue(tq, out var definition) && definition is MethodDefinition method:
             {
@@ -2458,7 +2456,9 @@ internal sealed partial class BodyEmitter
                 if (dotnetTypeArguments.Count > 0)
                 {
                     var instance = new GenericInstanceMethod(method);
-                    foreach (var typeArgument in dotnetTypeArguments) instance.GenericArguments.Add(typeArgument);
+                    // IL cannot instantiate a generic with a reference (`*T`): it is as large as a native integer, which is what is given.
+                    foreach (var typeArgument in dotnetTypeArguments)
+                        instance.GenericArguments.Add(typeArgument is ByReferenceType ? _owner.Module.TypeSystem.IntPtr : typeArgument);
                     dotnetTarget   = instance;
                     dotnetReturned = Instantiate(method.ReturnType, dotnetTypeArguments, hostArguments);
                 }
@@ -2977,33 +2977,6 @@ internal sealed partial class BodyEmitter
     /// What a member that the compiler declares on its own types (`Nullable.unwrap`, `Failable.ignored`) stands for: its lowering.
     /// The operand is what the member is read or called on. Null (void) is the result of what gives nothing.
     /// </summary>
-    /// <summary>
-    /// `Std.Type.SizeOf(T)` and `BitSizeOf(T)`: the `sizeof` of IL, which the runtime answers for any type (a generic parameter too),
-    /// so what depends on where the program runs (`iptr`) is not decided here. A reference (`Ref(T)`) is a managed pointer, which IL cannot
-    /// measure: it is as large as a native integer.
-    /// </summary>
-    private TypeReference? EmitTypeSize(IrCall call, bool bits)
-    {
-        var arguments = call.ArgumentsList.arguments;
-        if (arguments.Length != 1)
-        {
-            Report($"'{(bits ? "bitSizeOf" : "sizeOf")}' takes the type, and only it", call.Location);
-            return null;
-        }
-
-        var type = _owner.MapExpression(arguments[0]);
-        if (type is ByReferenceType) type = _owner.Module.TypeSystem.IntPtr;
-
-        _il.Emit(OpCodes.Sizeof, type);
-        if (bits)
-        {
-            _il.Emit(OpCodes.Ldc_I4, CecilBackend.Abi.ByteBits);
-            _il.Emit(OpCodes.Mul);
-        }
-
-        return _owner.Module.TypeSystem.UInt32;
-    }
-
     /// <summary>
     /// The intrinsics of `Std.Memory.Unsafe`. A pointer is a native integer on the stack, and so is a managed reference (`Ref(T)`) once
     /// it is converted: the instructions do not check what they are given, which is what unsafe means. The types come first in the
