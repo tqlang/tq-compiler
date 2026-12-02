@@ -712,6 +712,7 @@ public class Parser(DiagnosticBag diagnostics)
         // Misc
         else if (CheckKeyword("return")) statement =  ParseReturnStatement();
         else if (CheckKeyword("delete")) statement = ParseDeleteStatement();
+        else if (CheckKeyword("defer") || CheckKeyword("errdefer")) statement = ParseDeferStatement();
         else if (CheckKeyword("throw")) statement = ParseThrowStatement();
         else if (Check(TokenKind.LeftBrace)) statement = ParseScope();
         
@@ -903,6 +904,29 @@ public class Parser(DiagnosticBag diagnostics)
         
         return new ReturnStatementNode(start, value, ConsumeStatementLeadingTrivia());
     }
+    /// <summary>`defer s`, `errdefer s` and `errdefer (error) s`: `s` is a statement, usually a block.</summary>
+    private DeferStatementNode ParseDeferStatement()
+    {
+        var errorOnly = CheckKeyword("errdefer");
+        var keyword = ExpectNode(errorOnly ? "errdefer" : "defer", "'defer' or 'errdefer' keyword");
+        AdvanceTrivia(_midDeclarationTrivia);
+
+        TokenNode? leftParenthesis = null, rightParenthesis = null;
+        IdentifierExpressionNode? error = null;
+        if (errorOnly && Check(TokenKind.LeftParenthesis))
+        {
+            leftParenthesis = AdvanceNode();
+            AdvanceTrivia(_midExpressionTrivia);
+            error = ParseSingleIdentifier();
+            AdvanceTrivia(_midExpressionTrivia);
+            rightParenthesis = ExpectNode(TokenKind.RightParenthesis, "')' after the name of the error");
+            AdvanceTrivia(_midDeclarationTrivia);
+        }
+
+        var statement = ParseStatement();
+        return new DeferStatementNode(keyword, leftParenthesis, error, rightParenthesis, statement, []);
+    }
+
     private DeleteStatementNode ParseDeleteStatement()
     {
         var keyword = ExpectNode("delete", "'delete' keyword");

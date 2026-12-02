@@ -119,6 +119,38 @@ internal sealed partial class TypeChecker
         (_catch, conversions.Abi, _captured, _insideCandidate) = (outer, abi, captured, inside);
     }
 
+    /// <summary>
+    /// `defer` and `errdefer`: the statement runs when the block is left, wherever that is, so it cannot `return`, `throw`, `try` or `break` out of itself.
+    /// `errdefer` only means something in a function that returns a `!T`.
+    /// </summary>
+    private IrStatement CheckDefer(IrDefer defer)
+    {
+        if (_function == null) Error("'defer' can only be used inside a function", defer.Location);
+
+        if (defer.OnlyOnError)
+        {
+            var returns = _function is { ReturnType: { } returnExpression } and not (TqConstructor or TqDestructor)
+                ? TypeFromExpression(returnExpression)
+                : null;
+            if (returns == null || !CompilerStd.Types.IsFailable(returns, out _))
+                Error("'errdefer' runs when the function returns an error, so the function has to return a '!T'", defer.Location);
+        }
+
+        if (defer.Error is { } error)
+        {
+            var errorType = new StructTypeReference(CompilerStd.Types.Error);
+            types.Set(error, errorType);
+            ReferenceRecorder.RecordDeclaredType(error.Location, TypeFormatter.Format(errorType));
+        }
+
+        var (loops, outerCatch, outerDefer) = (_loopDepth, _catch, _insideDefer);
+        (_loopDepth, _catch, _insideDefer) = (0, null, true);
+        var body = (IrStatement)CheckNode(defer.Body);
+        (_loopDepth, _catch, _insideDefer) = (loops, outerCatch, outerDefer);
+
+        return defer with { Body = body };
+    }
+
     private IrStatement CheckCatchValue(IrBreak statement)
     {
         var written = statement.Value!;

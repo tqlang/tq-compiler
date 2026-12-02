@@ -1,0 +1,158 @@
+from Std import { Test }
+
+# `defer` runs when its block is left, the last one first; `errdefer` only when the function returns an error.
+# `trail` is a log: each action writes its own digit at the end.
+let i32 spoor = 0
+
+struct Stamp {
+    let i32 id = 0
+
+    destructor() {
+        spoor = spoor * 10 + id
+    }
+}
+
+struct Crash extends error { }
+
+func fails(bool does) !i32 {
+    if does throw new Crash()
+    return 7
+}
+
+func leave(i32 digit) { spoor = spoor * 10 + digit }
+
+func order() i32 {
+    defer leave(1)
+    defer leave(2)
+    defer { leave(3) }
+    return 9
+}
+
+func blocks() {
+    defer leave(1)
+    {
+        defer leave(2)
+        leave(3)
+    }
+    leave(4)
+}
+
+func withVariable() i32 {
+    let stamp = new Stamp()
+    stamp.id = 1
+    defer leave(2)
+    let other = new Stamp()
+    other.id = 3
+    return 0
+}
+
+func loop(i32 count) {
+    let i32 index = 0
+    while index < count {
+        defer leave(index + 1)
+        if index == 1 break
+        index = index + 1
+    }
+    leave(9)
+}
+
+func valueBeforeDefer() i32 {
+    let i32 number = 5
+    defer { number = 99 }
+    return number
+}
+
+func onlyOnError(i32 mode) !i32 {
+    defer leave(1)
+    errdefer leave(2)
+    if mode == 1 throw new Crash()
+    if mode == 2 {
+        let i32 never = try fails(true)
+        return never
+    }
+    if mode == 3 return fails(true)
+    return 4
+}
+
+func named(bool does) !i32 {
+    errdefer (problem) {
+        if (problem is Crash) leave(8)
+        else leave(7)
+    }
+    let i32 number = try fails(does)
+    return number
+}
+
+func nestedErrors() !i32 {
+    errdefer leave(1)
+    {
+        errdefer leave(2)
+        let i32 part = try fails(false)
+        leave(part)
+    }
+    let i32 other = try fails(true)
+    return other
+}
+
+@public func testDefer() {
+    Test.newTestUnit("Builtins - defer - runs when the block is left, the last one first")
+    {
+        spoor = 0
+        Test.assert(order(), 9)
+        Test.assert(spoor, 321)
+
+        spoor = 0
+        blocks()
+        Test.assert(spoor, 3241)
+
+        spoor = 0
+        Test.assert(withVariable(), 0)
+        Test.assert(spoor, 321)
+
+        spoor = 0
+        loop(5)
+        Test.assert(spoor, 229)
+    }
+
+    Test.newTestUnit("Builtins - defer - the value is done before it runs")
+    {
+        Test.assert(valueBeforeDefer(), 5)
+    }
+
+    Test.newTestUnit("Builtins - errdefer - only when the function returns an error")
+    {
+        spoor = 0
+        Test.assert(onlyOnError(0) catch 0, 4)
+        Test.assert(spoor, 1)
+
+        spoor = 0
+        Test.assert(onlyOnError(1) catch 0, 0)
+        Test.assert(spoor, 21)
+
+        spoor = 0
+        Test.assert(onlyOnError(2) catch 0, 0)
+        Test.assert(spoor, 21)
+
+        spoor = 0
+        Test.assert(onlyOnError(3) catch 0, 0)
+        Test.assert(spoor, 21)
+    }
+
+    Test.newTestUnit("Builtins - errdefer - the name of the error")
+    {
+        spoor = 0
+        Test.assert(named(true) catch 0, 0)
+        Test.assert(spoor, 8)
+
+        spoor = 0
+        Test.assert(named(false) catch 0, 7)
+        Test.assert(spoor, 0)
+    }
+
+    Test.newTestUnit("Builtins - errdefer - the ones of the blocks that are left")
+    {
+        spoor = 0
+        Test.assert(nestedErrors() catch 0, 0)
+        Test.assert(spoor, 71)
+    }
+}

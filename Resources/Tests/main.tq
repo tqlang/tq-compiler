@@ -18,6 +18,7 @@ from Tests import {
     Builtins.testStrings()
     Builtins.testChar()
     Builtins.testFinalization()
+    Builtins.testDefer()
     Builtins.testCatchMatch()
     Builtins.testDestructors()
     Builtins.testStackArrays()

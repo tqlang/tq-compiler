@@ -26,6 +26,16 @@ internal static partial class ReferenceBinder
             case IrBreak { Value: not null } breakStatement:
                 return breakStatement with { Value = BindExpression(ctx, breakStatement.Value) };
 
+            case IrDefer deferStatement:
+            {
+                // The name of the error is seen by the statement only.
+                ctx.PushFrame();
+                var error = deferStatement.Error != null ? (IrLocal)BindLocal(ctx, deferStatement.Error) : null;
+                var body = BindBranch(ctx, deferStatement.Body);
+                ctx.PopFrame();
+                return deferStatement with { Body = body, Error = error };
+            }
+
             case IrDelete deleteStatement:
                 return deleteStatement with { Operand = BindExpression(ctx, deleteStatement.Operand) };
 
