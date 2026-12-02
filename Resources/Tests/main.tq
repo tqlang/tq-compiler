@@ -32,6 +32,7 @@ from Tests import {
     Builtins.testNullables()
     Builtins.testTernary()
     Builtins.testLogical()
+    Builtins.testLinkage()
     Builtins.testIs()
     Builtins.testGlobalAcrossFiles()
     Builtins.testGlobalAcrossFilesAfter()

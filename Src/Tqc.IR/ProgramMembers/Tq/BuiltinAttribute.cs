@@ -16,4 +16,7 @@ public enum BuiltinAttribute
 
     // Layout
     Packed, Off, Lay, Pad, Union,
+
+    // Linking
+    Linkage,
 }

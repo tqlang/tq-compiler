@@ -92,6 +92,7 @@ internal static partial class ReferenceBinder
                     }
 
                     if (builtin.Kind == BuiltinAttribute.OverrideOperator) CheckOperatorArgument(ctx, arguments);
+                    if (builtin.Kind == BuiltinAttribute.Linkage) CheckLinkageArgument(ctx, arguments);
 
                     bound.Add(builtin with { Arguments = arguments });
                     break;
@@ -108,6 +109,16 @@ internal static partial class ReferenceBinder
 
         member.Attributes = bound;
         member.Access = access;
+    }
+
+    /// <summary>`@linkage` takes a case of `Std.Types.Linkage`.</summary>
+    private static void CheckLinkageArgument(BindingContext ctx, ImmutableArray<IrExpression> arguments)
+    {
+        if (arguments.Length != 1 || arguments[0] is IrReference { Reference: UnsolvedRef }) return;
+
+        if (arguments[0] is not IrReference { Reference: FieldReference { Field: TqNamedCase { Typedef: { } typedef } } }
+            || !ReferenceEquals(typedef, StdLinkage.Typedef))
+            ctx.Error("'@linkage' takes a case of 'Std.Types.Linkage': 'Linkage.strong' or 'Linkage.weak'", arguments[0].Location);
     }
 
     /// <summary>`@overrideOperator` takes one of the cases of `Std.Math.Operator`.</summary>

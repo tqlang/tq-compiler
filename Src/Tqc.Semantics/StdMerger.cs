@@ -2,7 +2,9 @@ using Tqc.Core;
 using Tqc.Diagnostics;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
+using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers.Tq;
+using Tqc.IR.References;
 
 namespace Tqc.Semantics;
 
@@ -39,12 +41,50 @@ internal static class StdMerger
                 continue;
             }
 
+            // Two members of one name: the strong one is the member, and the weak one is the default it replaces.
+            var (existingWeak, memberWeak) = (IsWeak(existing), IsWeak(member));
+            if (existingWeak != memberWeak)
+            {
+                if (existingWeak) members[member.Name] = member;
+                continue;
+            }
+
             diagnostics.ReportError(new BindingError(
-                $"'{qualifiedName}' is already declared by the compiler and cannot be redeclared",
+                existingWeak
+                    ? $"'{qualifiedName}' is declared weak ('@linkage(Linkage.weak)') on both sides: one of them has to be strong"
+                    : $"'{qualifiedName}' is already declared by the compiler and cannot be redeclared",
                 LocationOf(member)));
         }
 
         return new PrimitiveNamespace(user.Name, members.Values) { Original = user };
+    }
+
+    /// <summary>
+    /// Whether the member has `@linkage(Linkage.weak)`. Namespaces are merged before the names are bound, so the argument is
+    /// read as it was written (`Linkage.weak`, or only the last name of it) or, if it is bound, as the case it refers to.
+    /// </summary>
+    private static bool IsWeak(IMember member)
+    {
+        var attributes = member switch
+        {
+            ITqMember tq => tq.Attributes,
+            TqFunctionGroup group => group.FirstOrDefault()?.Attributes ?? [],
+            _ => [],
+        };
+
+        foreach (var attribute in attributes.OfType<TqBuiltinAttribute>().Where(attribute => attribute.Kind == BuiltinAttribute.Linkage))
+        {
+            var name = attribute.Arguments.FirstOrDefault() switch
+            {
+                IrAccess { access.Reference: UnsolvedRef unsolved } => unsolved.Value,
+                IrReference { Reference: UnsolvedRef unsolved } => unsolved.Value,
+                IrReference { Reference: FieldReference { Field: TqNamedCase entry } } => entry.Name,
+                _ => null,
+            };
+            if (name == StdLinkage.Weak) return true;
+        }
+
+        return false;
     }
 
     private static SourceLocation? LocationOf(IMember member) => member switch

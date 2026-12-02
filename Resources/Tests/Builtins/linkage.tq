@@ -1,0 +1,15 @@
+from Std import { Test }
+from Std.Types import { Linkage }
+
+@linkage(Linkage.weak) func defaultAnswer() i32 => 1
+@linkage(Linkage.strong) func fixedAnswer() i32 => 2
+func plainAnswer() i32 => 3
+
+@public func testLinkage() {
+    Test.newTestUnit("Builtins - linkage - the attribute is accepted")
+    {
+        Test.assert(defaultAnswer(), 1)
+        Test.assert(fixedAnswer(), 2)
+        Test.assert(plainAnswer(), 3)
+    }
+}

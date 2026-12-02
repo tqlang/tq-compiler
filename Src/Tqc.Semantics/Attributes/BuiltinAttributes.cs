@@ -62,6 +62,9 @@ internal static class BuiltinAttributes
         ["overrideOperator"] = new(BuiltinAttribute.OverrideOperator, AttributeTarget.Function, 1, 1),
         ["defineAttribute"] = new(BuiltinAttribute.DefineAttribute, AttributeTarget.Function, 0, 1),
 
+        // Linking: what happens when two members of the same name come together in a namespace
+        ["linkage"] = new(BuiltinAttribute.Linkage, AttributeTarget.Any, 1, 1),
+
         // Layout
         ["packed"] = new(BuiltinAttribute.Packed, AttributeTarget.Struct, 1, 1),
         ["union"] = new(BuiltinAttribute.Union, AttributeTarget.Struct),
