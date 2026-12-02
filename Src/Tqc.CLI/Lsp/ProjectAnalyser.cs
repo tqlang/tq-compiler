@@ -96,7 +96,7 @@ internal sealed class ProjectAnalyser
                     if (module == null) return new AnalysisResult(diagnostics, [], [], files);
                     roots.Add(root);
 
-                    var view = definition.Name == CompilerStd.ModuleName ? SemanticAnalyser.MergeStd(module, diagnostics) : module;
+                    var view = definition.Name == CompilerStd.ModuleName ? MergeStdWithRuntime(module, diagnostics, manifestFile) : module;
                     map.Add(definition, view);
 
                     var dependencies = definition.Dependencies
@@ -138,5 +138,12 @@ internal sealed class ProjectAnalyser
         var module = SemanticAnalyser.Resolve(new SyntaxModuleContainer(definition.Name, root));
         Program.CollectSyntaxDiagnostics(root, diagnostics);
         return module;
+    }
+
+    private static IModule MergeStdWithRuntime(IModule module, DiagnosticBag diagnostics, string manifestFile)
+    {
+        var runtime = Tqc.Dotnet.Runtime.ProcessedRuntime.Load(Tqc.Incremental.CacheDirectory.Of(manifestFile));
+        return SemanticAnalyser.MergeStd(module, diagnostics, Tqc.Dotnet.Runtime.RuntimeStd.Build(runtime),
+            Tqc.Dotnet.Runtime.RuntimeStd.WeakPaths(runtime));
     }
 }

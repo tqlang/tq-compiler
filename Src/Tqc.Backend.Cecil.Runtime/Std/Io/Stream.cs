@@ -1,6 +1,6 @@
 namespace Tq.Std.Io;
 
-[TqAbstract, TqStruct]
+[TqAbstract, TqStruct, TqLinkage(Linkage.weak)]
 public struct Stream
 {
     [TqVirtual]

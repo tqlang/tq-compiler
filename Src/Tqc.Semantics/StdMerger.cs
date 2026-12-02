@@ -14,12 +14,20 @@ namespace Tqc.Semantics;
 /// </summary>
 internal static class StdMerger
 {
-    public static IModule Merge(IModule userStd, DiagnosticBag diagnostics)
+    /// <summary>The `Std` the compiler creates, then what the runtime gives it (if it does), then the one of the project.</summary>
+    public static IModule Merge(IModule userStd, DiagnosticBag diagnostics, IModule? runtimeStd = null, ISet<string>? weakPaths = null)
     {
-        var root = MergeNamespaces(
-            CompilerStd.Module.RootNamespace, userStd.RootNamespace, userStd.RootNamespace.Name, diagnostics);
+        _weakPaths = weakPaths ?? new HashSet<string>();
+        var name = userStd.RootNamespace.Name;
+        var compiler = runtimeStd is null
+            ? CompilerStd.Module.RootNamespace
+            : MergeNamespaces(CompilerStd.Module.RootNamespace, runtimeStd.RootNamespace, name, diagnostics);
+        var root = MergeNamespaces(compiler, userStd.RootNamespace, name, diagnostics);
         return new PrimitiveModule(root);
     }
+
+    // The members that link weakly and carry no attribute (the ones that come from the runtime), by their path.
+    [ThreadStatic] private static ISet<string> _weakPaths = new HashSet<string>();
 
     private static INamespace MergeNamespaces(
         INamespace compiler, INamespace user, string path, DiagnosticBag diagnostics)
@@ -42,7 +50,7 @@ internal static class StdMerger
             }
 
             // Two members of one name: the strong one is the member, and the weak one is the default it replaces.
-            var (existingWeak, memberWeak) = (IsWeak(existing), IsWeak(member));
+            var (existingWeak, memberWeak) = (IsWeak(existing, qualifiedName), IsWeak(member, qualifiedName));
             if (existingWeak != memberWeak)
             {
                 if (existingWeak) members[member.Name] = member;
@@ -63,8 +71,11 @@ internal static class StdMerger
     /// Whether the member has `@linkage(Linkage.weak)`. Namespaces are merged before the names are bound, so the argument is
     /// read as it was written (`Linkage.weak`, or only the last name of it) or, if it is bound, as the case it refers to.
     /// </summary>
-    private static bool IsWeak(IMember member)
+    private static bool IsWeak(IMember member, string qualifiedName)
     {
+        // A member weak by path is weak on the side that does not have the attribute: the runtime's. The other side has its own.
+        if (member is not ITqMember && member is not TqFunctionGroup && member is not PrimitiveStruct && _weakPaths.Contains(qualifiedName)) return true;
+
         var attributes = member switch
         {
             ITqMember tq => tq.Attributes,

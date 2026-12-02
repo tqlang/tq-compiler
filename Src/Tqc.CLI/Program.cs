@@ -127,7 +127,7 @@ static class Program
                     }
                     // The Std of the project is merged with the one the compiler creates.
                     var view = moduleDescriptor.Name == CompilerStd.ModuleName
-                        ? SemanticAnalyser.MergeStd(module, diagnostics)
+                        ? SemanticAnalyser.MergeStd(module, diagnostics, Tqc.Dotnet.Runtime.RuntimeStd.Build(Tqc.Dotnet.Runtime.ProcessedRuntime.Load(cache)), Tqc.Dotnet.Runtime.RuntimeStd.WeakPaths(Tqc.Dotnet.Runtime.ProcessedRuntime.Load(cache)))
                         : module;
                     map.Add(moduleDescriptor, view);
                     var dependencies = 

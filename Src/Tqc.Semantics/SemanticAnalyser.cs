@@ -42,8 +42,8 @@ public static class SemanticAnalyser
     /// The `Std` module of the project merged with the one the compiler creates.
     /// Conflicting names are reported to `diagnostics`.
     /// </summary>
-    public static IModule MergeStd(IModule userStd, DiagnosticBag diagnostics) =>
-        StdMerger.Merge(userStd, diagnostics);
+    public static IModule MergeStd(IModule userStd, DiagnosticBag diagnostics, IModule? runtimeStd = null, ISet<string>? weakPaths = null) =>
+        StdMerger.Merge(userStd, diagnostics, runtimeStd, weakPaths);
 
     /// <summary>
     /// Replaces unresolved names in the IR with concrete references. Errors go to `diagnostics`.

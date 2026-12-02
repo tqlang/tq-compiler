@@ -1,6 +1,6 @@
 namespace Tq.Std.Io;
 
-[TqProtocol]
+[TqProtocol, TqLinkage(Linkage.weak)]
 public interface TextWriter
 {
     public void write(string text);

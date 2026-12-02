@@ -14,7 +14,7 @@ public static unsafe class Unsafe
     /// allocated it frees it, and the slice must not be used after that. `T` has to be unmanaged (an array of references
     /// cannot be placed over raw memory), which the runtime checks.
     /// </summary>
-    [TqFunction]
+    [TqFunction, TqLinkage(Linkage.weak)]
     public static Slice<T> sliceFromPtr<T>(void* pointer, nuint length)
     {
         if (length > int.MaxValue)
@@ -54,7 +54,7 @@ public static unsafe class Unsafe
     /// `alignOf`: where a `T` can be placed. .NET does not tell it, so it is the offset of a `T` that follows a byte in a struct
     /// with the layout of the runtime; a type that holds references is aligned as a pointer.
     /// </summary>
-    [TqFunction]
+    [TqFunction, TqLinkage(Linkage.weak)]
     public static nuint alignOf<T>()
     {
         if (RuntimeHelpers.IsReferenceOrContainsReferences<T>()) return (nuint)sizeof(nint);

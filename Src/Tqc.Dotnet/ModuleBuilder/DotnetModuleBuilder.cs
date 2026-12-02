@@ -8,7 +8,13 @@ using Tqc.IR.References;
 
 namespace Tqc.Dotnet.ModuleBuilder;
 
-sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
+/// <summary>
+/// What of an assembly is shown, and where: only the types under <paramref name="Prefix"/> (their namespaces are counted from it),
+/// and not the members that <paramref name="IsHidden"/> says are hidden (by `FullName`, as Cecil gives it).
+/// </summary>
+internal sealed record DotnetModuleFilter(string Prefix, Func<string, bool> IsHidden);
+
+sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, DotnetModuleFilter? filter = null)
 {
     /// Identifica uma definição (não uma referência): o mesmo tipo alcançado por caminhos diferentes cai no mesmo nó.
     private readonly record struct TypeKey(string Assembly, string FullName)
@@ -221,7 +227,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
         {
             foreach (var type in assemblies[i].MainModule.Types)
             {
-                if (IsExposed(type)) Register(root, type, scopes[i]);
+                if (IsExposed(type) && IsShown(type)) Register(root, type, scopes[i]);
             }
         }
 
@@ -248,7 +254,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
         var node = CreateNode(type, TypeReferenceFactory.Create(type, scope), isExternal: false);
 
         var ns = root;
-        foreach (var segment in type.Namespace.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var segment in NamespaceOf(type).Split('.', StringSplitOptions.RemoveEmptyEntries))
             ns = ns.GetOrAddNamespace(segment);
 
         ns.Types.Add(node);
@@ -276,12 +282,23 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
 
         foreach (var nested in definition.NestedTypes)
         {
-            if (!IsVisibleNested(nested)) continue;
+            if (!IsVisibleNested(nested) || !IsShown(nested)) continue;
             node.Nested.Add(CreateNode(nested, TypeReferenceFactory.CreateNested(nested, reference), isExternal: false));
         }
 
         return node;
     }
+
+    /// <summary>The namespace of a type as the module shows it: counted from the prefix of the filter, if there is one.</summary>
+    private string NamespaceOf(TypeDefinition type) =>
+        filter is null ? type.Namespace
+        : type.Namespace == filter.Prefix ? ""
+        : type.Namespace[(filter.Prefix.Length + 1)..];
+
+    private bool IsShown(TypeDefinition type) =>
+        filter is null || (type.Namespace == filter.Prefix || type.Namespace.StartsWith(filter.Prefix + '.')) && !filter.IsHidden(type.FullName);
+
+    private bool IsShown(IMemberDefinition member) => filter is null || !filter.IsHidden(member.FullName);
 
     private static bool IsExposed(TypeDefinition type) => type.Name != "<Module>" && type.IsPublic;
 
@@ -439,7 +456,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
         // value__ de enums e afins não é um campo utilizável.
         foreach (var field in definition.Fields)
         {
-            if (field.IsRuntimeSpecialName || !MemberVisibility.IsVisible(field)) continue;
+            if (field.IsRuntimeSpecialName || !MemberVisibility.IsVisible(field) || !IsShown(field)) continue;
             node.Members.Add(Members.Field(field, declaring, node.TypeParameters));
         }
 
@@ -450,7 +467,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
             if (property.GetMethod is { } get) accessors.Add(get);
             if (property.SetMethod is { } set) accessors.Add(set);
 
-            if (MemberVisibility.IsVisible(property))
+            if (MemberVisibility.IsVisible(property) && IsShown(property))
                 node.Members.Add(Members.Property(property, declaring, node.TypeParameters));
         }
 
@@ -464,7 +481,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies)
 
         foreach (var method in definition.Methods)
         {
-            if (!MemberVisibility.IsVisible(method) || accessors.Contains(method) || method.Name == ".cctor") continue;
+            if (!MemberVisibility.IsVisible(method) || !IsShown(method) || accessors.Contains(method) || method.Name == ".cctor") continue;
             node.Members.Add(Members.Method(method, declaring, node.TypeParameters));
         }
     }
