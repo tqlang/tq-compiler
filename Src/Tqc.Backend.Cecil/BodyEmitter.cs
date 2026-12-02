@@ -3065,7 +3065,7 @@ internal sealed partial class BodyEmitter
                 EmitValue(arguments[2], null);
                 _il.Emit(OpCodes.Conv_U);
 
-                var helper = _owner.Backend.Runtime.UnsafeOps.Methods.First(method => method.Name == "SliceFromPtr");
+                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "SliceFromPtr");
                 var instance = new GenericInstanceMethod(_owner.Use(helper));
                 instance.GenericArguments.Add(Type(0));
                 _il.Emit(OpCodes.Call, instance);
@@ -3123,7 +3123,7 @@ internal sealed partial class BodyEmitter
 
             case UnsafeOperation.AlignOf:
             {
-                var helper = _owner.Backend.Runtime.UnsafeOps.Methods.First(method => method.Name == "AlignOf");
+                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "AlignOf");
                 var instance = new GenericInstanceMethod(_owner.Use(helper));
                 instance.GenericArguments.Add(Type(0));
                 _il.Emit(OpCodes.Call, instance);

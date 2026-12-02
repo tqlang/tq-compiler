@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace Tq;
+namespace Tq.Builtin;
 
 /// <summary>`!void`: only the error.</summary>
 public struct Failable

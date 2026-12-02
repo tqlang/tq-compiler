@@ -4,9 +4,16 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Tq;
+namespace Tq.Builtin;
 
-[DebuggerDisplay("Length = {Length}")]
+/// <summary>What the debugger shows of a <see cref="Slice{T}"/>: its elements, not its internal fields.</summary>
+internal sealed class SliceDebugView<T>(Slice<T> slice)
+{
+    [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
+    public T[] Items => slice.Span.ToArray();
+}
+
+[DebuggerDisplay("len = {Length}")]
 [DebuggerTypeProxy(typeof(SliceDebugView<>))]
 public readonly unsafe struct Slice<T>
 {
@@ -33,8 +40,8 @@ public readonly unsafe struct Slice<T>
     
     public Slice(Span<T> span)
     {
-        _memory      = default;
-        _pointer     = Unsafe.AsPointer(ref MemoryMarshal.GetReference(span));
+        _memory     = default;
+        _pointer    = System.Runtime.CompilerServices.Unsafe.AsPointer(ref MemoryMarshal.GetReference(span));
         Length      = span.Length;
         IsUnmanaged = true;
     }
@@ -89,7 +96,7 @@ public readonly unsafe struct Slice<T>
             throw new ArgumentOutOfRangeException(nameof(start), "The part is not inside the slice");
 
         if (!IsUnmanaged) return new Slice<T>(_memory.Slice(start, length));
-        return new Slice<T>(Unsafe.AsPointer(ref Unsafe.Add(ref Unsafe.AsRef<T>(_pointer), start)), length);
+        return new Slice<T>(System.Runtime.CompilerServices.Unsafe.AsPointer(ref System.Runtime.CompilerServices.Unsafe.Add(ref System.Runtime.CompilerServices.Unsafe.AsRef<T>(_pointer), start)), length);
     }
 
     /// <summary>
@@ -104,11 +111,4 @@ public readonly unsafe struct Slice<T>
 
         return Span.ToArray();
     }
-}
-
-/// <summary>What the debugger shows of a <see cref="Slice{T}"/>: its elements, not its internal fields.</summary>
-internal sealed class SliceDebugView<T>(Slice<T> slice)
-{
-    [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
-    public T[] Items => slice.Span.ToArray();
 }

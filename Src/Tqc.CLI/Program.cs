@@ -295,7 +295,7 @@ static class Program
         
         // Entries that do not match are ignored (see "Naming Limitations" in the language reference).
         private static readonly Regex ValidDirectoryName = new("^[a-zA-Z_][a-zA-Z0-9_]*$", RegexOptions.Compiled);
-        private static readonly Regex ValidFileName = new(@"^[a-zA-Z_][a-zA-Z0-9_]*\.tq$", RegexOptions.Compiled);
+        private static readonly Regex ValidFileName = new(@"^[a-zA-Z_][a-zA-Z0-9_.]*\.tq$", RegexOptions.Compiled);
         
         public static NamespaceNode BuildTree(string rootPath, string moduleName)
         {

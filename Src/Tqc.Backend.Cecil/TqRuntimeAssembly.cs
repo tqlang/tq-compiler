@@ -20,7 +20,6 @@ internal sealed class RuntimeResolver(CecilBackend backend) : DefaultAssemblyRes
 internal sealed class TqRuntimeAssembly
 {
     public const string Name = "Tq.Runtime";
-    public const string Namespace = "Tq";
 
     public AssemblyDefinition Assembly { get; }
     public TypeDefinition Failable { get; }
@@ -36,7 +35,7 @@ internal sealed class TqRuntimeAssembly
     public TypeDefinition Range { get; }
 
     /// <summary>`Tq.UnsafeOps`: what `Std.Memory.Unsafe` needs more than instructions (`sliceFromPtr`, `alignOf`).</summary>
-    public TypeDefinition UnsafeOps { get; }
+    public TypeDefinition Unsafe { get; }
 
     /// <summary>`UnsafeOps.At&lt;T&gt;(T*, int, int)`: the `ref T` of an element of memory whose length is known.</summary>
     public MethodDefinition UnsafeAt { get; }
@@ -64,17 +63,18 @@ internal sealed class TqRuntimeAssembly
         // In memory: the file stays free, and each build starts from it as it was compiled.
         Assembly = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { InMemory = true });
 
-        Failable = Require("Failable");
-        FailableOf = Require("Failable`1");
-        Error = Require("Error");
-        Slice = Require("Slice`1");
-        Range = Require("Range`1");
-        Ops = Require("Ops");
-        UnsafeOps = Require("UnsafeOps");
-        UnsafeAt = UnsafeOps.Methods.FirstOrDefault(method => method.Name == "At" && method.IsStatic && method.Parameters.Count == 3)
-                   ?? throw new BackendError($"The method '{Namespace}.UnsafeOps.At' was not found in '{path}'");
-
-        var formatter = Require("TqFormatter");
+        Failable   = Require("Tq.Builtin", "Failable");
+        FailableOf = Require("Tq.Builtin","Failable`1");
+        Error      = Require("Tq.Builtin","Error");
+        Slice      = Require("Tq.Builtin","Slice`1");
+        Range      = Require("Tq.Builtin","Range`1");
+        Ops        = Require("Tq.Builtin","Ops");
+        
+        Unsafe  = Require("Tq.Std.Memory.Unsafe","Unsafe");
+        UnsafeAt = Unsafe.Methods.FirstOrDefault(method => method.Name == "At" && method.IsStatic && method.Parameters.Count == 3)
+                   ?? throw new BackendError($"The method '{Unsafe.FullName}.At' was not found in '{path}'");
+        
+        var formatter = Require("Tq", "TqFormatter");
 
         FormatterFormatObject = Formatter("Format", "System.Object");
         FormatterFormatBool = Formatter("Format", "System.Boolean");
@@ -95,10 +95,10 @@ internal sealed class TqRuntimeAssembly
         MethodDefinition Formatter(string name, string parameter) =>
             formatter.Methods.FirstOrDefault(method => method.Name == name && method.IsStatic && method.Parameters.Count == 1
                                                        && method.Parameters[0].ParameterType.FullName == parameter)
-            ?? throw new BackendError($"The method '{Namespace}.TqFormatter.{name}({parameter})' was not found in '{path}'");
+            ?? throw new BackendError($"The method '{formatter.FullName}.{name}({parameter})' was not found in '{path}'");
 
-        TypeDefinition Require(string type) =>
-            Assembly.MainModule.GetType(Namespace, type)
-            ?? throw new BackendError($"The type '{Namespace}.{type}' was not found in '{path}'");
+        TypeDefinition Require(string nmsp, string type) =>
+            Assembly.MainModule.GetType(nmsp, type)
+            ?? throw new BackendError($"The type '{nmsp}.{type}' was not found in '{path}'");
     }
 }

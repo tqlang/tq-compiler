@@ -1,5 +1,10 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Text;
+using Tq.Builtin;
+using Tq.Std.Fmt;
+using Tq.Std.Io;
+using TqStringBuilder = Tq.Std.Fmt.StringBuilder;
 
 namespace Tq;
 
@@ -34,7 +39,14 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
     public static string Format<T>(Slice<T> slice) => FormatSpan(slice.Span);
     public static string Format<T>(ReadOnlySpan<T> span) => FormatSpan(span);
     public static string Format<T>(ReadOnlyMemory<T> mem) => FormatSpan(mem.Span);
-
+    public static string Format<T>(Formattable<T> formattable) => Format(formattable, default);
+    public static string Format<T>(Formattable<T> formattable, FormatSpec formatSpec)
+    {
+        var builder = new TqStringBuilder();
+        formattable.Format(builder.AsRef<TextWriter>(), (T)formattable, formatSpec);
+        return builder.toOwnedString();
+    }
+    
     public string Format(string? format, object? arg, IFormatProvider? formatProvider)
     {
         return arg switch
@@ -107,8 +119,8 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Append<T>(ref DefaultInterpolatedStringHandler text, T value)
     {
-        if (typeof(T) == typeof(bool)) text.AppendLiteral(Format(Unsafe.As<T, bool>(ref value)));
-        else if (typeof(T) == typeof(bool?)) text.AppendLiteral(Format(Unsafe.As<T, bool?>(ref value)));
+        if (typeof(T) == typeof(bool)) text.AppendLiteral(Format(System.Runtime.CompilerServices.Unsafe.As<T, bool>(ref value)));
+        else if (typeof(T) == typeof(bool?)) text.AppendLiteral(Format(System.Runtime.CompilerServices.Unsafe.As<T, bool?>(ref value)));
         else text.AppendFormatted(value);
     }
 }

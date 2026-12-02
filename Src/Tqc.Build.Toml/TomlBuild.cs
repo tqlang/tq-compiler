@@ -43,7 +43,7 @@ public static class TomlBuild
                 TomlArray array when array.All(x => x is TomlTable) => array.Cast<TomlTable>(),
                 _ => throw new Exception("'nuget' must be an array of tables."),
             };
-
+            
             foreach (var table in packages)
             {
                 var package = new NugetPackage(
