@@ -197,6 +197,13 @@ internal sealed partial class BodyEmitter
         return chosen;
     }
 
+    /// <summary>
+    /// IL cannot instantiate a generic with a reference (`*T`) or with void (`opaque`): they are given what is as large, a native
+    /// integer and a byte.
+    /// </summary>
+    private TypeReference MethodTypeArgument(TypeReference type) =>
+        type is ByReferenceType ? _owner.Module.TypeSystem.IntPtr : IsVoid(type) ? _owner.Module.TypeSystem.Byte : type;
+
     private static bool IsVoid(TypeReference? type) => type == null || type.FullName == "System.Void";
 
     /// <summary>`Tq.Failable` (`!void`) and `Tq.Failable&lt;T&gt;` (`!T`); `result` is `T`, or void.</summary>
@@ -2381,8 +2388,6 @@ internal sealed partial class BodyEmitter
             case IntrinsicMethod intrinsic when receiver != null:
                 return EmitIntrinsic(intrinsic.Owner.Name, intrinsic.Name, receiver, call.Location);
 
-            case TqFunction unsafeFunction when StdMemoryUnsafe.TryGet(unsafeFunction, out var unsafeOperation):
-                return EmitUnsafe(unsafeOperation, call);
 
 
             case TqFunction tq when _owner.Backend.Definitions.TryGetValue(tq, out var definition) && definition is MethodDefinition method:
@@ -2411,7 +2416,7 @@ internal sealed partial class BodyEmitter
                 if (typeArguments.Count > 0)
                 {
                     var instance = new GenericInstanceMethod(target);
-                    foreach (var typeArgument in typeArguments) instance.GenericArguments.Add(typeArgument);
+                    foreach (var typeArgument in typeArguments) instance.GenericArguments.Add(MethodTypeArgument(typeArgument));
                     target   = instance;
                     returned = Instantiate(returned, typeArguments, tqHost?.GenericArguments);
                 }
@@ -2456,9 +2461,7 @@ internal sealed partial class BodyEmitter
                 if (dotnetTypeArguments.Count > 0)
                 {
                     var instance = new GenericInstanceMethod(method);
-                    // IL cannot instantiate a generic with a reference (`*T`): it is as large as a native integer, which is what is given.
-                    foreach (var typeArgument in dotnetTypeArguments)
-                        instance.GenericArguments.Add(typeArgument is ByReferenceType ? _owner.Module.TypeSystem.IntPtr : typeArgument);
+                    foreach (var typeArgument in dotnetTypeArguments) instance.GenericArguments.Add(MethodTypeArgument(typeArgument));
                     dotnetTarget   = instance;
                     dotnetReturned = Instantiate(method.ReturnType, dotnetTypeArguments, hostArguments);
                 }
@@ -2531,6 +2534,8 @@ internal sealed partial class BodyEmitter
 
             // `&x` already is the address that a `ref` or `out` parameter takes; anything else is addressed (or copied first).
             if (type is ByReferenceType && argument is IrAddressOf) EmitValue(argument, null);
+            // A value that already is a reference (`let reference = refFromPtr(...)`) is passed as it is, not as the address of its variable.
+            else if (type is ByReferenceType && TypeOfNode(argument) is ByReferenceType) EmitValue(argument, type);
             else if (type is ByReferenceType) EmitAddress(argument);
             else EmitValue(argument, type);
         }
@@ -2977,139 +2982,6 @@ internal sealed partial class BodyEmitter
     /// What a member that the compiler declares on its own types (`Nullable.unwrap`, `Failable.ignored`) stands for: its lowering.
     /// The operand is what the member is read or called on. Null (void) is the result of what gives nothing.
     /// </summary>
-    /// <summary>
-    /// The intrinsics of `Std.Memory.Unsafe`. A pointer is a native integer on the stack, and so is a managed reference (`Ref(T)`) once
-    /// it is converted: the instructions do not check what they are given, which is what unsafe means. The types come first in the
-    /// arguments of the call, as in any generic function.
-    /// </summary>
-    private TypeReference? EmitUnsafe(UnsafeOperation operation, IrCall call)
-    {
-        var arguments = call.ArgumentsList.arguments;
-        var system = _owner.Module.TypeSystem;
-        var result = TypeOfNode(call);
-
-        TypeReference Type(int index) => _owner.MapExpression(arguments[index]);
-
-        // A pointer, or a reference taken as one.
-        void Pointer(int index)
-        {
-            if (EmitValue(arguments[index], null) is ByReferenceType) _il.Emit(OpCodes.Conv_U);
-        }
-
-        // The size of an element, for what moves by elements.
-        TypeReference? Element()
-        {
-            var element = Type(0);
-            if (!IsVoid(element)) return element;
-
-            Report("A pointer to 'Opaque' has no element size: cast it to a pointer to a type first (ptrCast)", call.Location);
-            return null;
-        }
-
-        var expected = operation switch
-        {
-            UnsafeOperation.IntFromPtr or UnsafeOperation.AlignOf => 1,
-            UnsafeOperation.PtrFromInt or UnsafeOperation.PtrCast
-                or UnsafeOperation.RefFromPtr or UnsafeOperation.PtrFromRef => 2,
-            _ => 3,
-        };
-
-        if (arguments.Length != expected)
-        {
-            Report($"'{operation}' takes {expected} argument(s), but the call gives {arguments.Length}", call.Location);
-            return null;
-        }
-
-        switch (operation)
-        {
-            case UnsafeOperation.PtrFromInt:
-                EmitValue(arguments[1], null);
-                _il.Emit(OpCodes.Conv_U);
-                return result;
-
-            case UnsafeOperation.IntFromPtr:
-                Pointer(0);
-                _il.Emit(OpCodes.Conv_U);
-                return system.UIntPtr;
-
-            case UnsafeOperation.SliceFromPtr:
-            {
-                Pointer(1);
-                EmitValue(arguments[2], null);
-                _il.Emit(OpCodes.Conv_U);
-
-                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "sliceFromPtr");
-                var instance = new GenericInstanceMethod(_owner.Use(helper));
-                instance.GenericArguments.Add(Type(0));
-                _il.Emit(OpCodes.Call, instance);
-                return result;
-            }
-
-            case UnsafeOperation.PtrCast:
-            case UnsafeOperation.RefFromPtr:
-            case UnsafeOperation.PtrFromRef:
-                Pointer(1);
-                return result;
-
-            case UnsafeOperation.PtrAdd:
-            {
-                if (Element() is not { } element) return null;
-                Pointer(1);
-                EmitValue(arguments[2], null);
-                _il.Emit(OpCodes.Sizeof, element);
-                _il.Emit(OpCodes.Conv_I);
-                _il.Emit(OpCodes.Mul);
-                _il.Emit(OpCodes.Add);
-                return result;
-            }
-
-            case UnsafeOperation.PtrDiff:
-            {
-                if (Element() is not { } element) return null;
-                Pointer(1);
-                Pointer(2);
-                _il.Emit(OpCodes.Sub);
-                _il.Emit(OpCodes.Sizeof, element);
-                _il.Emit(OpCodes.Conv_I);
-                _il.Emit(OpCodes.Div);
-                return system.IntPtr;
-            }
-
-            case UnsafeOperation.BitCast:
-            {
-                // `Unsafe.BitCast<TFrom, TTo>`: it throws if the two are not the same size, or not values.
-                var bitCast = _owner.Backend.Core.Find("System.Runtime.CompilerServices.Unsafe")?.Methods
-                    .FirstOrDefault(method => method.Name == "BitCast" && method.HasGenericParameters && method.GenericParameters.Count == 2);
-                if (bitCast == null)
-                {
-                    Report("'bitCast' needs 'System.Runtime.CompilerServices.Unsafe.BitCast', which this runtime does not have", call.Location);
-                    return null;
-                }
-
-                EmitValue(arguments[2], null);
-                var instance = new GenericInstanceMethod(_owner.Module.ImportReference(bitCast));
-                instance.GenericArguments.Add(Type(1));
-                instance.GenericArguments.Add(Type(0));
-                _il.Emit(OpCodes.Call, instance);
-                return Type(0);
-            }
-
-            case UnsafeOperation.AlignOf:
-            {
-                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "alignOf");
-                var instance = new GenericInstanceMethod(_owner.Use(helper));
-                instance.GenericArguments.Add(Type(0));
-                _il.Emit(OpCodes.Call, instance);
-                _il.Emit(OpCodes.Conv_U4);
-                return system.UInt32;
-            }
-
-            default:
-                Report($"'{operation}' is not supported by this backend", call.Location);
-                return null;
-        }
-    }
-
     private TypeReference? EmitIntrinsic(string owner, string member, IrExpression operand, SourceLocation location)
     {
         switch (owner, member)

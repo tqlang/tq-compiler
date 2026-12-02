@@ -385,7 +385,7 @@ internal sealed partial class ModuleEmitter
         // `type` is what a generic function is given first; it is a generic argument of the method, not a value.
         if (ReferenceEquals(structure, std.Type))
             return Unsupported("The type 'type' (it exists only while compiling: a parameter of it makes the function generic, and anything else of it is a value that .NET does not have)", location);
-        if (ReferenceEquals(structure, std.Void) || ReferenceEquals(structure, std.NoReturn)) return Core("System.Void");
+        if (ReferenceEquals(structure, std.Void) || ReferenceEquals(structure, std.Opaque) || ReferenceEquals(structure, std.NoReturn)) return Core("System.Void");
 
         return Unsupported($"The type '{structure.Name}'", location);
     }

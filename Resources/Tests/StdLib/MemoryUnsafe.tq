@@ -28,8 +28,8 @@ from Dotnet.System.Runtime.InteropServices import { NativeMemory }
         Test.assertTrue(Unsafe.ptrFromInt(i32, zero) == null)
 
         # Four bytes apart per element, whatever the pointer is cast to.
-        let uptr here = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, ints))
-        let uptr there = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, next))
+        let uptr here = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, i32, ints))
+        let uptr there = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, i32, next))
         Test.assert(there - here, 12)
 
         NativeMemory.Free(raw)
@@ -60,15 +60,15 @@ from Dotnet.System.Runtime.InteropServices import { NativeMemory }
         Test.assertFalse(pointer == null)
 
         # The address of a reference is the address of its pointer.
-        let uptr viaRef = Unsafe.intFromPtr(&value)
-        let uptr viaPointer = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, pointer))
+        let uptr viaRef = Unsafe.intFromPtr(i32, &value)
+        let uptr viaPointer = Unsafe.intFromPtr(Unsafe.ptrCast(Opaque, i32, pointer))
         Test.assertTrue(viaRef == viaPointer)
 
         let []i32 view = Unsafe.sliceFromPtr(i32, &value, 1)
         Test.assert(view[0], 7)
 
         let reference = Unsafe.refFromPtr(i32, pointer)
-        Test.assertTrue(Unsafe.intFromPtr(reference) == viaRef)
+        Test.assertTrue(Unsafe.intFromPtr(i32, reference) == viaRef)
     }
 
     Test.newTestUnit("Std.Memory.Unsafe - bitCast and alignOf")

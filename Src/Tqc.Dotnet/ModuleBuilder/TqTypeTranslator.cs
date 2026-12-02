@@ -18,7 +18,7 @@ public sealed record DotnetCharacterTypeRef() : Ref, ITypeRef;
 /// Único lugar que conhece o mapeamento tipo .NET -> ITypeRef do Tq.
 /// <paramref name="lookup"/> devolve o nó do builder para um tipo nomeado (ou null se não resolvível).
 /// </summary>
-sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup)
+sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, string? sliceType = null)
 {
     // Every primitive is a member of Std.Types, created by the compiler. Sizes are in bits.
     private static readonly StdTypes Std = CompilerStd.Types;
@@ -106,6 +106,13 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup)
     /// </summary>
     private ITypeRef TranslateInstance(GenericInstanceType instance, Func<GenericParameter, ITypeRef?>? generics)
     {
+        // The type that has the role of the slice (`Tq.Runtime` says which it is) is `[]T`.
+        if (sliceType != null && instance.ElementType.FullName == sliceType && instance.GenericArguments.Count == 1)
+        {
+            var element = Translate(instance.GenericArguments[0], generics);
+            return element is UnsupportedTypeRef ? Unsupported(instance) : new SliceTypeRef(element);
+        }
+
         var node = lookup(instance.ElementType);
         if (node is not { Kind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface or TypeKind.Delegate, DotnetType: IStruct definition }
             || definition.Parameters.Count != instance.GenericArguments.Count)

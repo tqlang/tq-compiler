@@ -12,7 +12,7 @@ namespace Tqc.Dotnet.ModuleBuilder;
 /// What of an assembly is shown, and where: only the types under <paramref name="Prefix"/> (their namespaces are counted from it),
 /// and not the members that <paramref name="IsHidden"/> says are hidden (by `FullName`, as Cecil gives it).
 /// </summary>
-internal sealed record DotnetModuleFilter(string Prefix, Func<string, bool> IsHidden);
+internal sealed record DotnetModuleFilter(string Prefix, Func<string, bool> IsHidden, string? SliceType = null);
 
 sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, DotnetModuleFilter? filter = null)
 {
@@ -26,7 +26,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
     private TqTypeTranslator? _translator;
     private MemberReferenceFactory? _members;
 
-    private TqTypeTranslator Translator => _translator ??= new TqTypeTranslator(LookupNode);
+    private TqTypeTranslator Translator => _translator ??= new TqTypeTranslator(LookupNode, filter?.SliceType);
     private MemberReferenceFactory Members => _members ??= new MemberReferenceFactory(new SignatureRemapper(MapNamedType), Translator);
 
     public DotnetModule Build(string moduleName)
