@@ -1412,6 +1412,14 @@ internal sealed partial class BodyEmitter
                 _il.Emit(OpCodes.Ldstr, text.Value);
                 return Core("System.String");
 
+            case IrCharConstant character:
+            {
+                var rune = Core(RuneType);
+                _il.Emit(OpCodes.Ldc_I4, character.CodePoint);
+                _il.Emit(OpCodes.Newobj, Library(RuneType, ".ctor", "System.Int32"));
+                return rune;
+            }
+
             case IrNull nothing: return EmitNull(nothing, expected);
 
             case IrSizeChoice choice:
@@ -1573,6 +1581,24 @@ internal sealed partial class BodyEmitter
             return expected;
         }
 
+        // `char` is a `Rune`: a number takes its codepoint (`c as u32`), and a number becomes one with a check that it is a valid codepoint.
+        if (actual.FullName == RuneType && TryNum(expected, out var toNumber))
+        {
+            var value = NewTemp(actual);
+            _il.Emit(OpCodes.Stloc, value);
+            _il.Emit(OpCodes.Ldloca, value);
+            _il.Emit(OpCodes.Call, Library(RuneType, "get_Value"));
+            ConvertNumber(new Num(false, true, 32, false), toNumber);
+            return expected;
+        }
+
+        if (expected.FullName == RuneType && TryNum(actual, out var fromNumber))
+        {
+            ConvertNumber(fromNumber, new Num(false, true, 32, false));
+            _il.Emit(OpCodes.Newobj, Library(RuneType, ".ctor", "System.Int32"));
+            return expected;
+        }
+
         if (TryNum(actual, out var from) && TryNum(expected, out var to)) ConvertNumber(from, to);
         else if ((actual.IsValueType || actual is GenericParameter) && !expected.IsValueType) _il.Emit(OpCodes.Box, actual);
 
@@ -1616,6 +1642,8 @@ internal sealed partial class BodyEmitter
         }
 
     }
+
+    private const string RuneType = "System.Text.Rune";
 
     private const string InterpolationHandler = "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
 
@@ -2014,11 +2042,12 @@ internal sealed partial class BodyEmitter
             return element;
         }
 
+        // A string is indexed by codepoint (what `char` is), not by the UTF-16 units it is stored in.
         if (target?.FullName == "System.String")
         {
             EmitValue(index.Indices[0], Core("System.Int32"));
-            _il.Emit(OpCodes.Callvirt, Library("System.String", "get_Chars", "System.Int32"));
-            return Core("System.Char");
+            _il.Emit(OpCodes.Call, _owner.Use(_owner.Backend.Runtime.Strings.Methods.First(method => method.Name == "RuneAt")));
+            return Core(RuneType);
         }
 
         Report("This value cannot be indexed", index.Location);
@@ -3224,7 +3253,7 @@ internal sealed partial class BodyEmitter
         EmitValue(binary.Right, common);
 
         // The 128 bits integers are structs: they are compared with their own operators, not with `ceq`.
-        if (isComparison && common.FullName is "System.Int128" or "System.UInt128")
+        if (isComparison && common.FullName is "System.Int128" or "System.UInt128" or RuneType)
         {
             var name = binary.Operator switch
             {

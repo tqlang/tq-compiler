@@ -43,6 +43,9 @@ internal sealed partial class TypeChecker
             case IrStringConstant:
                 return (expression, StringType());
 
+            case IrCharConstant:
+                return (expression, new StructTypeReference(CompilerStd.Types.Char));
+
             case IrLogical logical:
                 return VisitLogical(logical);
 

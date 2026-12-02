@@ -254,6 +254,10 @@ internal static partial class ReferenceBinder
                 expected = $"'{TypeFormatter.Format(type)}' and fit it";
                 return ConversionRules.ClassifyLiteral(constant, type).Kind != MatchKind.None;
 
+            case IrCharConstant:
+                expected = $"'{TypeFormatter.Format(type)}'";
+                return ConversionRules.IsStruct(type, CompilerStd.Types.Char);
+
             case IrStringConstant:
                 expected = $"'{TypeFormatter.Format(type)}'";
                 return ConversionRules.IsStruct(type, CompilerStd.Types.String);

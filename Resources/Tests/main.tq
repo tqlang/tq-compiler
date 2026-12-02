@@ -16,6 +16,7 @@ from Tests import {
     Builtins.testProperties()
     Builtins.testConstants()
     Builtins.testStrings()
+    Builtins.testChar()
     Builtins.testDestructors()
     Builtins.testStackArrays()
     Builtins.testArrayParameters()

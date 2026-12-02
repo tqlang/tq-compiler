@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ModuleBuilder;
 using System.Text.RegularExpressions;
 using Tqc.IR.ProgramMembers.Primitive;
 using Tqc.IR.References;
@@ -23,6 +24,8 @@ internal static class BuiltinTypes
             case "bool":   return types.Bool.GetReference();
             case "char":   return types.Char.GetReference();
             case "string": return types.String.GetReference();
+            // The `char` of .NET: a UTF-16 unit, not a codepoint.
+            case "char16": return new DotnetCharacterTypeRef();
 
             case "int":  return types.Natural(true).GetReference();
             case "uint": return types.Natural(false).GetReference();

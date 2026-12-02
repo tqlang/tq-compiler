@@ -35,6 +35,9 @@ internal sealed class TqRuntimeAssembly
     /// <summary>`Tq.Range&lt;T&gt;`: what `Range(T)` is.</summary>
     public TypeDefinition Range { get; }
 
+    /// <summary>`Tq.Strings`: a string seen as codepoints (`s[i]`, the length).</summary>
+    public TypeDefinition Strings { get; }
+
     /// <summary>`Tq.UnsafeOps`: what `Std.Memory.Unsafe` needs more than instructions (`sliceFromPtr`, `alignOf`).</summary>
     public TypeDefinition UnsafeOps { get; }
 
@@ -71,6 +74,7 @@ internal sealed class TqRuntimeAssembly
         Range = Require("Range`1");
         Ops = Require("Ops");
         UnsafeOps = Require("UnsafeOps");
+        Strings = Require("Strings");
         UnsafeAt = UnsafeOps.Methods.FirstOrDefault(method => method.Name == "At" && method.IsStatic && method.Parameters.Count == 3)
                    ?? throw new BackendError($"The method '{Namespace}.UnsafeOps.At' was not found in '{path}'");
 

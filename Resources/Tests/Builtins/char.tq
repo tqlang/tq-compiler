@@ -1,0 +1,42 @@
+from Std import { Test }
+
+@public func testChar() {
+    Test.newTestUnit("Builtins - char - literals")
+    {
+        let char a = 'a'
+        Test.assert(a, 'a')
+        Test.assert(a as u32, 97 as u32)
+        Test.assert('\n' as u32, 10 as u32)
+        Test.assert('\'' as u32, 39 as u32)
+        Test.assert('\u{1F600}' as u32, 128512 as u32)
+        Test.assert(a == 'a', true)
+        Test.assert(a != 'b', true)
+        Test.assert(a < 'b', true)
+        Test.assert('b' >= a, true)
+    }
+
+    Test.newTestUnit("Builtins - char - conversions are explicit")
+    {
+        let u32 code = 955
+        let char lambda = code as char
+        Test.assert(lambda, 'λ')
+        Test.assert(lambda as string, "λ")
+        Test.assert("\{lambda}!", "λ!")
+    }
+
+    Test.newTestUnit("Builtins - char - strings are indexed by codepoint")
+    {
+        let string text = "aλ😀b"
+        Test.assert(text[0], 'a')
+        Test.assert(text[1], 'λ')
+        Test.assert(text[2], '😀')
+        Test.assert(text[3], 'b')
+    }
+
+    Test.newTestUnit("Builtins - char - a single quote needs no escape inside a string")
+    {
+        let string text = "it's"
+        Test.assert(text[2], '\'')
+        Test.assert(text, "it\'s")
+    }
+}

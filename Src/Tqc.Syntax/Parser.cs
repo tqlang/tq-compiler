@@ -1627,6 +1627,7 @@ public class Parser(DiagnosticBag diagnostics)
         }
 
         if (Check(TokenKind.DoubleQuote)) return ParseStringExpression();
+        if (Check(TokenKind.Quote)) return ParseCharacter();
         
         if (Peek() is { } bad)
             throw Error(bad, bad.kind == TokenKind.LineFeed
@@ -1678,6 +1679,65 @@ public class Parser(DiagnosticBag diagnostics)
         return following.Count == 0 ? first : first with { Following = [.. following] };
     }
 
+    /// <summary>`'a'`: a single codepoint, written as it is or as an escape (`\n`, `\'`, `\u{1F600}`...).</summary>
+    private CharacterExpressionNode ParseCharacter()
+    {
+        var oldMode = _lexer.Mode;
+        _lexer.Mode = Lexer.LexerMode.String;
+
+        var openToken = Current();
+        var open = ExpectNode(TokenKind.Quote, "single quote (''')");
+
+        List<TokenNode> content = [];
+        var codePoints = new List<int>();
+
+        while (!AtEnd() && !Check(TokenKind.Quote) && !Check(TokenKind.LineFeed) && !Check(TokenKind.DoubleQuote))
+        {
+            var token = Current();
+
+            if (Check(TokenKind.StringLiteral))
+            {
+                var node = AdvanceNode();
+                content.Add(node);
+                foreach (var rune in node.Value.EnumerateRunes()) codePoints.Add(rune.Value);
+            }
+            else if (Check(TokenKind.EscapedCharacter))
+            {
+                var node = AdvanceNode();
+                content.Add(node);
+
+                if (node.Value == "\\u")
+                {
+                    // `\u{1F600}`: the digits are the text up to the next quote.
+                    if (!Check(TokenKind.StringLiteral) || !Current().value.StartsWith('{') || !Current().value.EndsWith('}'))
+                        throw Error(token, "Expected the hexadecimal digits of the codepoint between braces after '\\u', as in '\\u{1F600}'");
+
+                    var digitsNode = AdvanceNode();
+                    content.Add(digitsNode);
+                    var digits = digitsNode.Value[1..^1];
+
+                    if (!int.TryParse(digits, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var value) || !System.Text.Rune.IsValid(value))
+                        throw Error(token, $"'{digits}' is not a valid Unicode codepoint");
+                    codePoints.Add(value);
+                }
+                else
+                {
+                    var escape = new StringCharacterLiteralNode(node);
+                    if (!escape.IsKnownEscape) throw Error(token, $"Unknown escape sequence '{token.value}'");
+                    codePoints.Add(escape.GetCharacterLiteralValue());
+                }
+            }
+            else throw Error(Current(), $"Unexpected '{Current().value}' inside a character");
+        }
+
+        if (AtEnd() || !Check(TokenKind.Quote)) throw Error(openToken, "This character is not closed: expected ''' before the end of the line");
+        if (codePoints.Count != 1) throw Error(openToken, codePoints.Count == 0 ? "A character needs one codepoint between the quotes" : "A character holds only one codepoint; use a string for more");
+
+        var close = ExpectNode(TokenKind.Quote, "single quote (''')");
+        _lexer.Mode = oldMode;
+        return new CharacterExpressionNode(open, [.. content], close, codePoints[0]);
+    }
+
     private StringExpressionNode ParseSingleString()
     {
         var oldMode = _lexer.Mode;
@@ -1690,6 +1750,8 @@ public class Parser(DiagnosticBag diagnostics)
         while (!AtEnd() && !Check(TokenKind.DoubleQuote) && !Check(TokenKind.LineFeed))
         {
             if (Check(TokenKind.StringLiteral)) content.Add(new StringLiteralNode(AdvanceNode()));
+            // A single quote needs no escape inside a string (`"it's"`).
+            else if (Check(TokenKind.Quote)) content.Add(new StringLiteralNode(AdvanceNode()));
             else if (Check(TokenKind.EscapedCharacter))
             {
                 var token = Current();

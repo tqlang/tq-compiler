@@ -772,6 +772,9 @@ public static class TreeLower
                 };
             }
 
+            case CharacterExpressionNode character:
+                return new IrCharConstant(character.GetLoc(ctx.SrcFile), character.CodePoint);
+
             case ArrayLiteralExpressionNode array:
                 return new IrArray(array.GetLoc(ctx.SrcFile), [..array.Select(element => LowerExpression(ctx, element))]);
 

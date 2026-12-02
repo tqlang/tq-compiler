@@ -43,6 +43,7 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup)
         ["System.UIntPtr"] = new StructTypeReference(Std.Native(signed: false)),
 
         ["System.Char"]    = new DotnetCharacterTypeRef(),
+        ["System.Text.Rune"] = new StructTypeReference(Std.Char),
 
         ["System.Half"]    = new StructTypeReference(Std.FloatOf(16)),
         ["System.Single"]  = new StructTypeReference(Std.FloatOf(32)),

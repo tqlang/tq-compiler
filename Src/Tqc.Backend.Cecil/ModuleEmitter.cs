@@ -378,7 +378,7 @@ internal sealed partial class ModuleEmitter
         }
 
         if (ReferenceEquals(structure, std.Bool)) return Core("System.Boolean");
-        if (ReferenceEquals(structure, std.Char)) return Core("System.Char");
+        if (ReferenceEquals(structure, std.Char)) return Core("System.Text.Rune");
         if (ReferenceEquals(structure, std.String)) return Core("System.String");
         if (ReferenceEquals(structure, std.Error)) return _module.ImportReference(_backend.Runtime.Error);
 

@@ -165,6 +165,8 @@ public record IrLocal(SourceLocation Location, IrExpression? type, string name) 
 } 
 
 public sealed record IrStringConstant(SourceLocation Location, string Value) : IrExpression(Location);
+/// <summary>`'a'`: a Unicode codepoint, a value of the type `char`.</summary>
+public sealed record IrCharConstant(SourceLocation Location, int CodePoint) : IrExpression(Location);
 public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location);
 
 #endregion
