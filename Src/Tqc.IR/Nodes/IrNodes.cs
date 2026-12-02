@@ -10,6 +10,9 @@ public abstract record IrNode(SourceLocation location);
 public record IrBody(SourceLocation location) : IrStatement(location)
 {
     public List<IrNode> Children = [];
+
+    /// <summary>The `}` of a block of the source (the blocks that the compiler makes have none): the debugger stops there when the block ends.</summary>
+    public SourceLocation? EndLocation { get; init; }
 }
 
 #region Misc

@@ -42,10 +42,14 @@ internal sealed partial class BodyEmitter
         }
 
         _catches.Push(new CatchTarget(done, result, _breakTargets.Count, _protected));
+        var outerBraced = _bracedElsewhere;
+        _bracedElsewhere = caught.Body;
         EmitStatement(caught.Body);
+        _bracedElsewhere = outerBraced;
         _catches.Pop();
 
         _il.Append(done);
+        if (caught.Body.EndLocation is { } closing) MarkEndOfBlockAt(done, closing);
         if (result == null) return null;
 
         _il.Emit(OpCodes.Ldloc, result);

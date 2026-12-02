@@ -550,7 +550,7 @@ public static class TreeLower
 
     private static IrBody LowerScope(STContext ctx, ScopeNode scope)
     {
-        var body = new IrBody(scope.GetLoc(ctx.SrcFile));
+        var body = new IrBody(scope.GetLoc(ctx.SrcFile)) { EndLocation = scope.RightBrace.GetLoc(ctx.SrcFile) };
         body.Children.AddRange(LowerStatements(ctx, scope.Children));
         return body;
     }

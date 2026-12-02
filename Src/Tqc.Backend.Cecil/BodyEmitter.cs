@@ -171,7 +171,7 @@ internal sealed partial class BodyEmitter
     {
         var code = _il.Body.Instructions;
 
-        while (code.Count > 1 && code[^1].OpCode == OpCodes.Nop && !IsJumpTarget(code[^1]))
+        while (code.Count > 1 && code[^1].OpCode == OpCodes.Nop && !IsJumpTarget(code[^1]) && !_marks.Any(mark => mark.Anchor == code[^1]))
             _il.Remove(code[^1]);
 
         return code.Count > 0 && code[^1].OpCode.Code is Code.Ret or Code.Throw;
@@ -1067,7 +1067,7 @@ internal sealed partial class BodyEmitter
     // ---- Statements
 
     /// <summary>A statement, and where it is in the source: the debugger steps from one statement to the next.</summary>
-    private void EmitStatement(IrNode node)
+    private void EmitStatement(IrNode node, SourceLocation? brace = null)
     {
         if (node is IrBody body)
         {
@@ -1076,24 +1076,73 @@ internal sealed partial class BodyEmitter
         }
 
         var start = _il.Body.Instructions.Count;
+        var outerBlock = _embeddedBlock;
+        _embeddedBlock = null;
         EmitStatementCode(node);
+        var embeddedBlock = _embeddedBlock;
+        _embeddedBlock = outerBlock;
 
         // `if` and `while` mark their condition (what the debugger stops at), a `size` choice is what it chooses, and the destruction that
         // is added at the end of a block is code that the programmer did not write.
         switch (node)
         {
             case IrIf or IrWhile or IrSizeChoiceStatement: break;
+            // At the end of a block the first destruction is what the `}` stands for, the others go on from it (see EmitBlock).
+            case IrDestroy when brace is { } closing: MarkStatement(start, closing); break;
+            case IrDestroy when brace == null && _inBlockCleanup: break;
             case IrDestroy: MarkHidden(start); break;
-            default: MarkStatement(start, node.location); break;
+            default: MarkStatement(start, node.location, embeddedBlock); break;
         }
     }
 
     /// <summary>The statements of a block `{ }`: the variables that it declares are valid there.</summary>
     private void EmitBlock(IrBody body)
     {
+        // The first block that a statement has inside it (see MarkStatement).
+        _embeddedBlock ??= body.location;
+
         var scope = BeginScope();
-        foreach (var child in body.Children) EmitStatement(child);
+
+        // What the type checker adds at the end of a block (the destruction of its variables, the `defer`) is what the `}` stands for.
+        var cleanup = body.Children.Count;
+        while (cleanup > 0 && body.Children[cleanup - 1] is IrDestroy or IrDefer) cleanup--;
+
+        for (var index = 0; index < body.Children.Count; index++)
+        {
+            SourceLocation? brace = null;
+            if (index >= cleanup && CanStopAtEnd(body, cleanup))
+            {
+                // A destruction takes the `}` as its place (again, after a `defer`, which has a place of its own); a `defer` has the `}` before it.
+                if (body.Children[index] is IrDestroy && (index == cleanup || body.Children[index - 1] is IrDefer)) brace = body.EndLocation;
+                else if (index == cleanup) EndOfBlock(body, cleanup);
+            }
+
+            var outer = _inBlockCleanup;
+            _inBlockCleanup = index >= cleanup && body.EndLocation != null;
+            EmitStatement(body.Children[index], brace);
+            _inBlockCleanup = outer;
+        }
+
+        if (cleanup == body.Children.Count) EndOfBlock(body, cleanup);
         EndScope(scope);
+    }
+
+    private SourceLocation? _embeddedBlock;
+
+    /// <summary>The block whose `}` is marked where the `catch` ends instead (see EmitCatch).</summary>
+    private IrBody? _bracedElsewhere;
+
+    /// <summary>The code of the cleanup that is not hidden because it is what the `}` of the block stands for.</summary>
+    private bool _inBlockCleanup;
+
+    /// <summary>Whether the end of the block is a place to stop: it has a `}` of the source, and it is not left before by `return` or `break`.</summary>
+    private bool CanStopAtEnd(IrBody body, int cleanup) =>
+        body.EndLocation != null && !ReferenceEquals(body, _bracedElsewhere)
+        && !(cleanup > 0 && body.Children[cleanup - 1] is IrReturnStatement or IrBreak);
+
+    private void EndOfBlock(IrBody body, int cleanup)
+    {
+        if (CanStopAtEnd(body, cleanup)) MarkEndOfBlock(body.EndLocation!.Value);
     }
 
     private void EmitStatementCode(IrNode node)
