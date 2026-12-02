@@ -889,12 +889,21 @@ public static class TreeLower
                 return new IrUnary(location, UnaryOperatorOf(prefix.Op.Kind), operand);
             }
 
+            // `x catch value` is `x catch { break value }`.
+            case CatchExpressionNode { Fallback: { } fallback } caught:
+            {
+                var given = LowerExpression(ctx, fallback);
+                var body = new IrBody(caught.GetLoc(ctx.SrcFile));
+                body.Children.Add(new IrBreak(fallback.GetLoc(ctx.SrcFile), null, given));
+                return new IrCatch(caught.GetLoc(ctx.SrcFile), LowerExpression(ctx, caught.Exp), null, body);
+            }
+
             case CatchExpressionNode caught:
                 return new IrCatch(
                     caught.GetLoc(ctx.SrcFile),
                     LowerExpression(ctx, caught.Exp),
                     caught.Error != null ? new IrLocal(caught.Error.GetLoc(ctx.SrcFile), null, caught.Error.Value) : null,
-                    LowerScope(ctx, caught.Body));
+                    LowerScope(ctx, caught.Body!));
 
             case UnaryPostfixExpressionNode postfix:
                 return new IrUnary(

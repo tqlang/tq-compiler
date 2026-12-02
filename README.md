@@ -193,7 +193,9 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   quando nenhuma outra arm serve; a ordem das arms não significa nada (o `default` pode ficar no topo ou no meio), por isso o mesmo valor
   literal em duas arms é erro.
   O checker põe o valor numa variável escondida (`SubjectLocal`) e guarda em cada arm as condições (`Conditions`); o backend gera os saltos.
-  Como valor as arms têm de ser expressões (não blocos); o tipo é o que elas têm em comum. Como statement, as arms podem ser blocos. Ainda não: guardas.
+  Como valor, uma arm pode ser um bloco que dá o valor com `break <valor>` (como no `catch`: o `break <valor>` vale para o `match` ou `catch` mais interno, e um `break`
+  sem valor continua sendo o do laço); o fim do bloco não pode ser alcançável sem um valor (`break <valor>`, `return` ou o `break` de um laço). O tipo é o que as arms e os
+  `break <valor>` têm em comum. Como statement as arms são blocos como sempre (um `break <valor>` ali vai para o `catch` em volta, se houver). Ainda não: guardas.
   - **Strings** e **typedefs (enums)** são comparados com `==`: `case "a", "b" =>` e `case Nivel.info =>`. Um typedef é exaustivo quando
     todos os seus casos nomeados aparecem (sem casos numéricos sem nome); o mesmo caso em duas arms é erro.
   - **Tipos**: um padrão que é um tipo (`case Foo =>`, `case Foo f => f.x`) testa se o valor é um `Foo` (`isinst`; value types são
@@ -551,6 +553,9 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `catch` é uma instrução inteira (ninguém usa o valor), a não ser que o `T` tenha destrutor. `catch` é postfixo, como `!`: `a + f() catch {...}`
   é `a + (f() catch {...})` e `try f() catch {...}` é `try (f() catch {...})`. `catch` não é palavra reservada e pode vir na linha seguinte.
   Só dentro de funções. Um `for` sobre um enumerador com `Dispose` dentro de um `catch` que está no meio de uma expressão ainda é erro (.NET).
+- `x catch <expr>`: se `x` (um `!T`) deu erro, o valor é `<expr>` (só avaliada no erro; é o mesmo que `x catch { break <expr> }`, então não há `err`). `<expr>` vai
+  até o fim de uma expressão sem atribuição (`f() catch 40 + 2`). `catch (e) {` com `{` depois dos parênteses é o nome do erro; `catch (e)` sem bloco, ou `catch (a + b)`,
+  é a expressão entre parênteses.
 - `return x`, com `x` do mesmo `!T` da função, devolve o `x` como está, com o erro se houver.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range

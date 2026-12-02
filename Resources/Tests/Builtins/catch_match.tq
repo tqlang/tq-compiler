@@ -1,0 +1,95 @@
+from Std import { Test }
+
+struct Failed extends error { }
+
+func parse(i32 value, bool fails) !i32 {
+    if fails throw new Failed()
+    return value
+}
+
+func describe(i32 value) string {
+    return match value {
+        case 1 => "one"
+        case 2 => {
+            let string base = "tw"
+            break base + "o"
+        }
+        default => {
+            if (value < 0) break "negative"
+            break "many"
+        }
+    }
+}
+
+func classify(i32 value) i64 {
+    let i64 result = match value {
+        case 0 => 10
+        case 1 => {
+            let i32 inner = 5
+            break inner as i64
+        }
+        default => 3 as i64
+    }
+    return result
+}
+
+func nested(i32 value, bool fails) i32 {
+    return match value {
+        case 1 => {
+            let i32 caught = parse(5, fails) catch { break 7 }
+            break caught + 1
+        }
+        default => parse(9, fails) catch 8
+    }
+}
+
+func early(i32 value) i32 {
+    let i32 result = match value {
+        case 0 => {
+            return 100
+        }
+        default => {
+            break value * 2
+        }
+    }
+    return result + 1
+}
+
+@public func testCatchMatch() {
+    Test.newTestUnit("Builtins - catch - an expression is the value when there is an error")
+    {
+        Test.assert(parse(3, false) catch 0, 3)
+        Test.assert(parse(3, true) catch 0, 0)
+        Test.assert(parse(3, true) catch 40 + 2, 42)
+        Test.assert(1 + parse(3, true) catch 10, 11)
+        let i32 fallback = 6
+        Test.assert(parse(3, true) catch (fallback), 6)
+        Test.assert(parse(3, true) catch (fallback + 1), 7)
+        Test.assert(parse(3, true) catch(err) { break 9 }, 9)
+    }
+
+    Test.newTestUnit("Builtins - match - a block gives the value with break")
+    {
+        Test.assert(describe(1), "one")
+        Test.assert(describe(2), "two")
+        Test.assert(describe(-4), "negative")
+        Test.assert(describe(9), "many")
+        Test.assert(classify(0), 10 as i64)
+        Test.assert(classify(1), 5 as i64)
+        Test.assert(classify(8), 3 as i64)
+    }
+
+    Test.newTestUnit("Builtins - match - break inside a catch inside a block")
+    {
+        Test.assert(nested(1, false), 6)
+        Test.assert(nested(1, true), 8)
+        Test.assert(nested(2, false), 9)
+        Test.assert(nested(2, true), 8)
+    }
+
+    Test.newTestUnit("Builtins - match - a block can leave the function")
+    {
+        Test.assert(early(0), 100)
+        Test.assert(early(4), 9)
+    }
+}

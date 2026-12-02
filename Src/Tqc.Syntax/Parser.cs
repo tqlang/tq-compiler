@@ -1538,15 +1538,41 @@ public class Parser(DiagnosticBag diagnostics)
 
         TokenNode? leftParenthesis = null, rightParenthesis = null;
         IdentifierExpressionNode? error = null;
+
+        // `catch (name) { ... }` names the error; `catch (a + b)` and `catch (name)` with no block after it are the expression that is the value.
         if (Check(TokenKind.LeftParenthesis))
         {
-            leftParenthesis = AdvanceNode();
-            AdvanceTrivia(_midExpressionTrivia);
-            error = ParseSingleIdentifier();
-            AdvanceTrivia(_midExpressionTrivia);
-            rightParenthesis = ExpectNode(TokenKind.RightParenthesis, "')' after the name of the error");
-            AdvanceTrivia(_midExpressionTrivia);
+            var checkpoint = SaveCheckpoint();
+            var pending = _trivia.ToArray();
+            var named = false;
+            try
+            {
+                var open = AdvanceNode();
+                AdvanceTrivia(_midExpressionTrivia);
+                var candidate = ParseSingleIdentifier();
+                AdvanceTrivia(_midExpressionTrivia);
+                if (Check(TokenKind.RightParenthesis))
+                {
+                    var close = AdvanceNode();
+                    AdvanceTrivia(_midExpressionTrivia);
+                    if (Check(TokenKind.LeftBrace)) (leftParenthesis, error, rightParenthesis, named) = (open, candidate, close, true);
+                }
+            }
+            catch (SyntaxError) { }
+
+            if (!named)
+            {
+                // The tokens read took the trivia with them (`Rollback` would cut it short), so it is put back as it was.
+                _peeked = checkpoint.Item2;
+                checkpoint.Item3.Restore();
+                _trivia.Clear();
+                _trivia.AddRange(pending);
+            }
         }
+
+        // `catch <expression>`: the value of the `catch` when there is an error.
+        if (error == null && !Check(TokenKind.LeftBrace))
+            return new CatchExpressionNode(value, keyword, null, null, null, null) { Fallback = ParseTernary() };
 
         var body = Enclosed(() => ParseScope(isStatement: false));
         return new CatchExpressionNode(value, keyword, leftParenthesis, error, rightParenthesis, body);

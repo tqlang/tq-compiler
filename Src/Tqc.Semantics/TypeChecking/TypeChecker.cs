@@ -292,6 +292,7 @@ internal sealed partial class TypeChecker(
 
             case IrExpressionStatement expressionStatement:
                 if (expressionStatement.Expression is IrCatch discardedCatch) _discardedCatch = discardedCatch.Body;
+                if (expressionStatement.Expression is IrMatch discardedMatch) _discardedMatch = discardedMatch.Arms;
                 return expressionStatement with { Expression = VisitPerSize(expressionStatement.Expression, Expectation.Discard) };
 
             case IrDelete deleteStatement:

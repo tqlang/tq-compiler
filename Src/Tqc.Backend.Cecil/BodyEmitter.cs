@@ -1795,9 +1795,6 @@ internal sealed partial class BodyEmitter
                 return null;
             }
 
-            if (match.Arms.Any(arm => arm.Body is IrBody))
-                Report("A 'match' used as a value cannot have an arm that is a block", match.Location);
-
             result = NewTemp(resultType);
         }
 
@@ -1846,6 +1843,13 @@ internal sealed partial class BodyEmitter
 
             switch (match.Arms[i].Body)
             {
+                // In a `match` that is a value, `break <value>` gives it and leaves the block (as in a `catch`).
+                case IrBody block when result != null:
+                    _catches.Push(new CatchTarget(end, result, _breakTargets.Count, _protected));
+                    EmitStatement(block);
+                    _catches.Pop();
+                break;
+
                 case IrBody block:
                     EmitStatement(block); break;
 

@@ -10,7 +10,14 @@ namespace Tqc.Semantics;
 internal sealed partial class TypeChecker
 {
     /// <summary>The value the `catch` around the code being checked wants; `Type` is null when it is not known.</summary>
-    private sealed record CatchContext(ITypeRef? Type);
+    /// <param name="Collected">
+    /// For a block of an arm of a `match` used as a value, whose type is not known yet: where the types of its `break value`s go
+    /// (the type of the `match` is the one they and the other arms have in common).
+    /// </param>
+    private sealed record CatchContext(ITypeRef? Type, List<ITypeRef?>? Collected = null);
+
+    /// <summary>The arms of the `match` that is a whole statement: nobody keeps its value, so its blocks do not give one.</summary>
+    private IrMatchArm[]? _discardedMatch;
 
     private CatchContext? _catch;
 
@@ -118,11 +125,16 @@ internal sealed partial class TypeChecker
 
         if (_catch == null)
         {
-            Error("'break <value>' gives the value of a 'catch' block, and this is not inside one", statement.Location);
+            Error("'break <value>' gives the value of a 'catch' or 'match' block, and this is not inside one", statement.Location);
             return statement with { Value = Visit(written) };
         }
 
-        if (_catch.Type is not { } wanted) return statement with { Value = Visit(written) };
+        if (_catch.Type is not { } wanted)
+        {
+            var visitedValue = Visit(written);
+            _catch.Collected?.Add(TypeOf(visitedValue));
+            return statement with { Value = visitedValue };
+        }
 
         if (ConversionRules.IsStruct(wanted, CompilerStd.Types.Void))
         {
