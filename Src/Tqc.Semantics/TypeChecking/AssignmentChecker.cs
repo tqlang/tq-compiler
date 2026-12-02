@@ -123,6 +123,15 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
                 return;
             }
 
+            // It runs when the block is left: what it assigns does not count for what comes after it.
+            case IrDefer defer:
+            {
+                if (state == null) return;
+                var copy = Copy(state);
+                Visit(defer.Body, ref copy);
+                return;
+            }
+
             case IrWhile loop:
                 VisitLoop(loop, ref state);
                 return;

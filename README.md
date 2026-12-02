@@ -472,6 +472,14 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   o `delete` a apaga e a destruição automática a respeita, então nada é destruído duas vezes. O valor de uma chamada que ninguém guarda (`f()` como statement,
   com `f` devolvendo um struct por valor com destructor) é destruído na hora. Ainda não: outros temporários (argumentos, `f().campo`) e blocos de `match`
   dentro de outra expressão (só `match` como statement, ou o valor de um statement, é seguido).
+- `defer` e `errdefer` (`DeferStatementNode` → `IrDefer`): `defer <statement>` (em geral um bloco) roda quando o **bloco** onde foi escrito é deixado, em ordem inversa
+  de registro e na mesma lista da destruição automática (uma variável com destructor é um `defer` implícito: `TypeChecker.Destruction`, `Owned`). `errdefer` só roda quando a
+  função devolve um erro (`throw`, o erro que `try` devolve, ou `return` de um `!T` que tem erro; um erro pego por `catch` dentro da função não conta) e a função tem de
+  devolver `!T`; `errdefer (e) <statement>` dá o nome `e` (um `error`) ao erro. O statement roda no fim, não onde está escrito: lê as variáveis como estão na saída. O valor de
+  `return` já foi calculado antes dos defers, e eles não o mudam. Dentro de um `defer` não pode `return`, `throw`, `try`, nem `break` que saia dele. O `AssignmentChecker` e o
+  `LifetimeChecker` seguem o corpo numa cópia do estado: o que ele atribui ou apaga não vale para o que vem depois. Saídas da função usam o bloco de finalização
+  compartilhado (os `errdefer` olham a flag `_failing` que a saída liga); `break`, `break <valor>` e o fim do bloco copiam as ações dos escopos que deixam, sem os `errdefer`.
+  Exceções do .NET não passam pelos defers.
 - Campos e base: depois do corpo do destructor de um struct rodam os destructors dos campos que são structs **por valor** com destructor (o último declarado
   primeiro; `TqStruct.DestroyedFields`, achados por `Destructors.Analyze`) e então o da base (uma classe chama o `Dispose` da base; um struct por valor tem a base
   como o campo `__base`). Um struct com tais campos tem destructor mesmo sem declarar um (o backend gera o `Dispose`). Campos que são referências (classes) não são

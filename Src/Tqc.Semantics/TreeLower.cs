@@ -647,6 +647,14 @@ public static class TreeLower
                         Value: breakStatement.Value != null ? LowerExpression(ctx, breakStatement.Value) : null);
                 break;
 
+                case DeferStatementNode deferStatement:
+                    yield return new IrDefer(
+                        deferStatement.GetLoc(ctx.SrcFile),
+                        LowerStatement(ctx, deferStatement.Statement),
+                        deferStatement.IsErrorOnly,
+                        deferStatement.Error != null ? new IrLocal(deferStatement.Error.GetLoc(ctx.SrcFile), null, deferStatement.Error.Value) : null);
+                break;
+
                 case DeleteStatementNode deleteStatement:
                     yield return new IrDelete(deleteStatement.GetLoc(ctx.SrcFile), LowerExpression(ctx, deleteStatement.Expression));
                 break;

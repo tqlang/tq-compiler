@@ -1142,6 +1142,10 @@ internal sealed partial class BodyEmitter
                 _il.Emit(_leftByBreak.Contains(loopEnd) ? OpCodes.Leave : OpCodes.Br, loopEnd);
             break;
 
+            case IrDefer defer:
+                EmitDefer(defer);
+                break;
+
             case IrDelete @delete:
                 EmitDelete(@delete); break;
 
@@ -1207,6 +1211,7 @@ internal sealed partial class BodyEmitter
     }
 
     private IrStatement[]? _returnCleanup;
+    private bool _returnThrows;
 
     /// <summary>
     /// `ret`: the value on the stack is kept while the variables that go out of scope are destroyed (what `return` carries, see
@@ -1217,7 +1222,7 @@ internal sealed partial class BodyEmitter
         if (_returnCleanup is { Length: > 0 } cleanup)
         {
             _returnCleanup = null;
-            EmitReturnThrough(cleanup);
+            EmitReturnThrough(cleanup, _returnThrows);
             return;
         }
 
@@ -1249,7 +1254,7 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>With the value to return on the stack: keeps it, and goes to the finalization of what `cleanup` has (the innermost first).</summary>
-    private void EmitReturnThrough(IrStatement[] cleanup)
+    private void EmitReturnThrough(IrStatement[] cleanup, bool isError)
     {
         FinalizationBlock? block = null;
         for (var index = cleanup.Length - 1; index >= 0; index--)
@@ -1271,8 +1276,59 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Stloc, _exitValue);
         }
 
+        // The `errdefer` of the exit run only if the function leaves by an error: `throw` and `try` do, and a `return` does if the `!T` it gives has one.
+        if (cleanup.Any(action => action is IrDefer { OnlyOnError: true }))
+        {
+            _failing ??= NewTemp(Core("System.Boolean"));
+            if (isError)
+            {
+                _il.Emit(OpCodes.Ldc_I4_1);
+                _il.Emit(OpCodes.Stloc, _failing);
+            }
+            else if (_exitValue != null && IsFailable(returned, out _))
+            {
+                var done = _il.Create(OpCodes.Nop);
+                _il.Emit(OpCodes.Ldloca, _exitValue);
+                _il.Emit(OpCodes.Ldfld, FailableField(returned, "Error"));
+                _il.Emit(OpCodes.Brfalse, done);
+                _il.Emit(OpCodes.Ldc_I4_1);
+                _il.Emit(OpCodes.Stloc, _failing);
+                _il.Append(done);
+            }
+        }
+
         _exit ??= _il.Create(OpCodes.Nop);
         _il.Emit(_protected > 0 ? OpCodes.Leave : OpCodes.Br, block!.Label);
+    }
+
+    /// <summary>Whether the function is being left by an error: what the `errdefer` look at (set where the exit is, see EmitReturnThrough).</summary>
+    private VariableDefinition? _failing;
+
+    /// <summary>
+    /// A `defer` where it runs, at an exit of the block. An `errdefer` is only at the exits that are errors of the function, in the finalization,
+    /// and it is skipped when the exit is not one.
+    /// </summary>
+    private void EmitDefer(IrDefer defer)
+    {
+        var skip = _il.Create(OpCodes.Nop);
+
+        if (defer.OnlyOnError && _failing != null)
+        {
+            _il.Emit(OpCodes.Ldloc, _failing);
+            _il.Emit(OpCodes.Brfalse, skip);
+        }
+
+        if (defer.Error is { } binding && _exitValue != null)
+        {
+            var named = GetLocal(binding);
+            _boxedLocals.Remove(binding);
+            _il.Emit(OpCodes.Ldloca, _exitValue);
+            _il.Emit(OpCodes.Ldfld, FailableField(ReturnType, "Error"));
+            _il.Emit(OpCodes.Stloc, named);
+        }
+
+        EmitStatement(defer.Body);
+        _il.Append(skip);
     }
 
     /// <summary>The blocks of the finalization, at the end of the function; the outermost of them goes to the return.</summary>
@@ -1294,10 +1350,10 @@ internal sealed partial class BodyEmitter
         if (_catches.Count > 0) MarkEarlyLeave();
 
         // A `catch` in the value may have a `return` of its own.
-        var outer = _returnCleanup;
-        _returnCleanup = statement.Cleanup;
+        var (outer, outerThrows) = (_returnCleanup, _returnThrows);
+        (_returnCleanup, _returnThrows) = (statement.Cleanup, statement.Throws);
         try { EmitReturnStatement(statement); }
-        finally { _returnCleanup = outer; }
+        finally { (_returnCleanup, _returnThrows) = (outer, outerThrows); }
     }
 
     private void EmitReturnStatement(IrReturnStatement statement)
@@ -3012,7 +3068,7 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
             _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
             _il.Emit(OpCodes.Ldloc, result);
-            if (unary.Cleanup is { Length: > 0 } cleanup) EmitReturnThrough(cleanup);
+            if (unary.Cleanup is { Length: > 0 } cleanup) EmitReturnThrough(cleanup, isError: true);
             else EmitReturnValue();
         }
 

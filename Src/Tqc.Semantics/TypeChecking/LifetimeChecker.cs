@@ -93,6 +93,14 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                 }
                 return;
 
+            // It runs when the block is left, not here: what it deletes does not count for what comes next.
+            case IrDefer defer:
+            {
+                var copy = Copy(state);
+                VisitNode(defer.Body, ref copy);
+                return;
+            }
+
             case IrReturnStatement returnStatement:
                 if (returnStatement.ReturnValue != null) VisitNode(returnStatement.ReturnValue, ref state);
                 state = null;

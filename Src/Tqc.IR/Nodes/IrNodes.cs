@@ -65,6 +65,13 @@ public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStat
 
 /// <summary>`delete value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
 public record IrDelete(SourceLocation Location, IrExpression Operand) : IrStatement(Location);
+
+/// <summary>
+/// `defer body` / `errdefer (error) body`: an action that runs when the block is left, in the reverse order of the ones registered. Where it is written
+/// it does nothing: the type checker takes it out of the block and puts it in the exits that leave the block (as it does with the destruction of a
+/// variable), so the same node is what the backend runs there. `OnlyOnError`: only when the function leaves by an error.
+/// </summary>
+public record IrDefer(SourceLocation Location, IrStatement Body, bool OnlyOnError, IrLocal? Error) : IrStatement(Location);
 #endregion
 
 #region Expressions
