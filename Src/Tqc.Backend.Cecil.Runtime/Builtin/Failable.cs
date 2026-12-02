@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Tq.Builtin;
 
 /// <summary>`!void`: only the error.</summary>
+[TqRole(TqRoleKind.Failable)]
 public struct Failable
 {
     public Error? Error;
@@ -21,6 +22,7 @@ public struct Failable
 }
 
 /// <summary>`!T`: the value, or the error.</summary>
+[TqRole(TqRoleKind.FailableOf)]
 public struct Failable<T>
 {
     public T Value;

@@ -204,8 +204,8 @@ internal sealed partial class BodyEmitter
     {
         result = Core("System.Void");
 
-        if (type.FullName == "Tq.Failable") return true;
-        if (type is GenericInstanceType generic && generic.ElementType.FullName == "Tq.Failable`1")
+        if (type.FullName == _owner.Backend.Runtime.FailableName) return true;
+        if (type is GenericInstanceType generic && generic.ElementType.FullName == _owner.Backend.Runtime.FailableOfName)
         {
             result = generic.GenericArguments[0];
             return true;
@@ -365,7 +365,7 @@ internal sealed partial class BodyEmitter
 
     // ---- Arrays and slices
 
-    private static bool IsSlice(TypeReference? type, out GenericInstanceType slice) => ModuleEmitter.IsSlice(type, out slice);
+    private bool IsSlice(TypeReference? type, out GenericInstanceType slice) => _owner.IsSlice(type, out slice);
 
     private bool IsInlineArray(TypeReference? type, out (TypeReference Element, int Length) info)
     {
@@ -469,7 +469,7 @@ internal sealed partial class BodyEmitter
         if (view == null) return false;
 
         _il.Emit(OpCodes.Call, _owner.SliceMember(slice, "op_Implicit", 1, candidate => candidate.IsStatic
-            && candidate.ReturnType is GenericInstanceType { ElementType.FullName: "Tq.Slice`1" }
+            && candidate.ReturnType is GenericInstanceType { ElementType.FullName: var returned } && returned == _owner.Backend.Runtime.SliceName
             && (view == "T[]" ? candidate.Parameters[0].ParameterType is ArrayType
                 : candidate.Parameters[0].ParameterType is GenericInstanceType { ElementType.FullName: var parameter } && parameter == view)));
         return true;
@@ -610,7 +610,7 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Stloc, temp);
         _il.Emit(OpCodes.Ldloca, temp);
 
-        if (Emit(range, null) is GenericInstanceType { ElementType.FullName: "Tq.Range`1" } counted)
+        if (Emit(range, null) is GenericInstanceType { ElementType.FullName: var rangeName } counted && rangeName == _owner.Backend.Runtime.RangeName)
         {
             var part = new GenericInstanceMethod(_owner.SliceMember(slice, "Part", 1));
             part.GenericArguments.Add(counted.GenericArguments[0]);
@@ -1595,7 +1595,7 @@ internal sealed partial class BodyEmitter
                 return target;
             }
 
-            case GenericInstanceType { ElementType.FullName: "Tq.Failable`1" } failable:
+            case GenericInstanceType failable when failable.ElementType.FullName == _owner.Backend.Runtime.FailableOfName:
             {
                 var emitted = EmitValue(conversion.Expression, failable.GenericArguments[0]);
                 if (emitted.FullName == target.FullName) return target;
@@ -2869,7 +2869,7 @@ internal sealed partial class BodyEmitter
     /// <summary>The `Error` of a `Tq.Failable` or a `Tq.Failable<T>`.</summary>
     private CecilField FailableField(TypeReference failable, string name)
     {
-        var definition = failable.FullName == "Tq.Failable" ? _owner.Backend.Runtime.Failable : _owner.Backend.Runtime.FailableOf;
+        var definition = failable.FullName == _owner.Backend.Runtime.FailableName ? _owner.Backend.Runtime.Failable : _owner.Backend.Runtime.FailableOf;
         var field = definition.Fields.First(candidate => candidate.Name == name);
         // `Error` is a type of `Tq.Runtime`, which the signature of the field has to refer to from here.
         return new CecilField(field.Name, name == "Error" ? ErrorType : field.FieldType, failable);
@@ -2919,7 +2919,7 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Append(ok);
-        if (type.FullName == "Tq.Failable") return null;
+        if (type.FullName == _owner.Backend.Runtime.FailableName) return null;
 
         _il.Emit(OpCodes.Ldloca, failed);
         _il.Emit(OpCodes.Ldfld, FailableField(type, "Value"));
@@ -2930,7 +2930,7 @@ internal sealed partial class BodyEmitter
     private TypeReference? EmitIgnored(IrUnary unary)
     {
         var type = EmitValue(unary.Operand, null);
-        if (type.FullName == "Tq.Failable")
+        if (type.FullName == _owner.Backend.Runtime.FailableName)
         {
             _il.Emit(OpCodes.Pop);
             return null;
@@ -3065,7 +3065,7 @@ internal sealed partial class BodyEmitter
                 EmitValue(arguments[2], null);
                 _il.Emit(OpCodes.Conv_U);
 
-                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "SliceFromPtr");
+                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "sliceFromPtr");
                 var instance = new GenericInstanceMethod(_owner.Use(helper));
                 instance.GenericArguments.Add(Type(0));
                 _il.Emit(OpCodes.Call, instance);
@@ -3123,7 +3123,7 @@ internal sealed partial class BodyEmitter
 
             case UnsafeOperation.AlignOf:
             {
-                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "AlignOf");
+                var helper = _owner.Backend.Runtime.Unsafe.Methods.First(method => method.Name == "alignOf");
                 var instance = new GenericInstanceMethod(_owner.Use(helper));
                 instance.GenericArguments.Add(Type(0));
                 _il.Emit(OpCodes.Call, instance);

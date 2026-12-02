@@ -1,4 +1,5 @@
 using Mono.Cecil;
+using Tqc.Dotnet.Runtime;
 
 namespace Tqc.Backend.Cecil;
 
@@ -54,33 +55,28 @@ internal sealed class TqRuntimeAssembly
     public TypeDefinition Ops { get; }
     public Dictionary<string, MethodDefinition> OpsHelpers { get; } = [];
 
-    public TqRuntimeAssembly()
+    public TqRuntimeAssembly(ProcessedRuntime processed)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, Name + ".dll");
-        if (!File.Exists(path))
-            throw new BackendError($"'{Name}.dll' was not found next to the compiler (expected at '{path}')");
+        // In memory: the file stays free, and each build starts from the processed assembly as it was made.
+        Assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(processed.Assembly), new ReaderParameters { InMemory = true });
+        Manifest = processed.Manifest;
 
-        // In memory: the file stays free, and each build starts from it as it was compiled.
-        Assembly = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { InMemory = true });
+        Failable   = RoleType(TqRoleName.Failable);
+        FailableOf = RoleType(TqRoleName.FailableOf);
+        Error      = RoleType(TqRoleName.Error);
+        Slice      = RoleType(TqRoleName.Slice);
+        Range      = RoleType(TqRoleName.Range);
+        Ops        = RoleType(TqRoleName.Ops);
 
-        Failable   = Require("Tq.Builtin", "Failable");
-        FailableOf = Require("Tq.Builtin","Failable`1");
-        Error      = Require("Tq.Builtin","Error");
-        Slice      = Require("Tq.Builtin","Slice`1");
-        Range      = Require("Tq.Builtin","Range`1");
-        Ops        = Require("Tq.Builtin","Ops");
-        
-        Unsafe  = Require("Tq.Std.Memory.Unsafe","Unsafe");
-        UnsafeAt = Unsafe.Methods.FirstOrDefault(method => method.Name == "At" && method.IsStatic && method.Parameters.Count == 3)
-                   ?? throw new BackendError($"The method '{Unsafe.FullName}.At' was not found in '{path}'");
-        
-        var formatter = Require("Tq", "TqFormatter");
+        UnsafeAt = RoleMethod(TqRoleName.ElementAt);
+        Unsafe = UnsafeAt.DeclaringType;
 
-        FormatterFormatObject = Formatter("Format", "System.Object");
-        FormatterFormatBool = Formatter("Format", "System.Boolean");
-        FormatterFormatNullableBool = Formatter("Format", "System.Nullable`1<System.Boolean>");
-        FormatterFormatArray = Formatter("Format", "T[]");
-        FormatterFormatValue = Formatter("FormatValue", "T");
+        var formatter = RoleType(TqRoleName.Formatter);
+        FormatterFormatObject = RoleMethod(TqRoleName.FormatObject);
+        FormatterFormatBool = RoleMethod(TqRoleName.FormatBool);
+        FormatterFormatNullableBool = RoleMethod(TqRoleName.FormatNullableBool);
+        FormatterFormatArray = RoleMethod(TqRoleName.FormatArray);
+        FormatterFormatValue = RoleMethod(TqRoleName.FormatValue);
 
         foreach (var method in formatter.Methods)
         {
@@ -89,16 +85,36 @@ internal sealed class TqRuntimeAssembly
                 && parameter.GenericArguments[0].IsGenericParameter)
                 FormatterMethods[parameter.ElementType.FullName] = method;
         }
-        
-        return;
-        
-        MethodDefinition Formatter(string name, string parameter) =>
-            formatter.Methods.FirstOrDefault(method => method.Name == name && method.IsStatic && method.Parameters.Count == 1
-                                                       && method.Parameters[0].ParameterType.FullName == parameter)
-            ?? throw new BackendError($"The method '{formatter.FullName}.{name}({parameter})' was not found in '{path}'");
-
-        TypeDefinition Require(string nmsp, string type) =>
-            Assembly.MainModule.GetType(nmsp, type)
-            ?? throw new BackendError($"The type '{nmsp}.{type}' was not found in '{path}'");
     }
+
+    /// <summary>What the processed assembly knows of its members: the roles, the linkage, what Tq does not see.</summary>
+    public RuntimeManifest Manifest { get; }
+
+    // The names of the types by what they are for, so that the code that emits does not have the name of any of them.
+    public string FailableName => Failable.FullName;
+    public string FailableOfName => FailableOf.FullName;
+    public string SliceName => Slice.FullName;
+    public string RangeName => Range.FullName;
+
+    private TypeDefinition RoleType(string role)
+    {
+        var name = Manifest.RoleOf(role) ?? throw new BackendError($"No type of '{Name}' has the role '{role}'");
+        return Assembly.MainModule.GetType(name) ?? throw new BackendError($"The type '{name}' (role '{role}') was not found in '{Name}'");
+    }
+
+    private MethodDefinition RoleMethod(string role)
+    {
+        var name = Manifest.RoleOf(role) ?? throw new BackendError($"No method of '{Name}' has the role '{role}'");
+        return Assembly.MainModule.GetTypes().SelectMany(type => type.Methods).FirstOrDefault(method => method.FullName == name)
+               ?? throw new BackendError($"The method '{name}' (role '{role}') was not found in '{Name}'");
+    }
+}
+
+/// <summary>The names of <c>Tq.TqRoleKind</c>, which is not in the final assembly.</summary>
+internal static class TqRoleName
+{
+    public const string Failable = nameof(Failable), FailableOf = nameof(FailableOf), Error = nameof(Error), Slice = nameof(Slice),
+        Range = nameof(Range), Ops = nameof(Ops), Formatter = nameof(Formatter), FormatObject = nameof(FormatObject),
+        FormatBool = nameof(FormatBool), FormatNullableBool = nameof(FormatNullableBool), FormatArray = nameof(FormatArray),
+        FormatValue = nameof(FormatValue), ElementAt = nameof(ElementAt);
 }

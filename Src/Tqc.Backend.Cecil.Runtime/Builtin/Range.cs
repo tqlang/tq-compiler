@@ -9,6 +9,7 @@ namespace Tq.Builtin;
 /// What `start..end:step` is: `Start`, then `Step` more each time, while `End` is not reached (it is not part of the
 /// range). A negative step goes down. Without an end it goes on up to the last value that `T` has in its direction.
 /// </summary>
+[TqRole(TqRoleKind.Range)]
 public readonly struct Range<T> : IEnumerable<T> where T : IBinaryInteger<T>, IMinMaxValue<T>
 {
     public readonly T Start;

@@ -3,8 +3,9 @@ using TextWriter = Tq.Std.Io.TextWriter;
 
 namespace Tq.Std.Fmt;
 
+[TqProtocol]
 public interface Formattable<in T>
 {
     [TqFunction("format")]
-    public void Format(Ref<TextWriter> writer, T value, FormatSpec spec);
+    public void Format(Ref<TextWriter> writer, FormatSpec spec);
 }

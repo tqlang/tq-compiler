@@ -15,6 +15,7 @@ internal sealed class SliceDebugView<T>(Slice<T> slice)
 
 [DebuggerDisplay("len = {Length}")]
 [DebuggerTypeProxy(typeof(SliceDebugView<>))]
+[TqRole(TqRoleKind.Slice)]
 public readonly unsafe struct Slice<T>
 {
     private readonly Memory<T> _memory;

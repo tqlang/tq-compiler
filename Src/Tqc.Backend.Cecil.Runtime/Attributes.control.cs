@@ -8,7 +8,7 @@ namespace Tq;
 /// removed from the final namespace.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public class TqInlineAttribute() : Attribute;
+public class TqInlineAttribute() : TqMetaAttribute;
 
 
 /// <summary>
@@ -16,4 +16,4 @@ public class TqInlineAttribute() : Attribute;
 /// of the function.
 /// </summary>
 [AttributeUsage(AttributeTargets.Parameter)]
-public class TqReturnValueAttribute() : Attribute;
+public class TqReturnValueAttribute() : TqMetaAttribute;

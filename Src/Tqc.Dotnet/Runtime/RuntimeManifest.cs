@@ -1,0 +1,45 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Tqc.Dotnet.Runtime;
+
+/// <summary>
+/// What the preprocessor learned of `Tq.Runtime.dll` and the final assembly no longer says (the attributes are gone from it):
+/// what each member is for, which ones link weakly and which ones Tq does not see. The members are named by the `FullName` that
+/// Cecil gives them in the processed assembly.
+/// </summary>
+public sealed class RuntimeManifest
+{
+    /// <summary>The role (`Tq.TqRoleKind`) of a type or a method, by the name of the member.</summary>
+    public Dictionary<string, string> Roles { get; set; } = [];
+
+    /// <summary>The members with weak linkage; any other one links strongly.</summary>
+    public List<string> Weak { get; set; } = [];
+
+    /// <summary>
+    /// The types and members that Tq does not see: the ones that have no attribute that says what they are in Tq. They are
+    /// still in the assembly, because the compiler and the code it generates use some of them.
+    /// </summary>
+    public List<string> Hidden { get; set; } = [];
+
+    /// <summary>The types that were left out of the final assembly, for who is looking for them.</summary>
+    public List<string> Erased { get; set; } = [];
+
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Options);
+
+    public static RuntimeManifest FromJson(string json) =>
+        JsonSerializer.Deserialize<RuntimeManifest>(json, Options) ?? throw new InvalidDataException("The manifest of the runtime is empty");
+
+    private HashSet<string>? _weak, _hidden;
+
+    public bool IsWeak(string id) => (_weak ??= [..Weak]).Contains(id);
+    public bool IsHidden(string id) => (_hidden ??= [..Hidden]).Contains(id);
+
+    /// <summary>The name that the member has in the processed assembly, or null if no member has the role.</summary>
+    public string? RoleOf(string role) => Roles.GetValueOrDefault(role);
+}
+
+/// <summary>A problem that the preprocessor found in the runtime: it is a bug of the runtime, not of the program being compiled.</summary>
+public sealed class RuntimeProcessingException(string message) : Exception(message);

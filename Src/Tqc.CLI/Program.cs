@@ -153,7 +153,7 @@ static class Program
         if (!diagnostics.HasErrors && manifest.Project.Target == "dotnet")
         {
             var outDirectory = Path.Combine(Path.GetDirectoryName(manifestFile)!, manifest.OutDirectory ?? ".tq-out");
-            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics, bundledAssemblies);
+            EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics, bundledAssemblies, cache);
         }
 
         PrintDiagnostics(diagnostics);
@@ -177,10 +177,11 @@ static class Program
         string outDirectory,
         bool debug,
         DiagnosticBag diagnostics,
-        IEnumerable<string> bundledAssemblies
+        IEnumerable<string> bundledAssemblies,
+        CacheDirectory? cache = null
     )
     {
-        var backend = new CecilBackend(diagnostics) { Debuggable = debug };
+        var backend = new CecilBackend(diagnostics) { Debuggable = debug, Cache = cache };
         foreach (var dotnetModule in dotnetModules) backend.AddDotnetModule(dotnetModule);
         foreach (var (module, name) in modules) backend.Emit(module, name, isEntry: name == root);
 

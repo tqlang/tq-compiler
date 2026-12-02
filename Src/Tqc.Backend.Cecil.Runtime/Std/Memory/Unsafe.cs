@@ -37,6 +37,7 @@ public static unsafe class Unsafe
     /// a field, so a `Slice&lt;T&gt;` does not have to be made for each access. An index outside the array is an `IndexOutOfRangeException`, as in a slice.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [TqRole(TqRoleKind.ElementAt)]
     public static ref T At<T>(T* pointer, int index, int length) where T : unmanaged
     {
         if ((uint)index >= (uint)length) ThrowIndexOutOfRange();

@@ -73,8 +73,8 @@ func touch(bool result) bool {
 @public func testIs() {
     Test.newTestUnit("Builtins - is - a value is of a type")
     {
-        let *Object plain = new Object()
-        let *Object args = new EventArgs()
+        let *opaque plain = new Object()
+        let *opaque args = new EventArgs()
 
         Test.assert(plain is Object, true)
         Test.assert(plain is EventArgs, false)
@@ -84,18 +84,18 @@ func touch(bool result) bool {
 
     Test.newTestUnit("Builtins - is - null is not of any type")
     {
-        let ?*Object nothing = null
+        let ?*opaque nothing = null
         Test.assert(nothing is Object, false)
     }
 
     Test.newTestUnit("Builtins - is - a name takes the value as the type")
     {
-        let *Object args = new EventArgs()
+        let *opaque args = new EventArgs()
         let bool matched = args is EventArgs typed
         Test.assert(matched, true)
-        Test.assert((typed as *Object) == args, true)
+        Test.assert((typed as *opaque) == args, true)
 
-        let *Object plain = new Object()
+        let *opaque plain = new Object()
         let bool unmatched = plain is EventArgs other
         Test.assert(unmatched, false)
         Test.assert(other is Object, false)
@@ -103,31 +103,31 @@ func touch(bool result) bool {
 
     Test.newTestUnit("Builtins - is - in a condition, with and")
     {
-        let *Object args = new EventArgs()
+        let *opaque args = new EventArgs()
         let i32 result = 0
-        if (args is EventArgs found and (found as *Object) == args) result = 1
+        if (args is EventArgs found and (found as *opaque) == args) result = 1
         else result = 2
         Test.assert(result, 1)
 
-        let *Object plain = new Object()
+        let *opaque plain = new Object()
         let i32 other = 0
-        if (plain is EventArgs unused and (unused as *Object) == plain) other = 1
+        if (plain is EventArgs unused and (unused as *opaque) == plain) other = 1
         else other = 2
         Test.assert(other, 2)
     }
 
     Test.newTestUnit("Builtins - is - at the level of ==")
     {
-        let *Object args = new EventArgs()
+        let *opaque args = new EventArgs()
         Test.assert(args is EventArgs == true, true)
         Test.assert(args is Object and args is EventArgs, true)
     }
 
     Test.newTestUnit("Builtins - is not - the opposite of is")
     {
-        let *Object plain = new Object()
-        let *Object args = new EventArgs()
-        let ?*Object nothing = null
+        let *opaque plain = new Object()
+        let *opaque args = new EventArgs()
+        let ?*opaque nothing = null
 
         Test.assert(plain is not EventArgs, true)
         Test.assert(args is not EventArgs, false)
@@ -139,14 +139,14 @@ func touch(bool result) bool {
 
     Test.newTestUnit("Builtins - is not - a name is the value as the type, usable after the test")
     {
-        let *Object args = new EventArgs()
+        let *opaque args = new EventArgs()
         let i32 result = 0
         if (args is not EventArgs typed) result = 1
         else result = 2
         Test.assert(result, 2)
-        Test.assert((typed as *Object) == args, true)
+        Test.assert((typed as *opaque) == args, true)
 
-        let *Object plain = new Object()
+        let *opaque plain = new Object()
         let i32 early = 0
         if (plain is not EventArgs other) early = 1
         Test.assert(early, 1)

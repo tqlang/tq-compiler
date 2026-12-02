@@ -8,20 +8,25 @@ using TqStringBuilder = Tq.Std.Fmt.StringBuilder;
 
 namespace Tq;
 
+[TqRole(TqRoleKind.Formatter)]
 public sealed class TqFormatter : IFormatProvider, ICustomFormatter
 {
     public static readonly TqFormatter Instance = new();
     
     public object? GetFormat(Type? formatType) => formatType == typeof(ICustomFormatter) ? this : null;
     
+    [TqRole(TqRoleKind.FormatObject)]
     public static string Format(object? value) => Instance.Format(null, value, Instance);
     
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [TqRole(TqRoleKind.FormatBool)]
     public static string Format(bool value) => value ? "true" : "false";
     
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [TqRole(TqRoleKind.FormatNullableBool)]
     public static string Format(bool? value) => value.GetValueOrDefault() ? "true" : (value.HasValue ? "false" : string.Empty);
 
+    [TqRole(TqRoleKind.FormatValue)]
     public static string FormatValue<T>(T value)
     {
         if (typeof(T) == typeof(bool)) return Format(Unsafe.As<T, bool>(ref value));
@@ -33,6 +38,7 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
         return value?.ToString() ?? string.Empty;
     }
 
+    [TqRole(TqRoleKind.FormatArray)]
     public static string Format<T>(T[] array) => FormatSpan(new ReadOnlySpan<T>(array));
     public static string Format<T>(Span<T> span) => FormatSpan(span);
     public static string Format<T>(Memory<T> mem) => FormatSpan(mem.Span);
@@ -43,7 +49,7 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
     public static string Format<T>(Formattable<T> formattable, FormatSpec formatSpec)
     {
         var builder = new TqStringBuilder();
-        formattable.Format(builder.AsRef<TextWriter>(), (T)formattable, formatSpec);
+        formattable.Format(builder.AsRef<TextWriter>(), formatSpec);
         return builder.toOwnedString();
     }
     

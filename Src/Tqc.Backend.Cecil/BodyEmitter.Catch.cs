@@ -14,7 +14,7 @@ internal sealed partial class BodyEmitter
         var error = _il.Create(OpCodes.Nop);
         var done = _il.Create(OpCodes.Nop);
 
-        var valueType = type.FullName == "Tq.Failable" ? null : ((GenericInstanceType)type).GenericArguments[0];
+        var valueType = type.FullName == _owner.Backend.Runtime.FailableName ? null : ((GenericInstanceType)type).GenericArguments[0];
         var result = discard || valueType == null ? null : NewTemp(valueType);
 
         _il.Emit(OpCodes.Stloc, failable);
