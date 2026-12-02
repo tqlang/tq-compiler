@@ -7,7 +7,7 @@ from Std import { Test }
         Test.assert(a, 'a')
         Test.assert(a as u32, 97 as u32)
         Test.assert('\n' as u32, 10 as u32)
-        Test.assert('\'' as u32, 39 as u32)
+        Test.assert(''' as u32, 39 as u32)
         Test.assert('\u{1F600}' as u32, 128512 as u32)
         Test.assert(a == 'a', true)
         Test.assert(a != 'b', true)
@@ -36,7 +36,7 @@ from Std import { Test }
     Test.newTestUnit("Builtins - char - a single quote needs no escape inside a string")
     {
         let string text = "it's"
-        Test.assert(text[2], '\'')
-        Test.assert(text, "it\'s")
+        Test.assert(text[2], ''')
+        Test.assert(text, "it's")
     }
 }
