@@ -1,0 +1,35 @@
+# Natural integers
+@public func compare([]int a, []int b) bool => __compare_impl__(int, a, b)
+@public func compare([]uint a, []uint b) bool => __compare_impl__(uint, a, b)
+@public func compare([]iptr a, []iptr b) bool => __compare_impl__(iptr, a, b)
+@public func compare([]uptr a, []uptr b) bool => __compare_impl__(uptr, a, b)
+
+# Sized integers
+@public func compare([]i8 a, []i8 b) bool => __compare_impl__(i8, a, b)
+@public func compare([]u8 a, []u8 b) bool => __compare_impl__(u8, a, b)
+@public func compare([]i16 a, []i16 b) bool => __compare_impl__(i16, a, b)
+@public func compare([]u16 a, []u16 b) bool => __compare_impl__(u16, a, b)
+@public func compare([]i32 a, []i32 b) bool => __compare_impl__(i32, a, b)
+@public func compare([]u32 a, []u32 b) bool => __compare_impl__(u32, a, b)
+@public func compare([]i64 a, []i64 b) bool => __compare_impl__(i64, a, b)
+@public func compare([]u64 a, []u64 b) bool => __compare_impl__(u64, a, b)
+@public func compare([]i128 a, []i128 b) bool => __compare_impl__(i128, a, b)
+@public func compare([]u128 a, []u128 b) bool => __compare_impl__(u128, a, b)
+
+# Misc
+@public func compare([]bool a, []bool b) bool => __compare_impl__(bool, a, b)
+@public func compare([]char a, []char b) bool => __compare_impl__(char, a, b)
+@public func compare([]string a, []string b) bool => __compare_impl__(string, a, b)
+@public func compare([]*opaque a, []*opaque b) bool => __compare_impl__(*opaque, a, b)
+
+# Generic
+@public func compare(type T, []T a, []T b) bool => __compare_impl__(T, a, b)
+
+func __compare_impl__(type T, []T a, []T b) bool {
+    if (a.len != b.len) return false
+    
+	while (let i = 0 : i < a.len : i++)
+	    if (a[i] != b[i]) return false
+	
+    return true
+}

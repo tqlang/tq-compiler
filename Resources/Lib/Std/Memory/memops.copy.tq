@@ -1,0 +1,32 @@
+# Natural integers
+@public func copy([]int source, []int target) => __copy_impl__(int, source, target)
+@public func copy([]uint source, []uint target) => __copy_impl__(uint, source, target)
+@public func copy([]iptr source, []iptr target) => __copy_impl__(iptr, source, target)
+@public func copy([]uptr source, []uptr target) => __copy_impl__(uptr, source, target)
+
+# Sized integers
+@public func copy([]i8 source, []i8 target) => __copy_impl__(i8, source, target)
+@public func copy([]u8 source, []u8 target) => __copy_impl__(u8, source, target)
+@public func copy([]i16 source, []i16 target) => __copy_impl__(i16, source, target)
+@public func copy([]u16 source, []u16 target) => __copy_impl__(u16, source, target)
+@public func copy([]i32 source, []i32 target) => __copy_impl__(i32, source, target)
+@public func copy([]u32 source, []u32 target) => __copy_impl__(u32, source, target)
+@public func copy([]i64 source, []i64 target) => __copy_impl__(i64, source, target)
+@public func copy([]u64 source, []u64 target) => __copy_impl__(u64, source, target)
+@public func copy([]i128 source, []i128 target) => __copy_impl__(i128, source, target)
+@public func copy([]u128 source, []u128 target) => __copy_impl__(u128, source, target)
+
+# Misc
+@public func copy([]bool source, []bool target) => __copy_impl__(bool, source, target)
+@public func copy([]char source, []char target) => __copy_impl__(char, source, target)
+@public func copy([]string source, []string target) => __copy_impl__(string, source, target)
+@public func copy([]*opaque source, []*opaque target) => __copy_impl__(*opaque, source, target)
+
+# Generic
+@public func copy(type T, []T source, []T target) => __copy_impl__(T, source, target)
+
+
+func __copy_impl__(type T, []T source, []T target) {
+    if (source.len != target.len) return
+    while (let i = 0 : i < source.len : i++) target[i] = source[i]
+}

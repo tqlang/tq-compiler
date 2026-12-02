@@ -1,4 +1,5 @@
 from Dotnet.System.Collections.Generic import { List }
+from Std.Memory import
 
 @public struct DynamicArray(type T) {
 
@@ -17,4 +18,11 @@ from Dotnet.System.Collections.Generic import { List }
 
 	@public func removeAt(int index) => _list.RemoveAt(index)
 
+
+	@public func toOwnedArray() []T {
+		let array = alloc(T, len as uint, 32)
+		_list.CopyTo(array)
+		_list.Clear()
+		return array
+	}
 }

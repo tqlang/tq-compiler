@@ -1,0 +1,31 @@
+# Natural integers
+@public func fill([]int slice, int value) => __fill_impl__(int, slice, value)
+@public func fill([]uint slice, uint value) => __fill_impl__(uint, slice, value)
+@public func fill([]iptr slice, iptr value) => __fill_impl__(iptr, slice, value)
+@public func fill([]uptr slice, uptr value) => __fill_impl__(uptr, slice, value)
+
+# Sized integers
+@public func fill([]i8 slice, i8 value) => __fill_impl__(i8, slice, value)
+@public func fill([]u8 slice, u8 value) => __fill_impl__(u8, slice, value)
+@public func fill([]i16 slice, i16 value) => __fill_impl__(i16, slice, value)
+@public func fill([]u16 slice, u16 value) => __fill_impl__(u16, slice, value)
+@public func fill([]i32 slice, i32 value) => __fill_impl__(i32, slice, value)
+@public func fill([]u32 slice, u32 value) => __fill_impl__(u32, slice, value)
+@public func fill([]i64 slice, i64 value) => __fill_impl__(i64, slice, value)
+@public func fill([]u64 slice, u64 value) => __fill_impl__(u64, slice, value)
+@public func fill([]i128 slice, i128 value) => __fill_impl__(i128, slice, value)
+@public func fill([]u128 slice, u128 value) => __fill_impl__(u128, slice, value)
+
+# Misc
+@public func fill([]bool slice, bool value) => __fill_impl__(bool, slice, value)
+@public func fill([]char slice, char value) => __fill_impl__(char, slice, value)
+@public func fill([]string slice, string value) => __fill_impl__(string, slice, value)
+@public func fill([]*opaque slice, *opaque value) => __fill_impl__(*opaque, slice, value)
+
+# Generic
+@public func fill(type T, []T slice, T value) => __fill_impl__(T, slice, value)
+
+
+func __fill_impl__(type T, []T slice, T value) {
+	while (let i = 0 : i < slice.len : i++) slice[i] = value
+}

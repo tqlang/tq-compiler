@@ -1,0 +1,22 @@
+from Dotnet.System.Collections.Generic import { HashSet as CsHashSet }
+
+@public struct HashSet(type T) {
+
+	let *CsHashSet(T) _set
+
+	@public constructor() {
+		_set = new CsHashSet(T)()
+	}
+
+	@public constructor(int capacity) {
+		_set = new CsHashSet(T)(capacity)
+	}
+
+	@public let int len => _set.Count
+
+	@public func hasKey(T value) bool => _set.Contains(value)
+	@public func put(T value) bool => _set.Add(value)
+	@public func remove(T value) =>_set.Remove(value)
+
+	@public func clear() => _set.Clear()
+}
