@@ -1,5 +1,5 @@
 from Std import { Test }
-from Dotnet.System import { Object, EventArgs }
+from Dotnet.System import { EventArgs }
 from Dotnet.System.ComponentModel import { Component }
 
 # The destructor of a type is the Dispose of the IDisposable that the type implements. It is called by `delete`, and by the compiler where a
@@ -30,7 +30,7 @@ struct Tally {
 }
 
 # The destructor of Component (Dispose) raises its Disposed event.
-func onDestroyed(*Object sender, *EventArgs args) { destroyed = destroyed + 1 }
+func onDestroyed(*opaque sender, *EventArgs args) { destroyed = destroyed + 1 }
 
 func endOfFunction(int amount) {
     let value = new Tally()

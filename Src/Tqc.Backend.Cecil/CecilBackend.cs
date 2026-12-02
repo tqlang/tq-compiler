@@ -110,6 +110,8 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
 
         foreach (var (assembly, name, isEntry) in _emitted)
         {
+            VerifyImports(assembly.MainModule);
+            
             // The `.pdb` (portable) is next to the `.dll`: where each statement is, the variables and the blocks where they are valid.
             assembly.Write(Path.Combine(directory, name + ".dll"),
                 new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new PortablePdbWriterProvider() });
@@ -117,6 +119,31 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
         }
 
         _runtime?.Assembly.Write(Path.Combine(directory, TqRuntimeAssembly.Name + ".dll"));
+    }
+    
+    static void VerifyImports(ModuleDefinition module)
+    {
+        static IEnumerable<TypeReference> Walk(TypeReference t)
+        {
+            yield return t;
+            if (t is TypeSpecification spec) foreach (var x in Walk(spec.ElementType)) yield return x;
+            if (t is GenericInstanceType g) foreach (var a in g.GenericArguments) foreach (var x in Walk(a)) yield return x;
+        }
+
+        foreach (var type in module.GetTypes())
+        foreach (var method in type.Methods.Where(m => m.HasBody))
+        {
+            foreach (var v in method.Body.Variables)
+            foreach (var t in Walk(v.VariableType))
+                if (t is not GenericParameter && t.Module != module)
+                    Console.Error.WriteLine($"{method.FullName}: local {v.Index} usa {t.FullName} de outro módulo");
+
+            foreach (var i in method.Body.Instructions)
+                if (i.Operand is TypeReference tr)
+                    foreach (var t in Walk(tr))
+                        if (t is not GenericParameter && t.Module != module)
+                            Console.Error.WriteLine($"{method.FullName}: IL_{i.Offset:x4} {i.OpCode} usa {t.FullName} de outro módulo");
+        }
     }
 
     /// <summary>What `dotnet Name.dll` needs to know to start the program.</summary>

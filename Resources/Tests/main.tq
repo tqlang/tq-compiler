@@ -57,6 +57,7 @@ from Tests import {
     Interop.testDelegates()
     Interop.testSpans()
     Interop.testUnsafePtr()
+    Interop.testOpaque()
     Interop.testForEnumerable()
 
     StdLib.testTypeNamespace()

@@ -499,10 +499,10 @@ internal sealed partial class TypeChecker
                 return (visited, null);
 
             // A struct by value that is a variable: a reference to it (the backend checks that it is of a hierarchy).
-            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsReference(referred) && operand is IrReference { Reference: LocalReference or ParameterReference }:
+            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsHandle(referred) && operand is IrReference { Reference: LocalReference or ParameterReference }:
                 return (visited, CompilerStd.Types.RefOf(structType));
 
-            case StructTypeReference { Struct: var referred } when StructSemantics.IsReference(referred):
+            case StructTypeReference { Struct: var referred } when StructSemantics.IsHandle(referred):
                 Error($"'{TypeFormatter.Format(TypeOf(operand)!)}' already is a reference: '&' takes an array, or a variable of a struct by value", addressOf.Location);
                 return (visited, null);
 

@@ -155,6 +155,7 @@ internal sealed partial class BodyEmitter
         }
 
         DiscardBeforeEarlyLeaves();
+        ImportBody();
         CheckProtectedBlocks();
         EmitStackBlocks();
         FinishDebugInformation();
@@ -4865,11 +4866,12 @@ internal sealed partial class BodyEmitter
             case TqProperty property when _owner.Backend.BackingFields.TryGetValue(property, out var backing):
                 return FieldTarget(_owner.Use(backing), backing.IsStatic, backing.FieldType, backing.DeclaringType, null);
 
-            case DotnetField dotnetField when !dotnetField.IsConstant:
+            case DotnetField { IsConstant: false } dotnetField:
             {
                 var reference = _owner.Module.ImportReference(dotnetField.Reference);
                 var host = dotnetField.IsStatic ? null : HostOf(baseExpr);
                 if (host != null) reference = OnHost(reference, host);
+                
                 return FieldTarget(
                     reference,
                     dotnetField.IsStatic,
@@ -4911,7 +4913,13 @@ internal sealed partial class BodyEmitter
     private Target FieldTarget(CecilField field, bool isStatic, TypeReference type, TypeReference declaring, IrExpression? baseExpr)
     {
         if (isStatic)
-            return new Target(type, 0, () => { }, () => _il.Emit(OpCodes.Stsfld, field), () => _il.Emit(OpCodes.Ldsfld, field));
+            return new Target(
+                type,
+                0,
+                () => { },
+                () => _il.Emit(OpCodes.Stsfld, field),
+                () => _il.Emit(OpCodes.Ldsfld, field)
+            );
 
         return new Target(
             type,
@@ -4920,5 +4928,63 @@ internal sealed partial class BodyEmitter
             () => _il.Emit(OpCodes.Stfld, field),
             () => _il.Emit(OpCodes.Ldfld, field)
         );
+    }
+    
+    private void ImportBody()
+    {
+        var body = _method.Body;
+
+        foreach (var variable in body.Variables)
+            variable.VariableType = Imported(variable.VariableType);
+
+        foreach (var handler in body.ExceptionHandlers)
+            if (handler.CatchType != null) handler.CatchType = Imported(handler.CatchType);
+
+        foreach (var instruction in body.Instructions)
+        {
+            instruction.Operand = instruction.Operand switch
+            {
+                TypeReference type                              => Imported(type),
+                CecilField field and not FieldDefinition    => ImportMember(field),
+                MethodReference method and not MethodDefinition => ImportMember(method),
+                var other                                       => other,
+            };
+        }
+    }
+
+    private CecilField ImportMember(CecilField field)
+    {
+        if (field.DeclaringType.Module == _target && field.FieldType.Module == _target) return field;
+
+        var declaring = Imported(field.DeclaringType);
+        var copy = new CecilField(field.Name, Imported(field.FieldType), declaring);
+        return _target.ImportReference(copy);
+    }
+
+    private MethodReference ImportMember(MethodReference method)
+    {
+        if (method is GenericInstanceMethod instance)
+        {
+            var element = ImportMember(instance.ElementMethod);
+            var result = new GenericInstanceMethod(element);
+            foreach (var argument in instance.GenericArguments) result.GenericArguments.Add(Imported(argument));
+            return result;
+        }
+
+        var declaring = Imported(method.DeclaringType);
+        var copy = new MethodReference(method.Name, Imported(method.ReturnType), declaring)
+        {
+            HasThis           = method.HasThis,
+            ExplicitThis      = method.ExplicitThis,
+            CallingConvention = method.CallingConvention,
+        };
+
+        foreach (var parameter in method.Parameters)
+            copy.Parameters.Add(new ParameterDefinition(Imported(parameter.ParameterType)));
+
+        foreach (var generic in method.GenericParameters)
+            copy.GenericParameters.Add(new GenericParameter(generic.Name, copy));
+
+        return copy;
     }
 }

@@ -382,9 +382,6 @@ internal sealed partial class ModuleEmitter
         if (ReferenceEquals(structure, std.String)) return Core("System.String");
         if (ReferenceEquals(structure, std.Error)) return _module.ImportReference(_backend.Runtime.Error);
 
-        // `anytype` takes anything: in .NET, an object.
-        if (ReferenceEquals(structure, std.AnyType)) return Core("System.Object");
-
         // `type` is what a generic function is given first; it is a generic argument of the method, not a value.
         if (ReferenceEquals(structure, std.Type))
             return Unsupported("The type 'type' (it exists only while compiling: a parameter of it makes the function generic, and anything else of it is a value that .NET does not have)", location);
@@ -482,6 +479,10 @@ internal sealed partial class ModuleEmitter
         // `*T`: a class is already a reference; a value is a managed pointer, which only parameters and results can be.
         if (ReferenceEquals(definition, std.Ref))
         {
+            // `*opaque` is the `object` of .NET (`UnsafePtr(opaque)` is the `void*`).
+            if (TypeExpressions.Raw(only) is StructTypeReference { Struct: var opaquePointee } && ReferenceEquals(opaquePointee, std.Opaque))
+                return Core("System.Object");
+
             var referred = MapExpression(only);
 
             // A struct of a hierarchy is referred to through its interface, which a derived struct also implements.

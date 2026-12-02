@@ -23,7 +23,7 @@ struct VeryBroken extends Broken { }
 
 struct Empty extends error { }
 
-func broken(i32 value) *Broken {
+func broken(i32 value) Broken {
     let made = new Broken()
     made.value = value
     return made
@@ -41,7 +41,7 @@ func forgeNothing(bool fails) !void {
 }
 
 # The value of the error, to see which one arrived.
-func valueOf(*error failure) i32 => match failure {
+func valueOf(error failure) i32 => match failure {
     case Broken it => it.value
     default => -1
 }

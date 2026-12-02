@@ -54,6 +54,7 @@ internal static class TypeFormatter
             case StructTypeReference { Struct: var structure } when structure == types.String: return "string";
             case StructTypeReference { Struct: var structure } when structure == types.Error: return "error";
             case StructTypeReference { Struct: var structure } when structure == types.Void: return "void";
+            case StructTypeReference { Struct: var structure } when structure == types.Opaque: return "opaque";
             case StructTypeReference { Struct: var structure } when structure == types.AnyType: return "anytype";
             case StructTypeReference { Struct: var structure } when structure == types.Type: return "type";
 

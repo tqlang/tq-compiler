@@ -482,6 +482,12 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `UnsafePtr(Opaque)`, `T**` é `UnsafePtr(UnsafePtr(T))`); `ref`/`out`/`in` continuam `Ref(T)`. No backend é `T*` do IL. O único valor
   que o Tq escreve é `null` (o ponteiro 0, em qualquer posição de argumento, atribuição ou declaração); nenhum outro literal converte, e `Ref(T)`
   e fatias nunca convertem para ele nem ele para elas. Desreferenciar, indexar e converter serão funções intrínsecas, ainda não feitas.
+- `opaque` (`StdTypes.Opaque`) só existe por referência: `*opaque` é o `object` do .NET (o `System.Object` de um parâmetro, retorno ou
+  campo é importado como ele) e `UnsafePtr(opaque)` é o `void*`; são tipos diferentes, e a conversão explícita entre eles (por `GCHandle`) ainda não foi feita. `opaque` sem `*`
+  (variável, parâmetro, `[]opaque`, `?opaque`) é erro de compilação. Toda referência vai para `*opaque` sem conversão (classe, `*S` de
+  protocolo ou interface, `string`, `error`) e volta com `as`; um valor (`5`, uma struct por valor) não vai. O `Object` importado de
+  `Dotnet.System` continua existindo para os membros estáticos (`Object.ReferenceEquals`). `anytype` não vira mais `object`: ele só
+  vale em tempo de compilação (parâmetros de funções intrínsecas), e quem precisava de "qualquer fatia" escreve `func f(type T, []T x)`.
 - ABI do alvo (`TargetAbi`, em `Tqc.IR/Targets`): o backend responde os tamanhos que a linguagem não escreve: bits do `byte`, de `int/uint` e de
   `iptr/uptr`, cada um como lista de candidatos (`CecilBackend.Abi`: `int` = {32}, `iptr` = {32, 64}). O CLI escolhe o backend pelo `target` do `[project]`
   (o que vem antes do primeiro `-`; backend desconhecido dá `TargetAbi.Unknown`, sem nenhuma relação) e entrega ao analisador (`SemanticAnalyser.TypeCheck`
@@ -540,7 +546,7 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   não deixa nada). Nenhum é função: são intrinsics da IR (`UnaryOperator.Try/Ignored/Unwrap`) e o backend lê os campos de `Tq.Failable<T>`
   (`Error`, `Value`) direto.
 - `x catch { ... }` e `x catch(err) { ... }` (`CatchExpressionNode` → `IrCatch`): dá o `T` de um `!T`; o bloco só roda se houve erro, e `err`
-  (`*error`) existe só dentro dele. `break valor` dá o valor do `catch` mais próximo e sai do bloco; `break` sem valor continua sendo o
+  (`error`) existe só dentro dele. `break valor` dá o valor do `catch` mais próximo e sai do bloco; `break` sem valor continua sendo o
   do laço, e `return` sai da função. Se o valor é usado, o fim do bloco não pode ser alcançável. Ele pode ser alcançado em `!void` e quando o
   `catch` é uma instrução inteira (ninguém usa o valor), a não ser que o `T` tenha destrutor. `catch` é postfixo, como `!`: `a + f() catch {...}`
   é `a + (f() catch {...})` e `try f() catch {...}` é `try (f() catch {...})`. `catch` não é palavra reservada e pode vir na linha seguinte.
@@ -555,12 +561,13 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
   encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
-- **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro, por referência (escreve-se `*error`). Um erro é uma struct que
-  estende `error`, direta ou indiretamente (`struct NaoAchou extends error { ... }`); como quem estende uma classe do .NET, ela é por referência
-  mesmo sem `@class` (`new NaoAchou()` dá `*NaoAchou`). `new error()` é erro: só o que o estende é criado. No .NET é a classe abstrata
-  `Tq.Error` do `Tq.Runtime`, e o campo `Error` do `Tq.Failable<T>` é desse tipo.
-- `throw valor` devolve o erro da função, que precisa retornar um `!T` (senão é erro de compilação); `valor` é um `*error` ou `*X` de um `X`
-  que estende `error` (um `?*X` precisa de `.?`). Como o `return`, destrói o que sai de escopo. Na IR é um `IrReturnStatement` com `Throws`.
+- **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro. É escrito **como um valor, sem `*`** (como `string`), mas por dentro
+  é sempre uma referência: copiar, passar e guardar um `error` aponta para o mesmo objeto. Um erro é uma struct que estende `error`, direta ou
+  indiretamente (`struct NaoAchou extends error { ... }`), e `new NaoAchou()` dá um `NaoAchou`. Vai para um `error` sem conversão e volta com
+  `as`; `?error` é o que pode ser nulo. `*error` e `*NaoAchou` são erro de compilação, e `&` de um erro também. `new error()` é erro: só o
+  que o estende é criado. No .NET é a classe abstrata `Tq.Error` do `Tq.Runtime`, e o campo `Error` do `Tq.Failable<T>` é desse tipo.
+- `throw valor` devolve o erro da função, que precisa retornar um `!T` (senão é erro de compilação); `valor` é um `error` ou um `X` que
+  estende `error` (um `?X` precisa de `.?`). Como o `return`, destrói o que sai de escopo. Na IR é um `IrReturnStatement` com `Throws`.
   `throw err` dentro de um `catch(err)` relança; `case NaoAchou e` num `match err` diz qual erro é. Um erro que sai de um `main` `!void` é
   ignorado.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da

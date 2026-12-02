@@ -1,8 +1,12 @@
 from Dotnet.System import
 from Tqc_Build.Model import 
+from Std.Log import { Logger }
 from Std import { Fs }
 from Tomlyn.Tomlyn import
 from Tomlyn.Tomlyn.Model import
+from Dotnet.System.Linq.Enumerable import
+
+let logger = new Logger("Tqc.Build.Toml")
 
 @public func loadManifest(string manifest_path) !BuildManifest {
 	const manifest_content = Fs.readAllText(manifest_path)
@@ -31,22 +35,26 @@ func parseManifest(string directory, *TomlTable root) !BuildManifest {
 		manifest.cacheDirectory = cache_dir
 	}
 
-
 	if root.TryGetValue("module", &temp_obj) {
-		# Invert this condition to be used as a guard (`is not`)
-		if (temp_obj is TomlTableArray modules) {
-			for value in modules {
-				const res = try parseModule(value)
-				manifest.modules.append(res)
-			}
+		if (temp_obj is not TomlTableArray modules) {
+			logger.error("\{modules} is not TomlTableArray")
 		}
-		else {
-			# TODO throw error
-			# throw new Exception("'module' must be an array of tables.");
+
+		for value in modules {
+			const res = try parseModule(value)
+			manifest.modules.append(res)
 		}
 	}
 
-	return new BuildManifest(directory)
+	if root.TryGetValue("nuget", &temp_obj) {
+		let packages = match (temp_obj) {
+			case TomlTableArray tableArray => tableArray
+			case TomlArray array => array.(TomlTable)
+			default => logger.error("\'nuget\' must be an array of tables.")
+		}
+	}
+
+	return manifest
 }
 
 func parseProject(*TomlTable table) !ProjectDefinition {
@@ -69,14 +77,13 @@ func parseModule(*TomlTable table) !ModuleDefinition {
 		module.type = try getRequiredString(table, "type")
 	}
 
-	for key_value in table {
-		const key = key_value.Key
-		const value = key_value.Value
+	for key in table.Keys {
+		const value = table[key]
 
 		match (key) {
 			case "name", "type" => {}
 
-			default => module.extraFields.add(key, value)
+			default => module.extraFields.put(key, value)
 		}
 	}
 
