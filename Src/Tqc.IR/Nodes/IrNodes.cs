@@ -138,7 +138,14 @@ public record IrCatch(SourceLocation Location, IrExpression Operand, IrLocal? Er
 public record IrLogical(SourceLocation Location, bool IsAnd, IrExpression Left, IrExpression Right) : IrExpression(Location);
 public record IrConditional(SourceLocation Location, IrExpression Condition, IrExpression Then, IrExpression Else) : IrExpression(Location);
 public record IrBinary(SourceLocation Location, BinaryOperator Operator, IrExpression Left, IrExpression Right) : IrExpression(Location);
-public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location);
+public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location)
+{
+    /// <summary>
+    /// For `try`, that returns the error from the function: what is destroyed on the way out, the innermost first (as `IrReturnStatement.Cleanup`).
+    /// The type checker sets it once the function is checked.
+    /// </summary>
+    public IrStatement[]? Cleanup { get; set; }
+}
 public record IrIndex(SourceLocation Location, IrExpression Target, IrExpression[] Indices) : IrExpression(Location);
 
 /// <summary>`*T`: the type of a pointer to `T`.</summary>

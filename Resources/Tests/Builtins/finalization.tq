@@ -1,0 +1,118 @@
+from Std import { Test }
+
+# What goes out of scope is destroyed on every way out of the function (the end, `return`, `throw` and the error that `try` returns), all of them
+# through the same code of finalization. `trail` is a log: each destructor writes its own number at the end.
+let i32 trail = 0
+
+struct Mark {
+    let i32 id = 0
+
+    destructor() {
+        trail = trail * 10 + id
+    }
+}
+
+struct Boom extends error { }
+
+func mayFail(bool fails) !i32 {
+    if fails throw new Boom()
+    return 1
+}
+
+func mark(i32 id) Mark {
+    let result = new Mark()
+    result.id = id
+    return result
+}
+
+func withTry(bool fails) !i32 {
+    let a = new Mark()
+    a.id = 1
+    let b = new Mark()
+    b.id = 2
+    let i32 number = try mayFail(fails)
+    let c = new Mark()
+    c.id = 3
+    return number
+}
+
+func inExpression(bool fails) !i32 {
+    let a = new Mark()
+    a.id = 1
+    return 10 + (try mayFail(fails))
+}
+
+func returns(i32 mode) i32 {
+    let a = new Mark()
+    a.id = 1
+    if (mode == 0) {
+        let b = new Mark()
+        b.id = 2
+        return 10
+    }
+    if (mode == 1) {
+        let c = new Mark()
+        c.id = 3
+        let d = new Mark()
+        d.id = 4
+        return 11
+    }
+    return 12
+}
+
+func throws(bool fails) !i32 {
+    let a = new Mark()
+    a.id = 5
+    if fails {
+        let b = new Mark()
+        b.id = 6
+        throw new Boom()
+    }
+    return 2
+}
+
+@public func testFinalization() {
+    Test.newTestUnit("Builtins - finalization - try that returns the error destroys what is alive")
+    {
+        trail = 0
+        Test.assert(withTry(false) catch 99, 1)
+        Test.assert(trail, 321)
+
+        trail = 0
+        Test.assert(withTry(true) catch 99, 99)
+        Test.assert(trail, 21)
+
+        trail = 0
+        Test.assert(inExpression(true) catch 99, 99)
+        Test.assert(trail, 1)
+        trail = 0
+        Test.assert(inExpression(false) catch 99, 11)
+        Test.assert(trail, 1)
+    }
+
+    Test.newTestUnit("Builtins - finalization - the returns of a function share the finalization")
+    {
+        trail = 0
+        Test.assert(returns(0), 10)
+        Test.assert(trail, 21)
+
+        trail = 0
+        Test.assert(returns(1), 11)
+        Test.assert(trail, 431)
+
+        trail = 0
+        Test.assert(returns(2), 12)
+        Test.assert(trail, 1)
+    }
+
+    Test.newTestUnit("Builtins - finalization - throw")
+    {
+        trail = 0
+        Test.assert(throws(true) catch 99, 99)
+        Test.assert(trail, 65)
+
+        trail = 0
+        Test.assert(throws(false) catch 99, 2)
+        Test.assert(trail, 5)
+    }
+}

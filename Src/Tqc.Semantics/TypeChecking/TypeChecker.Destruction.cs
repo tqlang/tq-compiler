@@ -21,6 +21,12 @@ internal sealed partial class TypeChecker
     {
         public object Key { get; } = key;
         public IrExpression Variable { get; } = variable;
+
+        /// <summary>
+        /// The same statement wherever the variable is destroyed: the backend makes one block of finalization of the function out of those that are
+        /// the same (a `return` goes to the block of the innermost variable, which goes on to the ones around it).
+        /// </summary>
+        public IrDestroy Destroy => field ??= new IrDestroy(Variable.Location, Variable);
     }
 
     private sealed class DestructionScope(bool isLoop, bool isCatch = false)
@@ -68,6 +74,13 @@ internal sealed partial class TypeChecker
         {
             foreach (var child in ExpressionsOf(node)) Catches(child);
 
+            // `try` returns the error from the function: what is alive there is destroyed on the way out, as in a `return`.
+            if (node is IrUnary { Operator: UnaryOperator.Try } tried)
+            {
+                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList()).ToArray();
+                tried.Cleanup = cleanup.Length == 0 ? null : cleanup;
+            }
+
             // After its operand; the same block is in each version of an expression that depends on the sizes of the target.
             if (node is IrCatch caught && _catches.Add(caught.Body)) Body(caught.Body, isLoop: false, isCatch: true);
         }
@@ -86,7 +99,7 @@ internal sealed partial class TypeChecker
         }
 
         private static IEnumerable<IrStatement> Destroys(IEnumerable<Owned> variables) =>
-            variables.Reverse().Select(owned => (IrStatement)new IrDestroy(owned.Variable.Location, owned.Variable));
+            variables.Reverse().Select(owned => (IrStatement)owned.Destroy);
 
         /// <summary>A statement that is not a block: a scope of its own, as the block it would be.</summary>
         private IrStatement Branch(IrStatement statement, bool isLoop)

@@ -464,6 +464,9 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
 - Destruição automática (`TypeChecker.Destruction`, depois de checar cada função): uma variável de um tipo com destructor (struct, classe ou `IDisposable` do .NET)
   é destruída onde deixa de ser acessível: no fim do bloco (em ordem inversa de declaração), antes de um `return` (depois de calcular o valor) ou de um
   `break` que a deixa (`IrReturnStatement.Cleanup`, `IrBreak.Cleanup`, `IrDestroy`), e quando um valor novo toma o lugar do que ela tem (`IrAssign.DestroyOld`).
+  O `try` que devolve o erro também destrói o que está vivo (`IrUnary.Cleanup`). As saídas da função (`return`, `throw`, `try`) não copiam a destruição: guardam o valor e
+  pulam para um bloco de finalização compartilhado no fim da função (`BodyEmitter.EmitReturnThrough`/`EmitFinalization`): um bloco por variável (a mais interna viva no ponto de
+  saída), que destrói e segue para o da variável de fora, e o mais externo vai para o `ret`. `break` de laço e `break <valor>` copiam só os escopos que cruzam.
   Um parâmetro por valor é cópia da função e é destruído por ela; um `*T` é do chamador e não. Cópias são do C#: `return local` destrói o local, e a cópia que o
   chamador recebe tem o seu destructor chamado depois. Para as variáveis que um `delete` destrói o backend guarda uma flag de "viva" (`TqFunction.DeletedVariables`):
   o `delete` a apaga e a destruição automática a respeita, então nada é destruído duas vezes. O valor de uma chamada que ninguém guarda (`f()` como statement,

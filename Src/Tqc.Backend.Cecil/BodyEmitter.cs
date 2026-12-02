@@ -147,6 +147,8 @@ internal sealed partial class BodyEmitter
         else
             _owner.EmitStub(_il, $"Tq: '{_function.Name}' reached its end without returning a value");
 
+        EmitFinalization();
+
         if (_exit != null)
         {
             _il.Append(_exit);
@@ -1215,13 +1217,75 @@ internal sealed partial class BodyEmitter
         if (_returnCleanup is { Length: > 0 } cleanup)
         {
             _returnCleanup = null;
-            var held = IsVoid(ReturnType) ? null : NewTemp(ReturnType);
-            if (held != null) _il.Emit(OpCodes.Stloc, held);
-            foreach (var statement in cleanup) EmitStatement(statement);
-            if (held != null) _il.Emit(OpCodes.Ldloc, held);
+            EmitReturnThrough(cleanup);
+            return;
         }
 
         EmitReturnValue();
+    }
+
+    /// <summary>
+    /// A block of the finalization of the function: destroys one variable and goes on to the one around it (the one that was declared before it),
+    /// and the outermost goes on to the return. The exits of the function share them: a `return` or a `try` that leaves goes to the block of the
+    /// innermost variable that is alive where it is, so the code that destroys is not repeated in each one of them.
+    /// </summary>
+    private sealed class FinalizationBlock(IrStatement action, FinalizationBlock? outer)
+    {
+        public IrStatement Action { get; } = action;
+        public FinalizationBlock? Outer { get; } = outer;
+        public Instruction Label { get; } = Instruction.Create(OpCodes.Nop);
+    }
+
+    private readonly Dictionary<(FinalizationBlock?, IrStatement), FinalizationBlock> _finalization = new(new BlockKeyComparer());
+    private readonly List<FinalizationBlock> _finalizationOrder = [];
+
+    private sealed class BlockKeyComparer : IEqualityComparer<(FinalizationBlock?, IrStatement)>
+    {
+        public bool Equals((FinalizationBlock?, IrStatement) x, (FinalizationBlock?, IrStatement) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && ReferenceEquals(x.Item2, y.Item2);
+
+        public int GetHashCode((FinalizationBlock?, IrStatement) key) =>
+            HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Item1), System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Item2));
+    }
+
+    /// <summary>With the value to return on the stack: keeps it, and goes to the finalization of what `cleanup` has (the innermost first).</summary>
+    private void EmitReturnThrough(IrStatement[] cleanup)
+    {
+        FinalizationBlock? block = null;
+        for (var index = cleanup.Length - 1; index >= 0; index--)
+        {
+            if (!_finalization.TryGetValue((block, cleanup[index]), out var next))
+            {
+                next = new FinalizationBlock(cleanup[index], block);
+                _finalization[(block, cleanup[index])] = next;
+                _finalizationOrder.Add(next);
+            }
+
+            block = next;
+        }
+
+        var returned = ReturnType;
+        if (!IsVoid(returned))
+        {
+            _exitValue ??= NewTemp(returned);
+            _il.Emit(OpCodes.Stloc, _exitValue);
+        }
+
+        _exit ??= _il.Create(OpCodes.Nop);
+        _il.Emit(_protected > 0 ? OpCodes.Leave : OpCodes.Br, block!.Label);
+    }
+
+    /// <summary>The blocks of the finalization, at the end of the function; the outermost of them goes to the return.</summary>
+    private void EmitFinalization()
+    {
+        // Emitting a block can make others (nothing that destroys returns, but a `catch` in it might).
+        for (var index = 0; index < _finalizationOrder.Count; index++)
+        {
+            var block = _finalizationOrder[index];
+            _il.Append(block.Label);
+            EmitStatement(block.Action);
+            _il.Emit(OpCodes.Br, block.Outer?.Label ?? _exit!);
+        }
     }
 
     private void EmitReturn(IrReturnStatement statement)
@@ -2948,7 +3012,8 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
             _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
             _il.Emit(OpCodes.Ldloc, result);
-            EmitReturnValue();
+            if (unary.Cleanup is { Length: > 0 } cleanup) EmitReturnThrough(cleanup);
+            else EmitReturnValue();
         }
 
         _il.Append(ok);
