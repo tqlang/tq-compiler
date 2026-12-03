@@ -1641,6 +1641,10 @@ public class Parser(DiagnosticBag diagnostics)
         {
             var keyword = AdvanceNode();
             AdvanceTrivia(_midExpressionConservativeTrivia);
+
+            // `new()`: the type is the one the place that takes the value expects.
+            if (Check(TokenKind.LeftParenthesis))
+                return new NewExpressionNode(keyword, null, ParseArgumentCollection());
             
             var expr = ParseCoalesce();
             var cp = SaveCheckpoint();

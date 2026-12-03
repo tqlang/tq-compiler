@@ -252,7 +252,7 @@ internal sealed partial class TypeChecker(
 
         // `return f()`: a call is chosen by what it returns, which has to be what the function returns.
         ITypeRef? expectedReturn = null;
-        if (returnStatement.ReturnValue is IrCall or IrCatch { Operand: IrCall } && _function is { } current && current is not (TqConstructor or TqDestructor))
+        if (returnStatement.ReturnValue is IrCall or IrNew { Type: null } or IrCatch { Operand: IrCall } && _function is { } current && current is not (TqConstructor or TqDestructor))
         {
             expectedReturn = current.ReturnType == null ? new StructTypeReference(CompilerStd.Types.Void) : TypeFromExpression(current.ReturnType);
             if (CompilerStd.Types.IsFailable(expectedReturn, out var inside)) expectedReturn = StructSemantics.ValueTypeOf(inside);

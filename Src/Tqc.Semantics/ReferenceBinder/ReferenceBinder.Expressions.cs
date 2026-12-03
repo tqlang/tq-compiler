@@ -36,7 +36,7 @@ internal static partial class ReferenceBinder
             case IrNew creation:
                 return creation with
                 {
-                    Type = BindExpression(ctx, creation.Type),
+                    Type = creation.Type != null ? BindExpression(ctx, creation.Type) : null,
                     ArgumentsList = BindArguments(ctx, creation.ArgumentsList),
                 };
 

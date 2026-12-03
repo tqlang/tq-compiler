@@ -5,7 +5,7 @@ namespace Tqc.Syntax.Nodes;
 
 public record NewExpressionNode(
     TokenNode NewKeyword,
-    ExpressionNode Type,
+    ExpressionNode? Type,
     ArgumentsCollectionNode Arguments
 ) : ExpressionNode
 {

@@ -91,8 +91,23 @@ internal sealed partial class TypeChecker
 
             case IrNew creation:
             {
+                // What the place that takes the value expects, for `new()`; taken first, so that the arguments do not see it.
+                var expectation = _expected;
+                _expected = null;
+
+                if (creation.Type == null)
+                {
+                    if (expectation?.Type is StructTypeReference { Struct: not null } wanted && TypeExpressions.Of(wanted, creation.Location) is { } written)
+                        creation = creation with { Type = written };
+                    else
+                    {
+                        Error("The type of 'new()' is not known here: it is the type of the variable, field or return value it goes to, which has to be a struct. Write the type: 'new T()'", creation.Location);
+                        return (creation, null);
+                    }
+                }
+
                 var visited = creation with { ArgumentsList = VisitArguments(creation.ArgumentsList) };
-                return (ResolveConstructor(visited) ?? visited, TypeFromExpression(creation.Type));
+                return (ResolveConstructor(visited) ?? visited, TypeFromExpression(creation.Type!));
             }
 
             case IrArray array:
@@ -678,7 +693,7 @@ internal sealed partial class TypeChecker
             : null;
         // So is one assigned to what already exists (`x = f()`), whose type is looked at first.
         IrExpression? target = null;
-        if (declaredType == null && assign.Target is IrAccess or IrReference && IsCallOrTry(assign.Source))
+        if (declaredType == null && assign.Target is IrAccess or IrReference && (IsCallOrTry(assign.Source) || assign.Source is IrNew { Type: null }))
         {
             target = VisitTarget(assign.Target);
             declaredType = TypeOf(target);

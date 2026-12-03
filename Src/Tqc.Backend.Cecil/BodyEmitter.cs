@@ -2887,7 +2887,7 @@ internal sealed partial class BodyEmitter
 
     private TypeReference? EmitNew(IrNew creation)
     {
-        var type = _owner.MapExpression(creation.Type);
+        var type = _owner.MapExpression(creation.Type!);
         var arguments = creation.ArgumentsList.arguments;
 
         switch (creation.Constructor)
@@ -2911,7 +2911,7 @@ internal sealed partial class BodyEmitter
         }
 
         // No constructor was chosen: a class without one has the one it was given, a struct is all zeros.
-        var tqStruct = TypeExpressions.Raw(creation.Type) switch
+        var tqStruct = TypeExpressions.Raw(creation.Type!) switch
         {
             StructTypeReference { Struct: TqStruct direct } => direct,
             StructTypeReference { Struct: GenericInstance { Definition: TqStruct generic } } => generic,

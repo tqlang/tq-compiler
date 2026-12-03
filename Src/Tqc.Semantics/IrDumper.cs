@@ -569,7 +569,7 @@ public sealed class IrDumper
             case IrNew creation:
             {
                 var constructor = creation.Constructor == null ? " UNRESOLVED" : "";
-                return Typed(creation, $"new{constructor} {TypeExpr(creation.Type)}({Arguments(creation.ArgumentsList)})");
+                return Typed(creation, $"new{constructor} {(creation.Type != null ? TypeExpr(creation.Type) : "?")}({Arguments(creation.ArgumentsList)})");
             }
 
             case IrConvert convert:
