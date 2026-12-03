@@ -509,7 +509,7 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
 - `Std.Memory.Unsafe` (`StdMemoryUnsafe`, `UnsafeOperation`): intrínsecas de memória sobre `UnsafePtr(T)` e `Ref(T)`, sem corpo; o Cecil emite o IL (`EmitUnsafe`).
   Nada é conferido em tempo de execução. `ptrFromInt(type T, iptr|uptr) UnsafePtr(T)`; `intFromPtr(UnsafePtr(Opaque) | Ref(qualquer coisa)) uptr` (um `UnsafePtr(T)` de
   outro `T` passa por `ptrCast`; `Ref(AnyType)` e `UnsafePtr(AnyType)` como parâmetro casam com qualquer `Ref`/`UnsafePtr`, `ConversionRules`);
-  `sliceFromPtr(type T, UnsafePtr(T) | Ref(T), uptr) []T` (um `Slice<T>` de memória bruta, `Tq.UnsafeOps` no `Tq.Runtime`: a memória não é do slice, `T` não pode ter
+  `sliceFromPtr(type T, UnsafePtr(T) | Ref(T), uptr) []T` (um `Slice<T>` de memória bruta, `Std.Memory.Unsafe` no `Tq.Runtime`: a memória não é do slice, `T` não pode ter
   referências, e o tamanho cabe em `int`; senão lança exceção); `ptrCast(type T, UnsafePtr(qualquer)) UnsafePtr(T)`; `ptrAdd(type T, UnsafePtr(T), iptr)` e
   `ptrDiff(type T, UnsafePtr(T), UnsafePtr(T)) iptr`, em elementos; `ptr == null` / `ptr != null` (o `null` de um `UnsafePtr` é o endereço 0); `refFromPtr` e `ptrFromRef` (um `Ref` é um ponteiro gerenciado: o GC pode movê-lo, o
   `ptrFromRef` só serve para o que não se move); `bitCast(type To, type From, From) To` (`Unsafe.BitCast`: lança exceção se não forem valores do mesmo tamanho);
@@ -649,22 +649,21 @@ Para `T` de referência (`?string`) sai `ldnull`; para `T` de valor, `?T` é `Sy
 |---|---|---|
 | `+ - *` | checados (lançam `OverflowException`) | `add.ovf`, `sub.ovf`, `mul.ovf` |
 | `+% -% *%` | dão a volta (wrap) | `add`, `sub`, `mul` + corte para o tamanho |
-| `+\| -\| *\|` | saturados nos limites do tipo | helper `Tq.Ops.AddOnBounds_Byte(a, b)` etc. |
+| `+\| -\| *\|` | saturados nos limites do tipo | `Tq.Ops.AddOnBounds<byte>(a, b)` etc. |
 | `/` `%` | divisão truncada, resto | `div`, `rem` |
-| `/_` `/^` | divisão para baixo / para cima | helper `Tq.Ops.DivFloor_Int32(a, b)` |
-| `**` | potência, checada (floats: `Math.Pow`) | helper `Tq.Ops.Pow_Byte(a, b)` |
-| `**%` `**\|` | potência com wrap / saturada | helpers `PowWrap_*` e `PowOnBounds_*` |
+| `/_` `/^` | divisão para baixo / para cima | `Tq.Ops.DivFloor<int>(a, b)` |
+| `**` | potência, checada (floats: `Math.Pow`) | `Tq.Ops.Pow<byte>(a, b)` |
+| `**%` `**\|` | potência com wrap / saturada | `Tq.Ops.PowWrap<T>` e `PowOnBounds<T>` |
 
-O `Tq.Runtime.dll` tem duas partes. O que não depende do código compilado (`Tq.Failable`, `Tq.TqFormatter` e a classe vazia `Tq.Ops`)
-é C#, no projeto `Src/Tq.Runtime`, compilado junto com o compilador. A cada build, o backend lê essa dll (a que está ao lado do
-compilador), acrescenta com o Cecil os helpers de `Tq.Ops` que o código usa e grava o resultado na pasta de saída.
+O `Tq.Runtime.dll` é escrito em C#, no projeto `Src/Tqc.Backend.Cecil.Runtime` (`Tq.Failable`, `Tq.TqFormatter`, `Tq.Ops`, `Slice<T>` e a
+parte da std que depende de C#: `Std.Io`, `Std.Console`, `Std.Fs`, `Std.Memory`...). Os tipos levam atributos `Tq*` (`TqRole`, `TqNamespace`,
+`TqErase`, `TqAbstract`...) que só existem para o C#: para o compilador, tudo continua sendo membro .NET. Um pré-processador
+(`RuntimeProcessor`, em `Tqc.Dotnet`) lê a dll, apaga o que é só andaime, resolve nomes e papéis e guarda o resultado num cache
+(`.tq-cache/inc/runtime`); só membros com atributo são visíveis ao Tq, e eles são mesclados na `Std` pelas regras de `@linkage`.
 
-Os helpers são métodos estáticos de `Tq.Ops`, no `Tq.Runtime.dll` (o mesmo assembly do `Tq.Failable`, que só é gerado e escrito quando
-algum módulo precisa dele): uma cópia para o build inteiro, criada pelo primeiro módulo que usa o operador com aquele tipo, e chamada com
-`a`, `b`, `call`. Até 32 bits a conta é feita em 64 (onde não estoura) e cortada/estreitada; `i64` satura com
-`Int128`, `u64` com comparações e `UInt128`. A potência é por quadrados sucessivos (sem alocação e exata: `Math.Pow` é `double`, só
-tem 53 bits). `i128`/`u128` têm literais e comparações, mas ainda não esses operadores nem `+ - * / %`. Floats têm `**`, `/_` e `/^`
-(`Math.Pow`, `Math.Floor`, `Math.Ceiling`); saturar ou dar a volta num float é erro.
+Os operadores sem instrução são métodos genéricos de `Tq.Ops` (generic math, `IBinaryInteger<T>`), escritos em C#. O backend só
+emite `a`, `b` e um `call` para `Name<T>`. A potência é por quadrados sucessivos (sem alocação e exata: `Math.Pow` é `double`, só
+tem 53 bits). Floats têm `**`, `/_` e `/^` (`Math.Pow`, `Math.Floor`, `Math.Ceiling`); saturar ou dar a volta num float é erro.
 
 **Constantes:** os inteiros de compile time são `System.Numerics.BigInteger` (antes `decimal`, limite de ~7,9e28). Duas constantes
 numéricas viram uma constante só no type checker (`2 ** 128 - 1`, `-(2 ** 127)`), sem tamanho, então não estouram: só precisam
