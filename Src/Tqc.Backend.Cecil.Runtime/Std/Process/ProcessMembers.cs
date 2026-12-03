@@ -8,6 +8,8 @@ namespace Tq.Std.Process;
 public static class ProcessMembers
 {
     [TqFunction] public static Slice<string> getProgramArguments() => Environment.GetCommandLineArgs().AsMemory();
-    [TqFunction] public static void detExitCode(int code) => Environment.ExitCode = code;
-    [TqFunction, DoesNotReturn] public static void Exit(nuint status) => Environment.Exit((int)status);
+    [TqFunction] public static void setExitCode(int code) => Environment.ExitCode = code;
+    
+    [TqFunction, DoesNotReturn] public static void exit(uint status) => Environment.Exit((int)status);
+    [TqFunction, DoesNotReturn] public static void exit(nuint status) => Environment.Exit((int)status);
 }
