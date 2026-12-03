@@ -14,5 +14,6 @@ public static class ProcessStd
     public static void SetExitCode(int code) => Environment.ExitCode = code;
 
     [TqFunction("exit")]
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
     public static void Exit(nuint status) => Environment.Exit((int)status);
 }

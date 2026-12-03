@@ -7,6 +7,7 @@ using Tqc.IR.ProgramMembers.Tq;
 using GenericParameterTypeRef = Tqc.IR.References.GenericParameterTypeRef;
 using ITypeRef = Tqc.IR.References.ITypeRef;
 using TypeMetaReference = Tqc.IR.References.TypeMetaReference;
+using StructTypeReference = Tqc.IR.References.StructTypeReference;
 
 namespace Tqc.Dotnet;
 
@@ -66,9 +67,19 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
                 ? parameter.Position < methodParameters.Length ? new GenericParameterTypeRef(methodParameters[parameter.Position]) : null
                 : ofType(parameter);
 
+        // `[DoesNotReturn]` is `noreturn`; `[return: MaybeNull]` (what `T?` of a generic is, without `Nullable<T>`) is `?T`.
+        var returns = method.HasCustomAttributes && method.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute")
+            ? new StructTypeReference(CompilerStd.Types.NoReturn)
+            : translator.TranslateReturn(reference.ReturnType, Generic);
+
+        if (returns is { } && method.MethodReturnType.HasCustomAttributes
+            && method.MethodReturnType.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.MaybeNullAttribute")
+            && !CompilerStd.Types.IsNullable(returns, out _) && returns is not UnsupportedTypeRef)
+            returns = CompilerStd.Types.NullableOf(returns);
+
         return new DotnetMethod(
             method.Name,
-            translator.TranslateReturn(reference.ReturnType, Generic),
+            returns,
             reference.Parameters.Select(p => translator.Translate(p.ParameterType, Generic)).ToArray(),
             reference,
             methodParameters,

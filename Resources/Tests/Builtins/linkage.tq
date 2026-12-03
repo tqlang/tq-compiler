@@ -1,4 +1,4 @@
-from Std import { Test }
+from Std import { Test, Process }
 from Std.Types import { Linkage }
 
 @linkage(Linkage.weak) func defaultAnswer() i32 => 1
@@ -13,3 +13,6 @@ func plainAnswer() i32 => 3
         Test.assert(plainAnswer(), 3)
     }
 }
+
+# `Std.Process.exit` is `[DoesNotReturn]` in C#: it ends the path, so no `return` is needed after it.
+func neverReturns(i32 code) i32 { Process.exit(code as uptr) }

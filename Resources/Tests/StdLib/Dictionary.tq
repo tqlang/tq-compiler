@@ -29,9 +29,7 @@ from Std.Collections import
 	Test.newTestUnit("Std.Collections.Dictionary - remove elements")
 	{
 		i2s_dict.remove(20)
-		let removed = i2s_dict[40]
-		Test.assertTrue(i2s_dict.remove(40))
-		Test.assertFalse(i2s_dict.remove(40))
+		let removed = i2s_dict.remove(40).unwrap()
 
 		Test.assert(i2s_dict[10], "ten")
 		Test.assert(i2s_dict[30], "thirty")

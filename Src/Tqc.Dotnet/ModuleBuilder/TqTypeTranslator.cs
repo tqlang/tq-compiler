@@ -113,6 +113,13 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, st
             return element is UnsupportedTypeRef ? Unsupported(instance) : new SliceTypeRef(element);
         }
 
+        // `Nullable<T>` is `?T`.
+        if (instance.ElementType.FullName == "System.Nullable`1" && instance.GenericArguments.Count == 1)
+        {
+            var value = Translate(instance.GenericArguments[0], generics);
+            return value is UnsupportedTypeRef ? Unsupported(instance) : CompilerStd.Types.NullableOf(value);
+        }
+
         var node = lookup(instance.ElementType);
         if (node is not { Kind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface or TypeKind.Delegate, DotnetType: IStruct definition }
             || definition.Parameters.Count != instance.GenericArguments.Count)
