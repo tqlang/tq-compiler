@@ -342,7 +342,7 @@ internal sealed partial class ModuleEmitter
     internal bool IsSlice(TypeReference? type, out GenericInstanceType slice)
     {
         slice = (type as GenericInstanceType)!;
-        return type is GenericInstanceType { ElementType.FullName: "Tq.Slice`1" };
+        return type is GenericInstanceType { ElementType.FullName: var name } && name == _backend.Runtime.SliceName;
     }
 
     private TypeReference Defined(IMember member, string name, SourceLocation? location)
