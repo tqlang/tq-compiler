@@ -33,28 +33,35 @@ internal static partial class ReferenceBinder
 
         foreach (var root in roots) context.Add(root);
 
-        BindNamespace(context, module.RootNamespace, [], Phase.Attributes);
-        BindNamespace(context, module.RootNamespace, [], Phase.Bodies);
+        BindNamespace(context, module.RootNamespace, view.RootNamespace.Name == module.RootNamespace.Name ? view.RootNamespace : null, [], [], Phase.Attributes);
+        BindNamespace(context, module.RootNamespace, view.RootNamespace.Name == module.RootNamespace.Name ? view.RootNamespace : null, [], [], Phase.Bodies);
 
         context.PopFrame();
     }
 
-    private static void BindNamespace(BindingContext ctx, TqNamespace namespaceNode, List<TqNamespace> path, Phase phase)
+    /// <param name="merged">
+    /// The namespace as the module is seen by the others, which has more than the module wrote when something is merged into it (the
+    /// `Std` module has what the runtime gives it): the code of the namespace sees all of it. Null if there is none.
+    /// </param>
+    private static void BindNamespace(BindingContext ctx, TqNamespace namespaceNode, INamespace? merged, List<TqNamespace> path, List<INamespace?> mergedPath, Phase phase)
     {
         path.Add(namespaceNode);
+        mergedPath.Add(merged);
 
         foreach (var fileScope in namespaceNode.FileScopes)
         {
             ctx.Accessor = AccessContext.Of(path);
-            BindFileScope(ctx, fileScope, path, phase);
+            BindFileScope(ctx, fileScope, path, mergedPath, phase);
         }
 
-        foreach (var (_, child) in namespaceNode.Namespaces) BindNamespace(ctx, child, path, phase);
+        foreach (var (name, child) in namespaceNode.Namespaces)
+            BindNamespace(ctx, child, merged?.TryGetNamespace(name), path, mergedPath, phase);
 
         path.RemoveAt(path.Count - 1);
+        mergedPath.RemoveAt(mergedPath.Count - 1);
     }
 
-    private static void BindFileScope(BindingContext ctx, TqFileScope fileScope, List<TqNamespace> path, Phase phase)
+    private static void BindFileScope(BindingContext ctx, TqFileScope fileScope, List<TqNamespace> path, List<INamespace?> mergedPath, Phase phase)
     {
         // Imports only see the enclosing namespaces and module roots, so resolve them before pushing the file scopes.
         // They are resolved once: the second phase reuses the first one's result.
@@ -74,10 +81,10 @@ internal static partial class ReferenceBinder
         ctx.PushFrame();
         foreach (var (name, reference) in starImports) ctx.Add(name, reference);
 
-        foreach (var namespaceNode in path)
+        for (var i = 0; i < path.Count; i++)
         {
             ctx.PushFrame();
-            foreach (var member in namespaceNode.GetAllMembers()) ctx.Add(member);
+            foreach (var member in (mergedPath[i] ?? path[i]).GetAllMembers()) ctx.Add(member);
         }
 
         ctx.PushFrame();

@@ -1,0 +1,37 @@
+from Std import { Test }
+from Std.Collections import
+
+struct Counter {
+	let int start = 3
+}
+
+struct Bag {
+	let items = new DynamicArray(int)()
+	let DynamicArray(int) other = new()
+}
+
+func makeCounter() Counter => new()
+
+@public func testInferredNew() {
+	Test.newTestUnit("Builtins - new() takes the type that is expected")
+	{
+		let DynamicArray(u32) list = new()
+		list.append(4)
+		Test.assert(list.len, 1)
+
+		let Counter counter = new()
+		Test.assert(counter.start, 3)
+
+		Test.assert(makeCounter().start, 3)
+
+		let bag = new Bag()
+		bag.other.append(1)
+		Test.assert(bag.other.len, 1)
+
+		let DynamicArray(int) later = new DynamicArray(int)()
+		later = new()
+		Test.assert(later.len, 0)
+	}
+}
+
+

@@ -1,0 +1,29 @@
+from Std import { Test }
+from Std.Collections import
+
+@public @abstract struct MyStruct {}
+@public struct MyChild extends MyStruct {
+	let int x = 7
+}
+
+@public func testCollectionsOfReferences() {
+	Test.newTestUnit("Std.Collections.DynamicArray - references to an abstract struct of Tq")
+	{
+		let DynamicArray(*MyStruct) myStructList = new DynamicArray(*MyStruct)()
+		Test.assert(myStructList.len, 0)
+
+		let c = new MyChild()
+		myStructList.append(&c)
+		Test.assert(myStructList.len, 1)
+		Test.assert((myStructList[0] as *MyChild).x, 7)
+	}
+
+	Test.newTestUnit("Std.Collections.DynamicArray - a reference to a struct of the runtime")
+	{
+		let DynamicArray(i32) list = new DynamicArray(i32)()
+		list.append(5)
+		let *DynamicArray(i32) ref = &list
+		ref.append(6)
+		Test.assert(list.len, 2)
+	}
+}

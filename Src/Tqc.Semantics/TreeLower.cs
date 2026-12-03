@@ -949,7 +949,7 @@ public static class TreeLower
             case NewExpressionNode newExpr:
                 return new IrNew(
                     newExpr.GetLoc(ctx.SrcFile),
-                    LowerExpression(ctx, newExpr.Type),
+                    newExpr.Type != null ? LowerExpression(ctx, newExpr.Type) : null,
                     LowerArgumentsList(ctx, newExpr.Arguments)
                 );
             

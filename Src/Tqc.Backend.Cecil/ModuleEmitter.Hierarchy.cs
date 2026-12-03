@@ -36,6 +36,11 @@ internal sealed partial class ModuleEmitter
         foreach (var container in _containers)
         {
             if (container.Struct is not { } structure || !IsValueStruct(structure)) continue;
+
+            // An abstract struct only exists to be referred to, so it always has the reference (`*S` is not a managed pointer: it can be
+            // the argument of a generic type, a field, an element of a list).
+            if (structure.IsAbstract) _hierarchy.Add(structure);
+
             if (structure.BaseStruct is not TqStruct @base || !IsValueStruct(@base)) continue;
 
             _hierarchy.Add(structure);

@@ -2490,7 +2490,8 @@ internal sealed partial class BodyEmitter
         {
             case IrReference { Reference: LocalReference local }:
                 if (BoxOf(local.Local) is { } box) EmitBoxAddress(GetLocal(local.Local), box);
-                else _il.Emit(OpCodes.Ldloca, GetLocal(local.Local));
+                // A local that is a reference (`*S` of a struct that is not in a hierarchy: a managed pointer) already is the address.
+                else _il.Emit(GetLocal(local.Local).VariableType is ByReferenceType ? OpCodes.Ldloc : OpCodes.Ldloca, GetLocal(local.Local));
                 return;
 
             case IrReference { Reference: ParameterReference parameter }:
@@ -2886,7 +2887,7 @@ internal sealed partial class BodyEmitter
 
     private TypeReference? EmitNew(IrNew creation)
     {
-        var type = _owner.MapExpression(creation.Type);
+        var type = _owner.MapExpression(creation.Type!);
         var arguments = creation.ArgumentsList.arguments;
 
         switch (creation.Constructor)
@@ -2910,7 +2911,7 @@ internal sealed partial class BodyEmitter
         }
 
         // No constructor was chosen: a class without one has the one it was given, a struct is all zeros.
-        var tqStruct = TypeExpressions.Raw(creation.Type) switch
+        var tqStruct = TypeExpressions.Raw(creation.Type!) switch
         {
             StructTypeReference { Struct: TqStruct direct } => direct,
             StructTypeReference { Struct: GenericInstance { Definition: TqStruct generic } } => generic,

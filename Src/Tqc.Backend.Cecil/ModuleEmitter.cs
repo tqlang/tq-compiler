@@ -412,7 +412,17 @@ internal sealed partial class ModuleEmitter
         if (dotnetDefinition != null)
         {
             var applied = new GenericInstanceType(_module.ImportReference(dotnetDefinition));
-            foreach (var argument in arguments) applied.GenericArguments.Add(MapExpression(argument));
+            foreach (var argument in arguments)
+            {
+                var mapped = MapExpression(argument);
+                if (mapped is ByReferenceType pointer)
+                {
+                    // A managed pointer is not a type: it cannot be what a generic type is applied to (a list of them, a field of one).
+                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@class'. That type", location);
+                }
+
+                applied.GenericArguments.Add(mapped);
+            }
             return applied;
         }
 
@@ -423,7 +433,17 @@ internal sealed partial class ModuleEmitter
                 return Unsupported($"The type '{tqDefinition.Name}'", location);
 
             var applied = new GenericInstanceType(Use(emittedType));
-            foreach (var argument in arguments) applied.GenericArguments.Add(MapExpression(argument));
+            foreach (var argument in arguments)
+            {
+                var mapped = MapExpression(argument);
+                if (mapped is ByReferenceType pointer)
+                {
+                    // A managed pointer is not a type: it cannot be what a generic type is applied to (a list of them, a field of one).
+                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@class'. That type", location);
+                }
+
+                applied.GenericArguments.Add(mapped);
+            }
             return applied;
         }
 

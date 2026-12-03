@@ -1,0 +1,20 @@
+from Std import { Test }
+from Std.Collections import
+
+@public func testDictionaryFor() {
+	Test.newTestUnit("Std.Collections.Dictionary - for over the pairs")
+	{
+		let dict = new Dictionary(string, int)()
+		dict.put("a", 1)
+		dict.put("b", 2)
+
+		let sum = 0
+		let keys = 0
+		for pair in dict {
+			sum = sum + pair.Value
+			if pair.Key == "a" { keys = keys + 1 }
+		}
+		Test.assert(sum, 3)
+		Test.assert(keys, 1)
+	}
+}
