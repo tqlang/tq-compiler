@@ -550,7 +550,7 @@ public static class TreeLower
 
     private static IrBody LowerScope(STContext ctx, ScopeNode scope)
     {
-        var body = new IrBody(scope.GetLoc(ctx.SrcFile));
+        var body = new IrBody(scope.GetLoc(ctx.SrcFile)) { EndLocation = scope.RightBrace.GetLoc(ctx.SrcFile) };
         body.Children.AddRange(LowerStatements(ctx, scope.Children));
         return body;
     }
@@ -808,7 +808,10 @@ public static class TreeLower
                         arm.GetLoc(ctx.SrcFile),
                         [..arm.Patterns.Select(pattern => LowerExpression(ctx, pattern.node))],
                         arm.Body is ScopeNode scope ? LowerScope(ctx, scope) : LowerExpression(ctx, (ExpressionNode)arm.Body),
-                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))]);
+                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))])
+                {
+                    EndLocation = match.RightBrace.GetLoc(ctx.SrcFile),
+                };
 
             case RangeExpressionNode range:
                 return new IrRange(

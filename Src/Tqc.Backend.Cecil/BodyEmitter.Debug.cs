@@ -67,7 +67,7 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>The statement whose code starts at the instruction: the debugger stops here, and the range goes up to the next one.</summary>
-    private void MarkStatement(int index, SourceLocation location)
+    private void MarkStatement(int index, SourceLocation location, SourceLocation? stopsAt = null)
     {
         var code = _il.Body.Instructions;
         if (index < 0 || index >= code.Count || _owner.DocumentFor(location.filePath) is not { } document) return;
@@ -77,12 +77,35 @@ internal sealed partial class BodyEmitter
         var (endLine, endColumn) = (span.LineEnd + 1, span.ColEnd + 1);
         if (startLine < 1) return;
 
+        // A statement with a block inside it (a `catch`) is only what comes before the block: the statements of the block are marked by themselves, and
+        // a range that has them inside would be the one the debugger finds for their lines.
+        if (stopsAt is { } block && block.span.LineStart + 1 >= startLine) (endLine, endColumn) = (block.span.LineStart + 1, block.span.ColStart + 2);
+
         if (endLine < startLine || endLine == startLine && endColumn <= startColumn) (endLine, endColumn) = (startLine, startColumn + 1);
 
         AddMark(index, new SequencePoint(code[index], document)
         {
             StartLine = startLine, StartColumn = startColumn, EndLine = endLine, EndColumn = endColumn,
         });
+    }
+
+    /// <summary>
+    /// The `}` that ends a block: a `nop` of its own, so that the debugger can stop there (and a breakpoint can be put there), where the
+    /// code that comes next (the destruction of the variables of the block, or the end of the function) is. The `nop` takes what comes after it.
+    /// </summary>
+    private void MarkEndOfBlock(SourceLocation brace)
+    {
+        var index = _il.Body.Instructions.Count;
+        _il.Emit(OpCodes.Nop);
+        MarkStatement(index, brace);
+    }
+
+    /// <summary>The `}` where the code that comes next starts, as that of a `catch` (its block is left with a `break` that goes there).</summary>
+    private void MarkEndOfBlockAt(Instruction label, SourceLocation brace)
+    {
+        var code = _il.Body.Instructions;
+        var index = code.IndexOf(label);
+        if (index >= 0) MarkStatement(index, brace);
     }
 
     /// <summary>Code that the programmer did not write: the debugger goes through it without stopping.</summary>
