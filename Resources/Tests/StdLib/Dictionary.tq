@@ -37,7 +37,9 @@ from Std.Collections import
 		Test.assert(i2s_dict.len, 2)
 
 
-		s2i_dict.remove("one")
+		Test.assert(s2i_dict.remove("one").unwrap(), 1)
+		let ?int missing = s2i_dict.remove("one")
+		Test.assertTrue(missing == null)
 		s2i_dict.remove("two")
 		s2i_dict.remove("three")
 		Test.assert(s2i_dict["four"], 4)

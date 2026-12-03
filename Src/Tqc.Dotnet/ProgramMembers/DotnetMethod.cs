@@ -23,6 +23,12 @@ public class DotnetMethod(
     public IReadOnlyList<TqParameter> TypeParameters => typeParameters ?? [];
 
     public MethodReference Reference => reference;
+
+    /// <summary>
+    /// The method gives its result through its last parameter, an `out` one, and returns a `bool` that says whether there is one: in Tq
+    /// the parameter is not there and the result is a nullable (`bool TryGet(key, out value)` is `get(key) ?value`).
+    /// </summary>
+    public bool ResultThroughOut { get; init; }
     public bool IsStatic => !reference.HasThis;
     public bool IsConstructor => name == ".ctor";
 

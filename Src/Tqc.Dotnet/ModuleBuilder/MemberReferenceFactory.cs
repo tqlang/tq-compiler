@@ -26,7 +26,7 @@ internal static class MemberVisibility
 /// Cria os membros. As referências do Cecil são relativas ao <c>declaring</c> (a Reference do tipo dono,
 /// já no escopo do assembly que exporta) e usam tipos remapeados; os tipos Tq saem do tradutor.
 /// </summary>
-sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator)
+sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator, Func<string, bool>? isOutResult = null)
 {
     /// <summary>The generic parameters as parameters of the type `type`, which is what they are in Tq.</summary>
     public static TqParameter[] TypeParametersOf(IEnumerable<GenericParameter> parameters) => TypeParametersNamed(parameters.Select(parameter => parameter.Name));
@@ -77,10 +77,20 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
             && !CompilerStd.Types.IsNullable(returns, out _) && returns is not UnsupportedTypeRef)
             returns = CompilerStd.Types.NullableOf(returns);
 
+        // `[TqReturnValue]` on the last `out` parameter: no such parameter, and the result is a nullable of what it refers to.
+        var throughOut = isOutResult != null && isOutResult(method.FullName)
+            && reference.Parameters is [.., { ParameterType: ByReferenceType }];
+        var parameters = throughOut ? reference.Parameters.Take(reference.Parameters.Count - 1).ToList() : reference.Parameters.ToList();
+        if (throughOut)
+        {
+            var result = translator.Translate(((ByReferenceType)reference.Parameters[^1].ParameterType).ElementType, Generic);
+            returns = result is UnsupportedTypeRef ? returns : CompilerStd.Types.NullableOf(result);
+        }
+
         return new DotnetMethod(
             method.Name,
             returns,
-            reference.Parameters.Select(p => translator.Translate(p.ParameterType, Generic)).ToArray(),
+            parameters.Select(p => translator.Translate(p.ParameterType, Generic)).ToArray(),
             reference,
             methodParameters,
             isExtension: method.IsStatic && method.HasCustomAttributes
@@ -88,6 +98,7 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
         {
             // From the definition that is at hand: an assembly that is only in memory (the runtime) cannot be opened again to ask.
             Traits = new MethodTraits(method.IsAbstract, method.IsVirtual && !method.IsFinal),
+            ResultThroughOut = throughOut,
         };
     }
 

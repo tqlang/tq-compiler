@@ -2454,7 +2454,19 @@ internal sealed partial class BodyEmitter
                             new IrReference(default, new TypeMetaReference(CompilerStd.Types.AnyType)), parameter.Name)),
                     ];
                 }
-                var dotnetTypeArguments = EmitArguments(call.ArgumentsList.arguments, method.Parameters, declared, hostArguments);
+
+                // The result comes through the last parameter, an `out`: it is not an argument of the call in Tq.
+                IList<ParameterDefinition> written = dotnet.ResultThroughOut ? method.Parameters.Take(method.Parameters.Count - 1).ToList() : method.Parameters;
+                if (dotnet.ResultThroughOut && declared != null) declared = declared[..^1];
+                var dotnetTypeArguments = EmitArguments(call.ArgumentsList.arguments, written, declared, hostArguments);
+                VariableDefinition? through = null;
+                if (dotnet.ResultThroughOut)
+                {
+                    var element = ((ByReferenceType)method.Parameters[^1].ParameterType).ElementType;
+                    var resultType = Instantiate(Instantiate(element, [], hostArguments), dotnetTypeArguments, hostArguments);
+                    through = NewTemp(resultType);
+                    _il.Emit(OpCodes.Ldloca, through);
+                }
 
                 MethodReference dotnetTarget = method;
                 var dotnetReturned = Instantiate(method.ReturnType, [], hostArguments);
@@ -2467,6 +2479,7 @@ internal sealed partial class BodyEmitter
                 }
 
                 _il.Emit(method.HasThis && !method.DeclaringType.IsValueType ? OpCodes.Callvirt : OpCodes.Call, dotnetTarget);
+                if (through != null) return EmitResultThroughOut(through);
                 return IsVoid(dotnetReturned) ? null : dotnetReturned;
             }
 
@@ -2474,6 +2487,41 @@ internal sealed partial class BodyEmitter
                 Report($"The function '{function.Name}' is not emitted, so it cannot be called", call.Location);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// With the `bool` of a method that gives its result through `out` on the stack: the result as a nullable, which is the value
+    /// when there is one and null (or an empty `Nullable&lt;T&gt;`) when there is not.
+    /// </summary>
+    private TypeReference EmitResultThroughOut(VariableDefinition held)
+    {
+        var empty = _il.Create(OpCodes.Nop);
+        var end = _il.Create(OpCodes.Nop);
+
+        _il.Emit(OpCodes.Brfalse, empty);
+        _il.Emit(OpCodes.Ldloc, held);
+
+        if (!held.VariableType.IsValueType)
+        {
+            _il.Emit(OpCodes.Br, end);
+            _il.Append(empty);
+            _il.Emit(OpCodes.Ldnull);
+            _il.Append(end);
+            return held.VariableType;
+        }
+
+        var nullable = new GenericInstanceType(Core("System.Nullable`1"));
+        nullable.GenericArguments.Add(held.VariableType);
+        var none = NewTemp(nullable);
+
+        _il.Emit(OpCodes.Newobj, _owner.GenericMember("System.Nullable`1", nullable, ".ctor", 1));
+        _il.Emit(OpCodes.Br, end);
+        _il.Append(empty);
+        _il.Emit(OpCodes.Ldloca, none);
+        _il.Emit(OpCodes.Initobj, nullable);
+        _il.Emit(OpCodes.Ldloc, none);
+        _il.Append(end);
+        return nullable;
     }
 
     /// <summary>

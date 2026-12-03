@@ -44,6 +44,7 @@ public static class RuntimeProcessor
     private const string Role = "Tq.TqRoleAttribute";
     private const string Lowering = "Tq.TqLoweringAttribute";
     private const string Linkage = "Tq.TqLinkageAttribute";
+    private const string ReturnValue = "Tq.TqReturnValueAttribute";
     private const string Inline = "Tq.TqInlineAttribute";
     private const string Namespace = "Tq.TqNamespaceAttribute";
     private const string Struct = "Tq.TqStructAttribute";
@@ -71,6 +72,7 @@ public static class RuntimeProcessor
 
         private readonly List<(string Role, IMemberDefinition Member)> _roles = [];
         private readonly List<IMemberDefinition> _weak = [];
+        private readonly List<MethodDefinition> _outResults = [];
         private readonly List<string> _erasedNames = [];
 
         public RuntimeManifest Run()
@@ -190,6 +192,19 @@ public static class RuntimeProcessor
                         && linkage.ConstructorArguments is [{ } given] && EnumName(given) == "weak")
                         _weak.Add(member);
                 }
+            }
+
+            foreach (var method in _module.GetTypes().Where(type => !_erased.ContainsKey(type)).SelectMany(type => type.Methods))
+            {
+                var marked = method.Parameters.Where(parameter => Find(parameter, ReturnValue) != null).ToList();
+                if (marked.Count == 0) continue;
+
+                if (marked.Count > 1 || marked[0] != method.Parameters[^1] || !marked[0].IsOut || !marked[0].ParameterType.IsByReference
+                    || method.ReturnType.FullName != "System.Boolean")
+                    throw new RuntimeProcessingException(
+                        $"'{method.FullName}': [TqReturnValue] goes on the last parameter, which is an 'out', of a method that returns 'bool'");
+
+                _outResults.Add(method);
             }
 
             var repeated = _roles.GroupBy(role => role.Role).FirstOrDefault(group => group.Count() > 1);
@@ -663,6 +678,7 @@ public static class RuntimeProcessor
             var manifest = new RuntimeManifest { Erased = _erasedNames };
 
             foreach (var (role, member) in _roles) manifest.Roles[role] = member.FullName;
+            manifest.OutResults.AddRange(_outResults.Select(method => method.FullName).Order());
             manifest.Weak.AddRange(_weak.Select(member => member.FullName).Order());
 
             foreach (var type in _module.GetTypes())

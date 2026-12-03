@@ -51,10 +51,9 @@ public static class CollectionsStd
         [TqFunction("hasKey")] public bool HasKey(TKey key) => _dict.ContainsKey(key);
         [TqFunction("put")] public void Put(TKey key, TValue value) => _dict.Add(key, value);
 
-        /// <summary>Takes the key out and gives the value it had, or nothing (`?TValue`) if it was not there.</summary>
+        /// <summary>Takes the key out and gives the value it had; in Tq it is `remove(key) ?TValue`, null if the key was not there.</summary>
         [TqFunction("remove")]
-        [return: System.Diagnostics.CodeAnalysis.MaybeNull]
-        public TValue Remove(TKey key) => _dict.Remove(key, out var value) ? value : default;
+        public bool Remove(TKey key, [TqReturnValue] out TValue value) => _dict.Remove(key, out value!);
 
         [TqFunction("clear")] public void Clear() => _dict.Clear();
     }

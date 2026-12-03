@@ -32,9 +32,13 @@ public sealed class RuntimeManifest
     public static RuntimeManifest FromJson(string json) =>
         JsonSerializer.Deserialize<RuntimeManifest>(json, Options) ?? throw new InvalidDataException("The manifest of the runtime is empty");
 
-    private HashSet<string>? _weak, _hidden;
+    /// <summary>The methods whose last `out` parameter is the result (`[TqReturnValue]`): in Tq it is a nullable returned by the method.</summary>
+    public List<string> OutResults { get; set; } = [];
+
+    private HashSet<string>? _weak, _hidden, _outResults;
 
     public bool IsWeak(string id) => (_weak ??= [..Weak]).Contains(id);
+    public bool IsOutResult(string id) => (_outResults ??= [..OutResults]).Contains(id);
     public bool IsHidden(string id) => (_hidden ??= [..Hidden]).Contains(id);
 
     /// <summary>The name that the member has in the processed assembly, or null if no member has the role.</summary>
