@@ -342,7 +342,7 @@ internal sealed partial class ModuleEmitter
     internal bool IsSlice(TypeReference? type, out GenericInstanceType slice)
     {
         slice = (type as GenericInstanceType)!;
-        return type is GenericInstanceType { ElementType.FullName: var name } && name == _backend.Runtime.SliceName;
+        return type is GenericInstanceType { ElementType.FullName: "Tq.Slice`1" };
     }
 
     private TypeReference Defined(IMember member, string name, SourceLocation? location)
@@ -378,14 +378,14 @@ internal sealed partial class ModuleEmitter
         }
 
         if (ReferenceEquals(structure, std.Bool)) return Core("System.Boolean");
-        if (ReferenceEquals(structure, std.Char)) return Core("System.Char");
+        if (ReferenceEquals(structure, std.Char)) return Core("System.Text.Rune");
         if (ReferenceEquals(structure, std.String)) return Core("System.String");
         if (ReferenceEquals(structure, std.Error)) return _module.ImportReference(_backend.Runtime.Error);
 
         // `type` is what a generic function is given first; it is a generic argument of the method, not a value.
         if (ReferenceEquals(structure, std.Type))
             return Unsupported("The type 'type' (it exists only while compiling: a parameter of it makes the function generic, and anything else of it is a value that .NET does not have)", location);
-        if (ReferenceEquals(structure, std.Void) || ReferenceEquals(structure, std.Opaque) || ReferenceEquals(structure, std.NoReturn)) return Core("System.Void");
+        if (ReferenceEquals(structure, std.Void) || ReferenceEquals(structure, std.NoReturn)) return Core("System.Void");
 
         return Unsupported($"The type '{structure.Name}'", location);
     }

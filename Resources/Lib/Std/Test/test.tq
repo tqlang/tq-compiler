@@ -48,7 +48,6 @@ func __assert__impl__(bool status, string value, string expected) {
     testCount++
 
     if (!status) {
-        # the program keeps running the other tests, but ends with an error
         Process.setExitCode(1)
 
         logger.error(

@@ -19,22 +19,18 @@ public class TqStructAttribute : TqMetaAttribute
 {
     public readonly string? Name;
     public readonly Type? Extends;
-    public readonly Type[] Implements = [];
 
     public TqStructAttribute() {}
     
     public TqStructAttribute(string name) => Name = name;
-    public TqStructAttribute(string name, Type extends, params Type[] implements)
+    public TqStructAttribute(string name, Type extends)
     {
-        Name = name;
+        Name    = name;
         Extends = extends;
-        Implements = implements;
     }
-    
-    public TqStructAttribute(Type extends, params Type[] implements)
+    public TqStructAttribute(Type extends)
     {
-        Extends    = extends;
-        Implements = implements;
+        Extends = extends;
     }
 }
 

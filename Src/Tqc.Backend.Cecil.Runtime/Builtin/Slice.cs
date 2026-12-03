@@ -23,6 +23,8 @@ public readonly unsafe struct Slice<T>
     public readonly int Length;
     public readonly bool IsUnmanaged;
 
+    public static Slice<T> Empty => new(Memory<T>.Empty);
+    
     public Slice(Slice<T> copy)
     {
         _memory      = copy._memory;
@@ -42,7 +44,7 @@ public readonly unsafe struct Slice<T>
     public Slice(Span<T> span)
     {
         _memory     = default;
-        _pointer    = System.Runtime.CompilerServices.Unsafe.AsPointer(ref MemoryMarshal.GetReference(span));
+        _pointer    = Unsafe.AsPointer(ref MemoryMarshal.GetReference(span));
         Length      = span.Length;
         IsUnmanaged = true;
     }
@@ -97,7 +99,7 @@ public readonly unsafe struct Slice<T>
             throw new ArgumentOutOfRangeException(nameof(start), "The part is not inside the slice");
 
         if (!IsUnmanaged) return new Slice<T>(_memory.Slice(start, length));
-        return new Slice<T>(System.Runtime.CompilerServices.Unsafe.AsPointer(ref System.Runtime.CompilerServices.Unsafe.Add(ref System.Runtime.CompilerServices.Unsafe.AsRef<T>(_pointer), start)), length);
+        return new Slice<T>(System.Runtime.CompilerServices.Unsafe.AsPointer(ref Unsafe.Add(ref Unsafe.AsRef<T>(_pointer), start)), length);
     }
 
     /// <summary>
