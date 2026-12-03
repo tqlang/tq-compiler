@@ -367,14 +367,15 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
     /// is not a type of the module (it was only found by reference) gets its members read too. A delegate has one too
     /// (`MulticastDelegate`, where `GetInvocationList` is).
     /// </summary>
+    private readonly HashSet<TypeNode> _linked = new(ReferenceEqualityComparer.Instance);
+
     private void LinkBaseTypes()
     {
         var pending = new Queue<TypeNode>(_nodes.Values.Where(n => !n.IsExternal));
-        var done = new HashSet<TypeNode>(ReferenceEqualityComparer.Instance);
 
         while (pending.TryDequeue(out var node))
         {
-            if (!done.Add(node)) continue;
+            if (!_linked.Add(node)) continue;
 
             // An interface has no base, but a value of it is an object: it has what `System.Object` has.
             var baseReference = node.Kind == TypeKind.Interface ? node.Definition.Module.TypeSystem.Object : node.Definition.BaseType;
@@ -447,6 +448,9 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
         {
             var next = _nodes.Values.Where(n => !n.IsExternal && n.DotnetType != null && !built.Contains(n)).ToArray();
             if (next.Length == 0) break;
+
+            // What the types promoted since the last round inherit and implement.
+            LinkBaseTypes();
 
             foreach (var node in next)
             {
@@ -534,7 +538,20 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
 
     // ───────────────────────── Resolução de nós ─────────────────────────
 
-    private TypeNode? LookupNode(TypeReference reference) => TryGetOrCreateNode(reference, out var node) ? node : null;
+    /// <summary>
+    /// The node of a type a signature refers to. A struct, or a type with arguments, is read for its members: it is what a member gives
+    /// (`KeyValuePair&lt;K, V&gt;` is what the enumerator of a dictionary gives, and `Key` and `Value` are what a loop reads of it), so
+    /// leaving it as a bare reference would hand back a type with nothing in it.
+    /// </summary>
+    private TypeNode? LookupNode(TypeReference reference)
+    {
+        if (!TryGetOrCreateNode(reference, out var node)) return null;
+
+        if (node.IsExternal && (reference is GenericInstanceType || node.Kind == TypeKind.Struct) && node.Kind is not (TypeKind.Enum or TypeKind.StaticClass))
+            node.IsExternal = false;
+
+        return node;
+    }
 
     /// <summary>
     /// Devolve o nó do tipo. Se ele não pertence ao módulo, cria um nó externo cuja Reference é
