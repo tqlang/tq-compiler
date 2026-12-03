@@ -387,6 +387,10 @@ internal sealed partial class ModuleEmitter
             return Unsupported("The type 'type' (it exists only while compiling: a parameter of it makes the function generic, and anything else of it is a value that .NET does not have)", location);
         if (ReferenceEquals(structure, std.Void) || ReferenceEquals(structure, std.NoReturn)) return Core("System.Void");
 
+        // `opaque` is only what a pointer points to (`void*`). As the argument of a generic method (`ptrCast(Opaque, i32, p)`), a type is needed
+        // for `T*`: a byte, since a pointer is the same address whatever it points to.
+        if (ReferenceEquals(structure, std.Opaque)) return Core("System.Byte");
+
         return Unsupported($"The type '{structure.Name}'", location);
     }
 
