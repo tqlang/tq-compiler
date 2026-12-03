@@ -1,7 +1,0 @@
-from Dotnet.System import { GC }
-from Dotnet.System.Runtime.CompilerServices import { RuntimeHelpers }
-
-# Allocates a slice in heap memory
-@public func alloc(type T, uint length, uint alignment) []T {
-    return GC.AllocateArray(T, length as int, false)
-}

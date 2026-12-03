@@ -28,7 +28,6 @@ nuget = [
     name = "Std"
     path = "./Lib/Std"
     dependencies = [
-        "module : Dotnet",
     ]
 
 [[module]]
