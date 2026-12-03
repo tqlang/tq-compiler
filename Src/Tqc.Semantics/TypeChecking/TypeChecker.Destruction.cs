@@ -17,10 +17,35 @@ internal sealed partial class TypeChecker
 {
     private TypeTable TypeTable => types;
 
-    private sealed class Owned(object key, IrExpression variable)
+    /// <summary>What runs where a block is left: the destruction of a variable of the block, or a `defer` of it.</summary>
+    private sealed class Owned
     {
-        public object Key { get; } = key;
-        public IrExpression Variable { get; } = variable;
+        public Owned(object key, IrExpression variable)
+        {
+            Key = key;
+            Variable = variable;
+            Action = new IrDestroy(variable.Location, variable);
+        }
+
+        public Owned(IrDefer defer)
+        {
+            Key = defer;
+            Variable = null;
+            Action = defer;
+            OnlyOnError = defer.OnlyOnError;
+        }
+
+        public object Key { get; }
+        public IrExpression? Variable { get; }
+
+        /// <summary>
+        /// The same statement wherever it runs: the backend makes one block of finalization of the function out of those that are the same (a
+        /// `return` goes to the block of the innermost action, which goes on to the ones around it).
+        /// </summary>
+        public IrStatement Action { get; }
+
+        /// <summary>An `errdefer`: it does not run where the block is left in any way that is not an error.</summary>
+        public bool OnlyOnError { get; }
     }
 
     private sealed class DestructionScope(bool isLoop, bool isCatch = false)
@@ -68,6 +93,13 @@ internal sealed partial class TypeChecker
         {
             foreach (var child in ExpressionsOf(node)) Catches(child);
 
+            // `try` returns the error from the function: what is alive there is destroyed on the way out, as in a `return`.
+            if (node is IrUnary { Operator: UnaryOperator.Try } tried)
+            {
+                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList(), errorExit: true).ToArray();
+                tried.Cleanup = cleanup.Length == 0 ? null : cleanup;
+            }
+
             // After its operand; the same block is in each version of an expression that depends on the sizes of the target.
             if (node is IrCatch caught && _catches.Add(caught.Body)) Body(caught.Body, isLoop: false, isCatch: true);
         }
@@ -85,8 +117,12 @@ internal sealed partial class TypeChecker
                 body.Children.AddRange(Destroys(scope.Variables));
         }
 
-        private static IEnumerable<IrStatement> Destroys(IEnumerable<Owned> variables) =>
-            variables.Reverse().Select(owned => (IrStatement)new IrDestroy(owned.Variable.Location, owned.Variable));
+        /// <summary>
+        /// What runs when the variables and the defers are left, the last one first. `errorExit`: the exit is an error of the function, where
+        /// the `errdefer` run too.
+        /// </summary>
+        private static IEnumerable<IrStatement> Destroys(IEnumerable<Owned> variables, bool errorExit = false) =>
+            variables.Reverse().Where(owned => errorExit || !owned.OnlyOnError).Select(owned => owned.Action);
 
         /// <summary>A statement that is not a block: a scope of its own, as the block it would be.</summary>
         private IrStatement Branch(IrStatement statement, bool isLoop)
@@ -117,6 +153,14 @@ internal sealed partial class TypeChecker
                     Body(body, isLoop: false);
                     return body;
 
+                // Where it is written it does nothing: it runs where the block is left.
+                case IrDefer defer:
+                {
+                    var body = Branch(defer.Body, isLoop: false);
+                    _scopes[^1].Variables.Add(new Owned(defer with { Body = body }));
+                    return new IrBody(defer.Location);
+                }
+
                 case IrIf ifStatement:
                     return ifStatement with
                     {
@@ -133,7 +177,7 @@ internal sealed partial class TypeChecker
 
                 case IrReturnStatement returnStatement:
                 {
-                    var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList()).ToArray();
+                    var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList(), errorExit: true).ToArray();
                     return cleanup.Length == 0 ? returnStatement : returnStatement with { Cleanup = cleanup };
                 }
 

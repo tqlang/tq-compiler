@@ -147,6 +147,8 @@ internal sealed partial class BodyEmitter
         else
             _owner.EmitStub(_il, $"Tq: '{_function.Name}' reached its end without returning a value");
 
+        EmitFinalization();
+
         if (_exit != null)
         {
             _il.Append(_exit);
@@ -169,7 +171,7 @@ internal sealed partial class BodyEmitter
     {
         var code = _il.Body.Instructions;
 
-        while (code.Count > 1 && code[^1].OpCode == OpCodes.Nop && !IsJumpTarget(code[^1]))
+        while (code.Count > 1 && code[^1].OpCode == OpCodes.Nop && !IsJumpTarget(code[^1]) && !_marks.Any(mark => mark.Anchor == code[^1]))
             _il.Remove(code[^1]);
 
         return code.Count > 0 && code[^1].OpCode.Code is Code.Ret or Code.Throw;
@@ -1072,7 +1074,7 @@ internal sealed partial class BodyEmitter
     // ---- Statements
 
     /// <summary>A statement, and where it is in the source: the debugger steps from one statement to the next.</summary>
-    private void EmitStatement(IrNode node)
+    private void EmitStatement(IrNode node, SourceLocation? brace = null)
     {
         if (node is IrBody body)
         {
@@ -1081,24 +1083,73 @@ internal sealed partial class BodyEmitter
         }
 
         var start = _il.Body.Instructions.Count;
+        var outerBlock = _embeddedBlock;
+        _embeddedBlock = null;
         EmitStatementCode(node);
+        var embeddedBlock = _embeddedBlock;
+        _embeddedBlock = outerBlock;
 
         // `if` and `while` mark their condition (what the debugger stops at), a `size` choice is what it chooses, and the destruction that
         // is added at the end of a block is code that the programmer did not write.
         switch (node)
         {
             case IrIf or IrWhile or IrSizeChoiceStatement: break;
+            // At the end of a block the first destruction is what the `}` stands for, the others go on from it (see EmitBlock).
+            case IrDestroy when brace is { } closing: MarkStatement(start, closing); break;
+            case IrDestroy when brace == null && _inBlockCleanup: break;
             case IrDestroy: MarkHidden(start); break;
-            default: MarkStatement(start, node.location); break;
+            default: MarkStatement(start, node.location, embeddedBlock); break;
         }
     }
 
     /// <summary>The statements of a block `{ }`: the variables that it declares are valid there.</summary>
     private void EmitBlock(IrBody body)
     {
+        // The first block that a statement has inside it (see MarkStatement).
+        _embeddedBlock ??= body.location;
+
         var scope = BeginScope();
-        foreach (var child in body.Children) EmitStatement(child);
+
+        // What the type checker adds at the end of a block (the destruction of its variables, the `defer`) is what the `}` stands for.
+        var cleanup = body.Children.Count;
+        while (cleanup > 0 && body.Children[cleanup - 1] is IrDestroy or IrDefer) cleanup--;
+
+        for (var index = 0; index < body.Children.Count; index++)
+        {
+            SourceLocation? brace = null;
+            if (index >= cleanup && CanStopAtEnd(body, cleanup))
+            {
+                // A destruction takes the `}` as its place (again, after a `defer`, which has a place of its own); a `defer` has the `}` before it.
+                if (body.Children[index] is IrDestroy && (index == cleanup || body.Children[index - 1] is IrDefer)) brace = body.EndLocation;
+                else if (index == cleanup) EndOfBlock(body, cleanup);
+            }
+
+            var outer = _inBlockCleanup;
+            _inBlockCleanup = index >= cleanup && body.EndLocation != null;
+            EmitStatement(body.Children[index], brace);
+            _inBlockCleanup = outer;
+        }
+
+        if (cleanup == body.Children.Count) EndOfBlock(body, cleanup);
         EndScope(scope);
+    }
+
+    private SourceLocation? _embeddedBlock;
+
+    /// <summary>The block whose `}` is marked where the `catch` ends instead (see EmitCatch).</summary>
+    private IrBody? _bracedElsewhere;
+
+    /// <summary>The code of the cleanup that is not hidden because it is what the `}` of the block stands for.</summary>
+    private bool _inBlockCleanup;
+
+    /// <summary>Whether the end of the block is a place to stop: it has a `}` of the source, and it is not left before by `return` or `break`.</summary>
+    private bool CanStopAtEnd(IrBody body, int cleanup) =>
+        body.EndLocation != null && !ReferenceEquals(body, _bracedElsewhere)
+        && !(cleanup > 0 && body.Children[cleanup - 1] is IrReturnStatement or IrBreak);
+
+    private void EndOfBlock(IrBody body, int cleanup)
+    {
+        if (CanStopAtEnd(body, cleanup)) MarkEndOfBlock(body.EndLocation!.Value);
     }
 
     private void EmitStatementCode(IrNode node)
@@ -1146,6 +1197,10 @@ internal sealed partial class BodyEmitter
                 if (@break.Cleanup != null) foreach (var cleanup in @break.Cleanup) EmitStatement(cleanup);
                 _il.Emit(_leftByBreak.Contains(loopEnd) ? OpCodes.Leave : OpCodes.Br, loopEnd);
             break;
+
+            case IrDefer defer:
+                EmitDefer(defer);
+                break;
 
             case IrDelete @delete:
                 EmitDelete(@delete); break;
@@ -1212,6 +1267,7 @@ internal sealed partial class BodyEmitter
     }
 
     private IrStatement[]? _returnCleanup;
+    private bool _returnThrows;
 
     /// <summary>
     /// `ret`: the value on the stack is kept while the variables that go out of scope are destroyed (what `return` carries, see
@@ -1222,13 +1278,126 @@ internal sealed partial class BodyEmitter
         if (_returnCleanup is { Length: > 0 } cleanup)
         {
             _returnCleanup = null;
-            var held = IsVoid(ReturnType) ? null : NewTemp(ReturnType);
-            if (held != null) _il.Emit(OpCodes.Stloc, held);
-            foreach (var statement in cleanup) EmitStatement(statement);
-            if (held != null) _il.Emit(OpCodes.Ldloc, held);
+            EmitReturnThrough(cleanup, _returnThrows);
+            return;
         }
 
         EmitReturnValue();
+    }
+
+    /// <summary>
+    /// A block of the finalization of the function: destroys one variable and goes on to the one around it (the one that was declared before it),
+    /// and the outermost goes on to the return. The exits of the function share them: a `return` or a `try` that leaves goes to the block of the
+    /// innermost variable that is alive where it is, so the code that destroys is not repeated in each one of them.
+    /// </summary>
+    private sealed class FinalizationBlock(IrStatement action, FinalizationBlock? outer)
+    {
+        public IrStatement Action { get; } = action;
+        public FinalizationBlock? Outer { get; } = outer;
+        public Instruction Label { get; } = Instruction.Create(OpCodes.Nop);
+    }
+
+    private readonly Dictionary<(FinalizationBlock?, IrStatement), FinalizationBlock> _finalization = new(new BlockKeyComparer());
+    private readonly List<FinalizationBlock> _finalizationOrder = [];
+
+    private sealed class BlockKeyComparer : IEqualityComparer<(FinalizationBlock?, IrStatement)>
+    {
+        public bool Equals((FinalizationBlock?, IrStatement) x, (FinalizationBlock?, IrStatement) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && ReferenceEquals(x.Item2, y.Item2);
+
+        public int GetHashCode((FinalizationBlock?, IrStatement) key) =>
+            HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Item1), System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Item2));
+    }
+
+    /// <summary>With the value to return on the stack: keeps it, and goes to the finalization of what `cleanup` has (the innermost first).</summary>
+    private void EmitReturnThrough(IrStatement[] cleanup, bool isError)
+    {
+        FinalizationBlock? block = null;
+        for (var index = cleanup.Length - 1; index >= 0; index--)
+        {
+            if (!_finalization.TryGetValue((block, cleanup[index]), out var next))
+            {
+                next = new FinalizationBlock(cleanup[index], block);
+                _finalization[(block, cleanup[index])] = next;
+                _finalizationOrder.Add(next);
+            }
+
+            block = next;
+        }
+
+        var returned = ReturnType;
+        if (!IsVoid(returned))
+        {
+            _exitValue ??= NewTemp(returned);
+            _il.Emit(OpCodes.Stloc, _exitValue);
+        }
+
+        // The `errdefer` of the exit run only if the function leaves by an error: `throw` and `try` do, and a `return` does if the `!T` it gives has one.
+        if (cleanup.Any(action => action is IrDefer { OnlyOnError: true }))
+        {
+            _failing ??= NewTemp(Core("System.Boolean"));
+            if (isError)
+            {
+                _il.Emit(OpCodes.Ldc_I4_1);
+                _il.Emit(OpCodes.Stloc, _failing);
+            }
+            else if (_exitValue != null && IsFailable(returned, out _))
+            {
+                var done = _il.Create(OpCodes.Nop);
+                _il.Emit(OpCodes.Ldloca, _exitValue);
+                _il.Emit(OpCodes.Ldfld, FailableField(returned, "Error"));
+                _il.Emit(OpCodes.Brfalse, done);
+                _il.Emit(OpCodes.Ldc_I4_1);
+                _il.Emit(OpCodes.Stloc, _failing);
+                _il.Append(done);
+            }
+        }
+
+        _exit ??= _il.Create(OpCodes.Nop);
+        _il.Emit(_protected > 0 ? OpCodes.Leave : OpCodes.Br, block!.Label);
+    }
+
+    /// <summary>Whether the function is being left by an error: what the `errdefer` look at (set where the exit is, see EmitReturnThrough).</summary>
+    private VariableDefinition? _failing;
+
+    /// <summary>
+    /// A `defer` where it runs, at an exit of the block. An `errdefer` is only at the exits that are errors of the function, in the finalization,
+    /// and it is skipped when the exit is not one.
+    /// </summary>
+    private void EmitDefer(IrDefer defer)
+    {
+        var skip = _il.Create(OpCodes.Nop);
+
+        if (defer.OnlyOnError && _failing != null)
+        {
+            _il.Emit(OpCodes.Ldloc, _failing);
+            _il.Emit(OpCodes.Brfalse, skip);
+        }
+
+        if (defer.Error is { } binding && _exitValue != null)
+        {
+            var named = GetLocal(binding);
+            _boxedLocals.Remove(binding);
+            _il.Emit(OpCodes.Ldloca, _exitValue);
+            _il.Emit(OpCodes.Ldfld, FailableField(ReturnType, "Error"));
+            _il.Emit(OpCodes.Stloc, named);
+        }
+
+        EmitStatement(defer.Body);
+        _il.Append(skip);
+    }
+
+    /// <summary>The blocks of the finalization, at the end of the function; the outermost of them goes to the return.</summary>
+    private void EmitFinalization()
+    {
+        // Emitting a block can make others (nothing that destroys returns, but a `catch` in it might).
+        for (var index = 0; index < _finalizationOrder.Count; index++)
+        {
+            var block = _finalizationOrder[index];
+            _il.Append(block.Label);
+            EmitStatement(block.Action);
+            _il.Emit(OpCodes.Br, block.Outer?.Label ?? _exit!);
+        }
     }
 
     private void EmitReturn(IrReturnStatement statement)
@@ -1237,10 +1406,10 @@ internal sealed partial class BodyEmitter
         if (_catches.Count > 0) MarkEarlyLeave();
 
         // A `catch` in the value may have a `return` of its own.
-        var outer = _returnCleanup;
-        _returnCleanup = statement.Cleanup;
+        var (outer, outerThrows) = (_returnCleanup, _returnThrows);
+        (_returnCleanup, _returnThrows) = (statement.Cleanup, statement.Throws);
         try { EmitReturnStatement(statement); }
-        finally { _returnCleanup = outer; }
+        finally { (_returnCleanup, _returnThrows) = (outer, outerThrows); }
     }
 
     private void EmitReturnStatement(IrReturnStatement statement)
@@ -1420,6 +1589,14 @@ internal sealed partial class BodyEmitter
                 _il.Emit(OpCodes.Ldstr, text.Value);
                 return Core("System.String");
 
+            case IrCharConstant character:
+            {
+                var rune = Core(RuneType);
+                _il.Emit(OpCodes.Ldc_I4, character.CodePoint);
+                _il.Emit(OpCodes.Newobj, Library(RuneType, ".ctor", "System.Int32"));
+                return rune;
+            }
+
             case IrNull nothing: return EmitNull(nothing, expected);
 
             case IrSizeChoice choice:
@@ -1581,6 +1758,24 @@ internal sealed partial class BodyEmitter
             return expected;
         }
 
+        // `char` is a `Rune`: a number takes its codepoint (`c as u32`), and a number becomes one with a check that it is a valid codepoint.
+        if (actual.FullName == RuneType && TryNum(expected, out var toNumber))
+        {
+            var value = NewTemp(actual);
+            _il.Emit(OpCodes.Stloc, value);
+            _il.Emit(OpCodes.Ldloca, value);
+            _il.Emit(OpCodes.Call, Library(RuneType, "get_Value"));
+            ConvertNumber(new Num(false, true, 32, false), toNumber);
+            return expected;
+        }
+
+        if (expected.FullName == RuneType && TryNum(actual, out var fromNumber))
+        {
+            ConvertNumber(fromNumber, new Num(false, true, 32, false));
+            _il.Emit(OpCodes.Newobj, Library(RuneType, ".ctor", "System.Int32"));
+            return expected;
+        }
+
         if (TryNum(actual, out var from) && TryNum(expected, out var to)) ConvertNumber(from, to);
         else if ((actual.IsValueType || actual is GenericParameter) && !expected.IsValueType) _il.Emit(OpCodes.Box, actual);
 
@@ -1624,6 +1819,8 @@ internal sealed partial class BodyEmitter
         }
 
     }
+
+    private const string RuneType = "System.Text.Rune";
 
     private const string InterpolationHandler = "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
 
@@ -1774,9 +1971,6 @@ internal sealed partial class BodyEmitter
                 return null;
             }
 
-            if (match.Arms.Any(arm => arm.Body is IrBody))
-                Report("A 'match' used as a value cannot have an arm that is a block", match.Location);
-
             result = NewTemp(resultType);
         }
 
@@ -1825,6 +2019,13 @@ internal sealed partial class BodyEmitter
 
             switch (match.Arms[i].Body)
             {
+                // In a `match` that is a value, `break <value>` gives it and leaves the block (as in a `catch`).
+                case IrBody block when result != null:
+                    _catches.Push(new CatchTarget(end, result, _breakTargets.Count, _protected));
+                    EmitStatement(block);
+                    _catches.Pop();
+                break;
+
                 case IrBody block:
                     EmitStatement(block); break;
 
@@ -1841,6 +2042,7 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Append(end);
+        if (match.EndLocation is { } closing) MarkEndOfBlockAt(end, closing);
         if (result == null) return null;
 
         _il.Emit(OpCodes.Ldloc, result);
@@ -2022,11 +2224,12 @@ internal sealed partial class BodyEmitter
             return element;
         }
 
+        // A string is indexed by codepoint (what `char` is), not by the UTF-16 units it is stored in.
         if (target?.FullName == "System.String")
         {
             EmitValue(index.Indices[0], Core("System.Int32"));
-            _il.Emit(OpCodes.Callvirt, Library("System.String", "get_Chars", "System.Int32"));
-            return Core("System.Char");
+            _il.Emit(OpCodes.Call, _owner.Use(_owner.Backend.Runtime.Strings.Methods.First(method => method.Name == "RuneAt")));
+            return Core(RuneType);
         }
 
         Report("This value cannot be indexed", index.Location);
@@ -2968,7 +3171,8 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Ldfld, FailableField(type, "Error"));
             _il.Emit(OpCodes.Stfld, FailableField(returnType, "Error"));
             _il.Emit(OpCodes.Ldloc, result);
-            EmitReturnValue();
+            if (unary.Cleanup is { Length: > 0 } cleanup) EmitReturnThrough(cleanup, isError: true);
+            else EmitReturnValue();
         }
 
         _il.Append(ok);
@@ -3118,7 +3322,7 @@ internal sealed partial class BodyEmitter
         EmitValue(binary.Right, common);
 
         // The 128 bits integers are structs: they are compared with their own operators, not with `ceq`.
-        if (isComparison && common.FullName is "System.Int128" or "System.UInt128")
+        if (isComparison && common.FullName is "System.Int128" or "System.UInt128" or RuneType)
         {
             var name = binary.Operator switch
             {

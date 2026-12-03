@@ -221,6 +221,8 @@ internal sealed partial class TypeChecker(
     /// </summary>
     private IrStatement CheckReturn(IrReturnStatement returnStatement)
     {
+        if (_insideDefer) Error("'return' and 'throw' cannot be used inside a 'defer': it runs when the function is already being left", returnStatement.Location);
+
         if (returnStatement.Throws) return CheckThrow(returnStatement);
 
         // `return f()`: a call is chosen by what it returns, which has to be what the function returns.
@@ -277,6 +279,9 @@ internal sealed partial class TypeChecker(
     /// <summary>How many loops the statement being checked is inside of: `break` needs at least one.</summary>
     private int _loopDepth;
 
+    /// <summary>Inside the statement of a `defer`: it runs when a block is left, so it cannot leave the function or the loops around it.</summary>
+    private bool _insideDefer;
+
     private void CheckBody(IrBody body)
     {
         for (var i = 0; i < body.Children.Count; i++)
@@ -292,7 +297,11 @@ internal sealed partial class TypeChecker(
 
             case IrExpressionStatement expressionStatement:
                 if (expressionStatement.Expression is IrCatch discardedCatch) _discardedCatch = discardedCatch.Body;
+                if (expressionStatement.Expression is IrMatch discardedMatch) _discardedMatch = discardedMatch.Arms;
                 return expressionStatement with { Expression = VisitPerSize(expressionStatement.Expression, Expectation.Discard) };
+
+            case IrDefer deferStatement:
+                return CheckDefer(deferStatement);
 
             case IrDelete deleteStatement:
             {

@@ -433,6 +433,11 @@ public sealed class IrDumper
                 Line(@break.Value != null ? $"break {Expr(@break.Value)}{at}" : $"break{at}");
                 break;
 
+            case IrDefer defer:
+                Line($"{(defer.OnlyOnError ? "errdefer" : "defer")}{(defer.Error != null ? $" ({defer.Error.name})" : "")}{at}");
+                Nested(defer.Body);
+                break;
+
             case IrDelete @delete:
                 Line($"delete {Expr(@delete.Operand)}{at}");
                 break;
@@ -645,6 +650,9 @@ public sealed class IrDumper
 
             case IrLocal local:
                 return Typed(local, $"local(%{local.name}{(local.type != null ? ", " + TypeExpr(local.type) : "")})");
+
+            case IrCharConstant character:
+                return Typed(character, $"'U+{character.CodePoint:X4}'");
 
             case IrStringConstant text:
                 return Typed(text, $"\"{Escape(text.Value)}\"");

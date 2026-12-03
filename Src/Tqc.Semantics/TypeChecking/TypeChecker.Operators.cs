@@ -240,6 +240,8 @@ internal sealed partial class TypeChecker
         {
             case UnaryOperator.Try:
             {
+                if (_insideDefer) Error("'try' returns the error from the function, which a 'defer' cannot do", unary.Location);
+
                 if (!failable)
                 {
                     Error($"'try' takes a '!T', not '{shown}'", unary.Location);

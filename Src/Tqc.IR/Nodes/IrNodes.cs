@@ -10,6 +10,9 @@ public abstract record IrNode(SourceLocation location);
 public record IrBody(SourceLocation location) : IrStatement(location)
 {
     public List<IrNode> Children = [];
+
+    /// <summary>The `}` of a block of the source (the blocks that the compiler makes have none): the debugger stops there when the block ends.</summary>
+    public SourceLocation? EndLocation { get; init; }
 }
 
 #region Misc
@@ -65,6 +68,13 @@ public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStat
 
 /// <summary>`delete value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
 public record IrDelete(SourceLocation Location, IrExpression Operand) : IrStatement(Location);
+
+/// <summary>
+/// `defer body` / `errdefer (error) body`: an action that runs when the block is left, in the reverse order of the ones registered. Where it is written
+/// it does nothing: the type checker takes it out of the block and puts it in the exits that leave the block (as it does with the destruction of a
+/// variable), so the same node is what the backend runs there. `OnlyOnError`: only when the function leaves by an error.
+/// </summary>
+public record IrDefer(SourceLocation Location, IrStatement Body, bool OnlyOnError, IrLocal? Error) : IrStatement(Location);
 #endregion
 
 #region Expressions
@@ -116,7 +126,11 @@ public record IrMatchArm(SourceLocation Location, IrExpression[] Patterns, IrNod
 /// `match subject { case a, b => x  default => y }`. The type checker gives `SubjectLocal`, a hidden variable that holds the
 /// value of `Subject`, which the conditions of the arms compare.
 /// </summary>
-public record IrMatch(SourceLocation Location, IrExpression Subject, IrMatchArm[] Arms, IrLocal? SubjectLocal = null) : IrExpression(Location);
+public record IrMatch(SourceLocation Location, IrExpression Subject, IrMatchArm[] Arms, IrLocal? SubjectLocal = null) : IrExpression(Location)
+{
+    /// <summary>The `}` that ends the `match`, where the debugger can stop.</summary>
+    public SourceLocation? EndLocation { get; init; }
+}
 
 /// <summary>
 /// A pattern of `match` that is a type: whether `Value` is a `Type`. When `Value` is itself a type (`SameType`: the subject of the
@@ -138,7 +152,14 @@ public record IrCatch(SourceLocation Location, IrExpression Operand, IrLocal? Er
 public record IrLogical(SourceLocation Location, bool IsAnd, IrExpression Left, IrExpression Right) : IrExpression(Location);
 public record IrConditional(SourceLocation Location, IrExpression Condition, IrExpression Then, IrExpression Else) : IrExpression(Location);
 public record IrBinary(SourceLocation Location, BinaryOperator Operator, IrExpression Left, IrExpression Right) : IrExpression(Location);
-public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location);
+public record IrUnary(SourceLocation Location, UnaryOperator Operator, IrExpression Operand, bool IsPostfix = false) : IrExpression(Location)
+{
+    /// <summary>
+    /// For `try`, that returns the error from the function: what is destroyed on the way out, the innermost first (as `IrReturnStatement.Cleanup`).
+    /// The type checker sets it once the function is checked.
+    /// </summary>
+    public IrStatement[]? Cleanup { get; set; }
+}
 public record IrIndex(SourceLocation Location, IrExpression Target, IrExpression[] Indices) : IrExpression(Location);
 
 /// <summary>`*T`: the type of a pointer to `T`.</summary>
@@ -165,6 +186,8 @@ public record IrLocal(SourceLocation Location, IrExpression? type, string name) 
 } 
 
 public sealed record IrStringConstant(SourceLocation Location, string Value) : IrExpression(Location);
+/// <summary>`'a'`: a Unicode codepoint, a value of the type `char`.</summary>
+public sealed record IrCharConstant(SourceLocation Location, int CodePoint) : IrExpression(Location);
 public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location);
 
 #endregion

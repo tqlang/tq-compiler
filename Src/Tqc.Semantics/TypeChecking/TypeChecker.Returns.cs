@@ -78,7 +78,8 @@ internal sealed partial class TypeChecker
 
             // The arms cover every value (see VisitMatch), so one of them runs. All are walked, for their `break`s.
             case IrMatch match:
-                return match.Arms.Count(arm => CanReachEnd(arm.Body, breaks)) > 0 || match.Arms.Length == 0;
+                // The block of an arm that gives a value with `break <value>` leaves the match: what comes after runs.
+                return match.Arms.Count(arm => CanReachEnd(arm.Body, breaks) || (arm.Body is IrBody block && GivesValue(block))) > 0 || match.Arms.Length == 0;
 
             case IrSizeChoice choice:
                 return choice.Variants.Count(variant => CanReachEnd(variant.Expression, breaks)) > 0;
@@ -87,6 +88,17 @@ internal sealed partial class TypeChecker
                 return true;
         }
     }
+
+    /// <summary>Whether a block has a `break <value>` of its own (not one inside a `match` or a `catch` in it).</summary>
+    private static bool GivesValue(IrNode node) => node switch
+    {
+        IrBreak { Value: not null } => true,
+        IrBody body => body.Children.Any(GivesValue),
+        IrIf ifStatement => GivesValue(ifStatement.Then) || (ifStatement.Else != null && GivesValue(ifStatement.Else)),
+        IrWhile loop => GivesValue(loop.Body),
+        IrFor loop => GivesValue(loop.Body),
+        _ => false,
+    };
 
     /// <summary>The `break`s of loops that are in the blocks of the `catch`es of the expressions of a node (not of its statements).</summary>
     private void CatchBreaks(IrNode node, List<IrBreak> breaks)

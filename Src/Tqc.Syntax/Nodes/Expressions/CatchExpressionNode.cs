@@ -10,16 +10,20 @@ public record CatchExpressionNode(
     TokenNode? LeftParenthesis,
     IdentifierExpressionNode? Error,
     TokenNode? RightParenthesis,
-    ScopeNode Body
+    ScopeNode? Body
 ) : ExpressionNode
 {
+    /// <summary>`x catch <expression>`: the value when there is an error (no block, and no name for the error).</summary>
+    public ExpressionNode? Fallback { get; init; }
+
     override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb) => sb
         .AppendSyntaxNode(Exp)
         .AppendSyntaxNode(Keyword)
         .AppendSyntaxNode(LeftParenthesis)
         .AppendSyntaxNode(Error)
         .AppendSyntaxNode(RightParenthesis)
-        .AppendSyntaxNode(Body);
+        .AppendSyntaxNode(Body)
+        .AppendSyntaxNode(Fallback);
 
-    public override SourceSpan Span => Exp.Span + Body.Span;
+    public override SourceSpan Span => Exp.Span + (Body?.Span ?? Fallback?.Span ?? Keyword.Span);
 }

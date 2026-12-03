@@ -550,7 +550,7 @@ public static class TreeLower
 
     private static IrBody LowerScope(STContext ctx, ScopeNode scope)
     {
-        var body = new IrBody(scope.GetLoc(ctx.SrcFile));
+        var body = new IrBody(scope.GetLoc(ctx.SrcFile)) { EndLocation = scope.RightBrace.GetLoc(ctx.SrcFile) };
         body.Children.AddRange(LowerStatements(ctx, scope.Children));
         return body;
     }
@@ -645,6 +645,14 @@ public static class TreeLower
                 case BreakStatementNode breakStatement:
                     yield return new IrBreak(node.GetLoc(ctx.SrcFile),
                         Value: breakStatement.Value != null ? LowerExpression(ctx, breakStatement.Value) : null);
+                break;
+
+                case DeferStatementNode deferStatement:
+                    yield return new IrDefer(
+                        deferStatement.GetLoc(ctx.SrcFile),
+                        LowerStatement(ctx, deferStatement.Statement),
+                        deferStatement.IsErrorOnly,
+                        deferStatement.Error != null ? new IrLocal(deferStatement.Error.GetLoc(ctx.SrcFile), null, deferStatement.Error.Value) : null);
                 break;
 
                 case DeleteStatementNode deleteStatement:
@@ -772,6 +780,9 @@ public static class TreeLower
                 };
             }
 
+            case CharacterExpressionNode character:
+                return new IrCharConstant(character.GetLoc(ctx.SrcFile), character.CodePoint);
+
             case ArrayLiteralExpressionNode array:
                 return new IrArray(array.GetLoc(ctx.SrcFile), [..array.Select(element => LowerExpression(ctx, element))]);
 
@@ -797,7 +808,10 @@ public static class TreeLower
                         arm.GetLoc(ctx.SrcFile),
                         [..arm.Patterns.Select(pattern => LowerExpression(ctx, pattern.node))],
                         arm.Body is ScopeNode scope ? LowerScope(ctx, scope) : LowerExpression(ctx, (ExpressionNode)arm.Body),
-                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))]);
+                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))])
+                {
+                    EndLocation = match.RightBrace.GetLoc(ctx.SrcFile),
+                };
 
             case RangeExpressionNode range:
                 return new IrRange(
@@ -886,12 +900,21 @@ public static class TreeLower
                 return new IrUnary(location, UnaryOperatorOf(prefix.Op.Kind), operand);
             }
 
+            // `x catch value` is `x catch { break value }`.
+            case CatchExpressionNode { Fallback: { } fallback } caught:
+            {
+                var given = LowerExpression(ctx, fallback);
+                var body = new IrBody(caught.GetLoc(ctx.SrcFile));
+                body.Children.Add(new IrBreak(fallback.GetLoc(ctx.SrcFile), null, given));
+                return new IrCatch(caught.GetLoc(ctx.SrcFile), LowerExpression(ctx, caught.Exp), null, body);
+            }
+
             case CatchExpressionNode caught:
                 return new IrCatch(
                     caught.GetLoc(ctx.SrcFile),
                     LowerExpression(ctx, caught.Exp),
                     caught.Error != null ? new IrLocal(caught.Error.GetLoc(ctx.SrcFile), null, caught.Error.Value) : null,
-                    LowerScope(ctx, caught.Body));
+                    LowerScope(ctx, caught.Body!));
 
             case UnaryPostfixExpressionNode postfix:
                 return new IrUnary(

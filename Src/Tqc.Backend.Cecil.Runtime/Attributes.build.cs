@@ -52,6 +52,8 @@ public enum TqRoleKind
     FormatValue,
     /// <summary>The element of memory whose length is known, by reference: `ref T At&lt;T&gt;(T*, int, int)`.</summary>
     ElementAt,
+    /// <summary>The class that gives a string as codepoints: `s[i]`, the length.</summary>
+    Strings,
 }
 
 /// <summary>What the member is for. See <see cref="TqRoleKind"/>.</summary>

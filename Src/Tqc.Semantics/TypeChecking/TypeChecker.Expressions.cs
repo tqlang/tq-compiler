@@ -43,6 +43,9 @@ internal sealed partial class TypeChecker
             case IrStringConstant:
                 return (expression, StringType());
 
+            case IrCharConstant:
+                return (expression, new StructTypeReference(CompilerStd.Types.Char));
+
             case IrLogical logical:
                 return VisitLogical(logical);
 
@@ -249,6 +252,10 @@ internal sealed partial class TypeChecker
 
         var subjectTypedef = (subjectType as TypedefTypeReference)?.Typedef;
 
+        // A block of an arm gives the value of a `match` that is used as one with `break <value>`.
+        var isValue = !ReferenceEquals(match.Arms, _discardedMatch);
+        List<ITypeRef?> broken = [];
+
         List<IrMatchArm> arms = [];
         List<ITypeRef?> values = [];
         var blocks = false;
@@ -323,8 +330,25 @@ internal sealed partial class TypeChecker
             IrNode body;
             if (arm.Body is IrBody block)
             {
-                body = CheckNode(block);
-                blocks = true;
+                if (isValue)
+                {
+                    var (outer, abi, captured, inside) = (_catch, conversions.Abi, _captured, _insideCandidate);
+                    _catch = new CatchContext(null, broken);
+                    conversions.Abi = _targetAbi;
+                    _captured = null;
+                    _insideCandidate = false;
+
+                    body = CheckNode(block);
+
+                    (_catch, conversions.Abi, _captured, _insideCandidate) = (outer, abi, captured, inside);
+                    if (CanReachEnd(block, null))
+                        Error("The end of this block of 'match' can be reached without a value: give one with 'break <value>', or leave with 'return' or the 'break' of a loop", block.location);
+                }
+                else
+                {
+                    body = CheckNode(block);
+                    blocks = true;
+                }
             }
             else
             {
@@ -343,6 +367,7 @@ internal sealed partial class TypeChecker
                 : "A 'match' needs a 'default' arm", match.Location);
 
         ITypeRef? type = null;
+        values.AddRange(broken);
         if (!blocks && values.Count > 0 && values.All(value => value != null))
         {
             type = values[0];

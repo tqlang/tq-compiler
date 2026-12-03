@@ -107,6 +107,7 @@ Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`Portab
 
 - **Documentos:** o caminho completo de cada `.tq` e o SHA-256 do seu texto (`ModuleEmitter.DocumentFor`), para o depurador saber que o arquivo que mostra é o que foi compilado.
 - **Pontos de sequência:** um por instrução do Tq, na primeira instrução do seu código (`BodyEmitter.EmitStatement`, `BodyEmitter.Debug.cs`); `if` e `while` marcam a condição (o `while`, a cada volta); a destruição que o compilador insere no fim de um bloco (`IrDestroy`) é marcada como oculta (o depurador passa direto). Os pontos vão em ordem de código. O intervalo de cada ponto é o `span` do nó da instrução, do primeiro ao último token.
+- **O `}` de um bloco** (`IrBody.EndLocation`) é um ponto de parada, onde o cleanup do bloco está: um `nop` próprio (ou a primeira destruição de variável do bloco, que fica sob o `}`; os `defer` têm o seu lugar, e depois deles o `}` volta para a destruição seguinte). Vale para o fim de cada função e escopo que pode ser alcançado (não depois de `return` ou `break`); o `}` de um `catch` fica onde o `catch` termina, e o de um `match`, onde o `match` termina. Uma instrução que tem um bloco dentro (`let x = f() catch { ... }`) marca só o que vem antes do bloco (até o `{`): as instruções do bloco têm as suas linhas, e um intervalo que as contivesse é o que o depurador acharia para elas (por isso não dava para pôr breakpoints num `catch`).
 - **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
 
 - **Assemblies para depuração:** `tqc build_toml ... --debug` marca cada assembly com `[assembly: Debuggable(Default | DisableOptimizations)]` (o que o C# faz em Debug): o JIT não otimiza o código e o depurador do .NET para nos breakpoints dos `.tq`. Sem a flag a saída é a de sempre; os `.pdb` saem nos dois casos. Com `--debug`, cada array local (`[N]T`) aparece no depurador como um `Slice<T>` com o nome da variável (em vez de um ponteiro pro primeiro elemento), e todo `Slice<T>` é mostrado como `Length = N` com os elementos listados ao expandir.
@@ -193,7 +194,9 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   quando nenhuma outra arm serve; a ordem das arms não significa nada (o `default` pode ficar no topo ou no meio), por isso o mesmo valor
   literal em duas arms é erro.
   O checker põe o valor numa variável escondida (`SubjectLocal`) e guarda em cada arm as condições (`Conditions`); o backend gera os saltos.
-  Como valor as arms têm de ser expressões (não blocos); o tipo é o que elas têm em comum. Como statement, as arms podem ser blocos. Ainda não: guardas.
+  Como valor, uma arm pode ser um bloco que dá o valor com `break <valor>` (como no `catch`: o `break <valor>` vale para o `match` ou `catch` mais interno, e um `break`
+  sem valor continua sendo o do laço); o fim do bloco não pode ser alcançável sem um valor (`break <valor>`, `return` ou o `break` de um laço). O tipo é o que as arms e os
+  `break <valor>` têm em comum. Como statement as arms são blocos como sempre (um `break <valor>` ali vai para o `catch` em volta, se houver). Ainda não: guardas.
   - **Strings** e **typedefs (enums)** são comparados com `==`: `case "a", "b" =>` e `case Nivel.info =>`. Um typedef é exaustivo quando
     todos os seus casos nomeados aparecem (sem casos numéricos sem nome); o mesmo caso em duas arms é erro.
   - **Tipos**: um padrão que é um tipo (`case Foo =>`, `case Foo f => f.x`) testa se o valor é um `Foo` (`isinst`; value types são
@@ -257,7 +260,10 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   struct (ou `@static`) recebe todos os operandos; uma função de instância recebe o operando da esquerda como `this`.
   O operador embutido vale primeiro; a sobrecarga é usada quando ele não existe para os tipos. O resultado é uma
   chamada (`IrCall`) à função escolhida.
-- `a[i]`: slices e strings aceitam qualquer inteiro (string dá `char`); outros tipos usam funções `@indexerGet`
+- `char` é um codepoint Unicode (`System.Text.Rune`). Literais: `'a'`, `'\n'`, `'\''` ou `'''`, `'\u{1F600}'` (um codepoint só). Só converte para/de inteiros com `as`
+  (`c as u32`, `n as char`; um valor que não é codepoint válido lança exceção) e compara com `== != < > <= >=`. O `char` do .NET
+  (`System.Char`, unidade UTF-16) é o tipo `char16`. Um `'` dentro de uma string de aspas duplas não precisa de escape (`"it's"`).
+- `a[i]`: slices e strings aceitam qualquer inteiro (string é indexada por codepoint e dá `char`; custa O(n)); outros tipos usam funções `@indexerGet`
   (leitura) e `@indexerSet` (`a[i] = v`, os índices primeiro e o valor por último), que também são resolvidas como
   overloads e viram chamadas. Índices de tipos .NET ainda não são lidos.
 
@@ -459,11 +465,22 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
 - Destruição automática (`TypeChecker.Destruction`, depois de checar cada função): uma variável de um tipo com destructor (struct, classe ou `IDisposable` do .NET)
   é destruída onde deixa de ser acessível: no fim do bloco (em ordem inversa de declaração), antes de um `return` (depois de calcular o valor) ou de um
   `break` que a deixa (`IrReturnStatement.Cleanup`, `IrBreak.Cleanup`, `IrDestroy`), e quando um valor novo toma o lugar do que ela tem (`IrAssign.DestroyOld`).
+  O `try` que devolve o erro também destrói o que está vivo (`IrUnary.Cleanup`). As saídas da função (`return`, `throw`, `try`) não copiam a destruição: guardam o valor e
+  pulam para um bloco de finalização compartilhado no fim da função (`BodyEmitter.EmitReturnThrough`/`EmitFinalization`): um bloco por variável (a mais interna viva no ponto de
+  saída), que destrói e segue para o da variável de fora, e o mais externo vai para o `ret`. `break` de laço e `break <valor>` copiam só os escopos que cruzam.
   Um parâmetro por valor é cópia da função e é destruído por ela; um `*T` é do chamador e não. Cópias são do C#: `return local` destrói o local, e a cópia que o
   chamador recebe tem o seu destructor chamado depois. Para as variáveis que um `delete` destrói o backend guarda uma flag de "viva" (`TqFunction.DeletedVariables`):
   o `delete` a apaga e a destruição automática a respeita, então nada é destruído duas vezes. O valor de uma chamada que ninguém guarda (`f()` como statement,
   com `f` devolvendo um struct por valor com destructor) é destruído na hora. Ainda não: outros temporários (argumentos, `f().campo`) e blocos de `match`
   dentro de outra expressão (só `match` como statement, ou o valor de um statement, é seguido).
+- `defer` e `errdefer` (`DeferStatementNode` → `IrDefer`): `defer <statement>` (em geral um bloco) roda quando o **bloco** onde foi escrito é deixado, em ordem inversa
+  de registro e na mesma lista da destruição automática (uma variável com destructor é um `defer` implícito: `TypeChecker.Destruction`, `Owned`). `errdefer` só roda quando a
+  função devolve um erro (`throw`, o erro que `try` devolve, ou `return` de um `!T` que tem erro; um erro pego por `catch` dentro da função não conta) e a função tem de
+  devolver `!T`; `errdefer (e) <statement>` dá o nome `e` (um `error`) ao erro. O statement roda no fim, não onde está escrito: lê as variáveis como estão na saída. O valor de
+  `return` já foi calculado antes dos defers, e eles não o mudam. Dentro de um `defer` não pode `return`, `throw`, `try`, nem `break` que saia dele. O `AssignmentChecker` e o
+  `LifetimeChecker` seguem o corpo numa cópia do estado: o que ele atribui ou apaga não vale para o que vem depois. Saídas da função usam o bloco de finalização
+  compartilhado (os `errdefer` olham a flag `_failing` que a saída liga); `break`, `break <valor>` e o fim do bloco copiam as ações dos escopos que deixam, sem os `errdefer`.
+  Exceções do .NET não passam pelos defers.
 - Campos e base: depois do corpo do destructor de um struct rodam os destructors dos campos que são structs **por valor** com destructor (o último declarado
   primeiro; `TqStruct.DestroyedFields`, achados por `Destructors.Analyze`) e então o da base (uma classe chama o `Dispose` da base; um struct por valor tem a base
   como o campo `__base`). Um struct com tais campos tem destructor mesmo sem declarar um (o backend gera o `Dispose`). Campos que são referências (classes) não são
@@ -548,6 +565,9 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `catch` é uma instrução inteira (ninguém usa o valor), a não ser que o `T` tenha destrutor. `catch` é postfixo, como `!`: `a + f() catch {...}`
   é `a + (f() catch {...})` e `try f() catch {...}` é `try (f() catch {...})`. `catch` não é palavra reservada e pode vir na linha seguinte.
   Só dentro de funções. Um `for` sobre um enumerador com `Dispose` dentro de um `catch` que está no meio de uma expressão ainda é erro (.NET).
+- `x catch <expr>`: se `x` (um `!T`) deu erro, o valor é `<expr>` (só avaliada no erro; é o mesmo que `x catch { break <expr> }`, então não há `err`). `<expr>` vai
+  até o fim de uma expressão sem atribuição (`f() catch 40 + 2`). `catch (e) {` com `{` depois dos parênteses é o nome do erro; `catch (e)` sem bloco, ou `catch (a + b)`,
+  é a expressão entre parênteses.
 - `return x`, com `x` do mesmo `!T` da função, devolve o `x` como está, com o erro se houver.
 - **Ternário `c ? a : b`** (`TernaryExpressionNode` → `IrConditional`): `c` é `bool` e só o ramo escolhido roda. Fica abaixo de `..` e acima da
   atribuição. O ramo do meio é uma expressão inteira até o `:` (`a ? b ? c : d : e` é `a ? (b ? c : d) : e`; o `:` de um passo de range
