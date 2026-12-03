@@ -2490,7 +2490,8 @@ internal sealed partial class BodyEmitter
         {
             case IrReference { Reference: LocalReference local }:
                 if (BoxOf(local.Local) is { } box) EmitBoxAddress(GetLocal(local.Local), box);
-                else _il.Emit(OpCodes.Ldloca, GetLocal(local.Local));
+                // A local that is a reference (`*S` of a struct that is not in a hierarchy: a managed pointer) already is the address.
+                else _il.Emit(GetLocal(local.Local).VariableType is ByReferenceType ? OpCodes.Ldloc : OpCodes.Ldloca, GetLocal(local.Local));
                 return;
 
             case IrReference { Reference: ParameterReference parameter }:
