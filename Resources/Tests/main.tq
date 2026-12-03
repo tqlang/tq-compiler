@@ -70,4 +70,5 @@ from Tests import {
     StdLib.testDictionaries()
     StdLib.testFsPath()
     StdLib.testCollectionsOfReferences()
+    StdLib.testInferredFieldTypes()
 }

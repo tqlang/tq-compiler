@@ -1,0 +1,42 @@
+from Std import { Test }
+from Std.Collections import
+
+func useFirst() int {
+	let s = new Stack(int)()
+	s.push(5)
+	return s.items[0]
+}
+
+func useGlobal() int {
+	globalList.append(7)
+	return globalList[0]
+}
+
+struct Stack(type T) {
+	let items = new DynamicArray(T)()
+	let index = new Dictionary(string, T)()
+
+	func push(T value) {
+		items.append(value)
+	}
+}
+
+let globalList = new DynamicArray(int)()
+
+@public func testInferredFieldTypes() {
+	Test.newTestUnit("Inference - a field with an initial value is typed before the code that uses it")
+	{
+		Test.assert(useFirst(), 5)
+		Test.assert(useGlobal(), 7)
+	}
+
+	Test.newTestUnit("Inference - a local with an initial value")
+	{
+		let list = new DynamicArray(int)()
+		let names = new Dictionary(string, int)()
+		list.append(1)
+		names.put("a", 2)
+		Test.assert(list.len, 1)
+		Test.assert(names["a"], 2)
+	}
+}

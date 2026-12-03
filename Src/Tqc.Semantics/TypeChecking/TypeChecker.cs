@@ -86,7 +86,18 @@ internal sealed partial class TypeChecker(
                 // Once: in the first pass, and not again in the second.
                 if (!_checkedFields.Add(field)) continue;
             }
-            else if (fieldsOnly) continue;
+            else if (fieldsOnly)
+            {
+                // The fields of a struct too: the code that uses one that takes its type from its value (`let items = new List(int)()`)
+                // may come before the struct.
+                if (member is TqStruct structure)
+                {
+                    _accessor = AccessContext.Of(path);
+                    CheckFieldsOf(structure);
+                }
+
+                continue;
+            }
 
             _accessor = AccessContext.Of(path);
             CheckMember(member);
@@ -96,6 +107,16 @@ internal sealed partial class TypeChecker(
 
         path.RemoveAt(path.Count - 1);
     }
+
+    /// <summary>The fields of a struct, and of the structs inside it, and nothing else.</summary>
+    private void CheckFieldsOf(TqStruct structure) => InsideOf(structure, () =>
+    {
+        foreach (var inner in structure.Members.Values)
+        {
+            if (inner is TqField field && _checkedFields.Add(field)) CheckMember(field);
+            else if (inner is TqStruct nested) CheckFieldsOf(nested);
+        }
+    });
 
     private void CheckMember(IMember member)
     {
@@ -144,7 +165,11 @@ internal sealed partial class TypeChecker(
                 InsideOf(structure, () =>
                 {
                     // The fields first: one without a type has the type of its value, which the functions that use it need.
-                    foreach (var inner in structure.Members.Values.OrderBy(inner => inner is TqField ? 0 : 1)) CheckMember(inner);
+                    foreach (var inner in structure.Members.Values.OrderBy(inner => inner is TqField ? 0 : 1))
+                    {
+                        if (inner is TqField innerField && !_checkedFields.Add(innerField)) continue;
+                        CheckMember(inner);
+                    }
                     Destructors.Analyze(structure);
                     foreach (var constructor in structure.Constructors) CheckFunction(constructor);
                     if (structure.Destructor != null) CheckFunction(structure.Destructor);
