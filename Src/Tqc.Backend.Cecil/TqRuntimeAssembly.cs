@@ -51,9 +51,8 @@ internal sealed class TqRuntimeAssembly
     /// <summary>`Format&lt;T&gt;` of the slices, by the generic type it takes (`System.Memory`1`...).</summary>
     public Dictionary<string, MethodDefinition> FormatterMethods { get; } = [];
 
-    /// <summary>`Tq.Ops`, with the helpers of the operators; by operator and type.</summary>
+    /// <summary>`Tq.Ops`, with the generic helpers of the operators of integers.</summary>
     public TypeDefinition Ops { get; }
-    public Dictionary<string, MethodDefinition> OpsHelpers { get; } = [];
 
     public TqRuntimeAssembly(ProcessedRuntime processed)
     {
