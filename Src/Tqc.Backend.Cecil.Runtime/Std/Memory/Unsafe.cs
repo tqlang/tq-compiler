@@ -6,6 +6,7 @@ using CsUnsafe = System.Runtime.CompilerServices.Unsafe;
 
 namespace Tq.Std.Memory;
 
+
 [TqNamespace("Unsafe")]
 public static unsafe class Unsafe
 {
