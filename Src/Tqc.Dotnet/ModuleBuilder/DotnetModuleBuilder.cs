@@ -296,7 +296,9 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
         : type.Namespace[(filter.Prefix.Length + 1)..];
 
     private bool IsShown(TypeDefinition type) =>
-        filter is null || (type.Namespace == filter.Prefix || type.Namespace.StartsWith(filter.Prefix + '.')) && !filter.IsHidden(type.FullName);
+        filter is null
+        || (type.DeclaringType != null || type.Namespace == filter.Prefix || type.Namespace.StartsWith(filter.Prefix + '.'))
+        && !filter.IsHidden(type.FullName);
 
     private bool IsShown(IMemberDefinition member) => filter is null || !filter.IsHidden(member.FullName);
 
@@ -513,13 +515,12 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
         }
         catch (AssemblyResolutionException)
         {
-            // Fallback: Procura manualmente nos assemblies passados no construtor se o Cecil se perder
-            foreach (var asm in assemblies)
-            {
-                definition = asm.MainModule.Types.FirstOrDefault(t => t.FullName == element.FullName);
-                if (definition != null) break;
-            }
         }
+
+        // The assemblies of the builder come first when the resolver cannot find the one the reference is of (the runtime is only in
+        // memory); the nested types are in them too.
+        definition ??= assemblies.Select(asm => asm.MainModule.GetTypes().FirstOrDefault(t => t.FullName == element.FullName))
+            .FirstOrDefault(found => found != null);
 
         if (definition == null)
         {

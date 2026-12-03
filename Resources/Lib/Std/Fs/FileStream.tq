@@ -1,8 +1,7 @@
 from Std.Io import
 
 @public struct FileStream
-	extends Stream
-	implements TextWriter, TextReader, BinaryWriter
+	implements Stream, TextWriter, TextReader, BinaryWriter
 {
 
 	@public @override func write(string value) {

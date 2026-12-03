@@ -1,6 +1,6 @@
 namespace Tq.Std.Io;
 
-[TqProtocol, TqLinkage(Linkage.weak)]
+[TqProtocol]
 public interface BinaryWriter
 {
     

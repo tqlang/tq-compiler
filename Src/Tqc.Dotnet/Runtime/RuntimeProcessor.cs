@@ -79,6 +79,8 @@ public static class RuntimeProcessor
             CollectLowerings();
             CollectRolesAndLinkage();
 
+            ResolveInheritance();
+
             var visible = FindVisible();
             ResolveNames();
             LowerEverything();
@@ -203,6 +205,114 @@ public static class RuntimeProcessor
             foreach (var method in type.Methods) yield return method;
             foreach (var field in type.Fields) yield return field;
             foreach (var property in type.Properties) yield return property;
+        }
+
+        // ───────────── inheritance ─────────────
+
+        /// <summary>
+        /// A struct of Tq can extend another one and implement protocols; a struct of C# cannot, and Tq sees the runtime as .NET. So what
+        /// the attributes say becomes what .NET has: an `@abstract` struct is an interface (its `@virtual` functions are the methods of it),
+        /// and a struct that extends or implements is a struct that implements those interfaces (its `@override` functions are the ones that
+        /// implement them). The runtime depends on nothing outside itself: everything a struct extends or implements is in it.
+        /// </summary>
+        private void ResolveInheritance()
+        {
+            var types = _module.GetTypes().Where(type => !_erased.ContainsKey(type)).ToList();
+
+            // First the abstract structs become interfaces; then what extends or implements them gets the interfaces.
+            foreach (var type in types.Where(type => type.IsValueType && Has(type, Abstract))) MakeInterface(type);
+
+            foreach (var type in types)
+            {
+                if (Find(type, Struct) is not { } attribute) continue;
+
+                foreach (var related in RelatedTypes(attribute))
+                {
+                    if (related is not TypeDefinition definition || definition.Module != _module)
+                        throw new RuntimeProcessingException(
+                            $"'{type.FullName}' extends or implements '{related.FullName}', which is not in the runtime: it depends on nothing outside itself");
+                    if (!definition.IsInterface)
+                        throw new RuntimeProcessingException(
+                            $"'{type.FullName}' extends or implements '{definition.FullName}', which is not an '[TqAbstract]' struct or a protocol");
+
+                    if (type.Interfaces.All(existing => existing.InterfaceType.FullName != definition.FullName))
+                        type.Interfaces.Add(new InterfaceImplementation(definition));
+                }
+
+                if (type.IsInterface) continue;
+                ImplementInterfaces(type);
+            }
+        }
+
+        private static IEnumerable<TypeReference> RelatedTypes(CustomAttribute attribute)
+        {
+            foreach (var argument in attribute.ConstructorArguments)
+            {
+                if (argument.Value is TypeReference one) yield return one;
+                else if (argument.Value is CustomAttributeArgument[] many)
+                    foreach (var element in many)
+                        if (element.Value is TypeReference each) yield return each;
+            }
+        }
+
+        private void MakeInterface(TypeDefinition type)
+        {
+            if (type.Fields.Any(field => !field.IsStatic))
+                throw new RuntimeProcessingException($"'{type.FullName}' is '[TqAbstract]' and cannot have fields: it is an interface in .NET");
+
+            type.Attributes = (type.Attributes & ~(TypeAttributes.Sealed | TypeAttributes.SequentialLayout | TypeAttributes.BeforeFieldInit))
+                              | TypeAttributes.Interface | TypeAttributes.Abstract;
+            type.BaseType = null;
+            type.ClassSize = -1;
+            type.PackingSize = -1;
+
+            foreach (var method in type.Methods.Where(method => !method.IsConstructor && !method.IsStatic).ToList())
+            {
+                if (!Has(method, Virtual) && !Has(method, Abstract))
+                    throw new RuntimeProcessingException(
+                        $"'{method.FullName}' is in an '[TqAbstract]' struct and is not '[TqVirtual]' or '[TqAbstract]': it would have no place in an interface");
+
+                method.Attributes = MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual | MethodAttributes.NewSlot
+                                    | MethodAttributes.HideBySig | (method.Attributes & MethodAttributes.SpecialName);
+                method.ImplAttributes = MethodImplAttributes.IL;
+                method.Body = null;
+                method.AggressiveInlining = false;
+            }
+
+            foreach (var constructor in type.Methods.Where(method => method.IsConstructor).ToList()) type.Methods.Remove(constructor);
+        }
+
+        /// <summary>The functions of the struct that are `@override` implement the methods of the interfaces by name and signature.</summary>
+        private void ImplementInterfaces(TypeDefinition type)
+        {
+            var required = new List<MethodDefinition>();
+            var seen = new HashSet<TypeDefinition>();
+            Collect(type);
+
+            foreach (var method in type.Methods.Where(method => Has(method, Override)))
+            {
+                var implemented = required.FirstOrDefault(candidate => candidate.Name == method.Name && ParametersOf(candidate) == ParametersOf(method));
+                if (implemented == null)
+                    throw new RuntimeProcessingException($"'{method.FullName}' is '[TqOverride]', but '{type.FullName}' extends and implements nothing that has it");
+
+                method.Attributes |= MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.NewSlot | MethodAttributes.Public;
+            }
+
+            foreach (var method in required.Where(method => !type.Methods.Any(candidate =>
+                         candidate.Name == method.Name && ParametersOf(candidate) == ParametersOf(method) && candidate.IsVirtual)))
+                throw new RuntimeProcessingException($"'{type.FullName}' does not implement '{method.FullName}'");
+
+            return;
+
+            void Collect(TypeDefinition current)
+            {
+                foreach (var implementation in current.Interfaces)
+                {
+                    if (implementation.InterfaceType is not TypeDefinition definition || !seen.Add(definition)) continue;
+                    required.AddRange(definition.Methods.Where(method => method.IsAbstract));
+                    Collect(definition);
+                }
+            }
         }
 
         // ───────────── what Tq sees ─────────────
