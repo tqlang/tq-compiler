@@ -1,0 +1,10 @@
+from Std import { Test }
+from Std.Fs import { Path }
+
+@public func testFsPath() {
+	Test.newTestUnit("Std.Fs.Path - a namespace inside the namespace of Std.Fs")
+	{
+		Test.assert(Path.getFileName("dir/name.txt", false), "name")
+		Test.assert(Path.getFileName("dir/name.txt", true), "name.txt")
+	}
+}

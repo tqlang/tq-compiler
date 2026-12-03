@@ -383,6 +383,12 @@ public static class RuntimeProcessor
             foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)))
             {
                 if (NameOf(type, TypeKinds) is { } typeName) type.Name = typeName;
+                else if (type.DeclaringType == null && type.Namespace.Length > 0 && Has(type, Namespace))
+                {
+                    // `[TqNamespace]` without a name: the functions and fields are the ones of the .NET namespace the class is in. It is
+                    // given the name of that namespace, which is how the builder of the module knows it is the namespace itself.
+                    type.Name = type.Namespace[(type.Namespace.LastIndexOf('.') + 1)..];
+                }
 
                 foreach (var method in type.Methods.ToList())
                 {

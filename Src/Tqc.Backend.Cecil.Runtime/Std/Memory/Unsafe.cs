@@ -4,11 +4,9 @@ using System.Runtime.InteropServices;
 using Tq.Builtin;
 using CsUnsafe = System.Runtime.CompilerServices.Unsafe;
 
-namespace Tq.Std;
+namespace Tq.Std.Memory;
 
-public static partial class MemoryStd
-{
-[TqNamespace]
+[TqNamespace("Unsafe")]
 public static unsafe class Unsafe
 {
     /// <summary>
@@ -119,5 +117,4 @@ public static unsafe class Unsafe
         public byte Byte;
         public T Value;
     }
-}
 }

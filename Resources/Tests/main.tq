@@ -64,4 +64,5 @@ from Tests import {
     StdLib.testMemoryUnsafeNamespace()
     StdLib.testDynamicArray()
     StdLib.testDictionaries()
+    StdLib.testFsPath()
 }

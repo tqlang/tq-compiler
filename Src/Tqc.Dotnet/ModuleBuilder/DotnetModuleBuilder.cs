@@ -34,6 +34,7 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
         // A ordem importa: os membros só podem ser construídos depois que TODOS os tipos do módulo
         // estão registrados, senão as assinaturas cairiam em nós externos com o escopo do assembly que define.
         var root = DiscoverTypes(moduleName);
+        FoldNamespaces(root);
         LinkBaseTypes();
         BuildMembers();
         RegisterExtensions();
@@ -245,6 +246,42 @@ sealed internal class DotnetModuleBuilder(AssemblyDefinition[] assemblies, Dotne
         }
 
         return root;
+    }
+
+    /// <summary>
+    /// The functions and fields of a namespace are the members of a static class, which a .NET namespace cannot have: the class marked
+    /// `[TqNamespace]` without a name, in the .NET namespace (the preprocessor gives it the name of the namespace). The other types of the
+    /// namespace are its nested types. A namespace without that class has no functions of its own and is only a namespace for its types;
+    /// a static class with a name (`[TqNamespace("Path")]`) is a namespace inside it.
+    /// </summary>
+    private static void FoldNamespaces(NamespaceNode root)
+    {
+        foreach (var child in root.Namespaces.Values.ToList())
+        {
+            if (Fold(child) is not { } carrier) continue;
+            root.Namespaces.Remove(child.Name);
+            root.Types.Add(carrier);
+        }
+    }
+
+    private static TypeNode? Fold(NamespaceNode node)
+    {
+        foreach (var child in node.Namespaces.Values.ToList())
+        {
+            if (Fold(child) is not { } inner) continue;
+            node.Namespaces.Remove(child.Name);
+            node.Types.Add(inner);
+        }
+
+        var carrier = node.Types.FirstOrDefault(type => type.DotnetType is DotnetStaticClass && type.Name == node.Name);
+        if (carrier == null) return null;
+
+        if (node.Namespaces.Count > 0)
+            throw new InvalidOperationException(
+                $"The namespace '{node.Name}' has functions of its own, so a namespace inside it ('{node.Namespaces.Keys.First()}') needs a static class with `[TqNamespace]` to be one");
+
+        carrier.Nested.AddRange(node.Types.Where(type => type != carrier));
+        return carrier;
     }
 
     private void Register(NamespaceNode root, TypeDefinition type, AssemblyNameReference scope)

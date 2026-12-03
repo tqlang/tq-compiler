@@ -1,10 +1,10 @@
 using System;
 
-namespace Tq.Std;
+namespace Tq.Std.Process;
 
 /// <summary>`Std.Process`: the program that is running.</summary>
-[TqNamespace("Process")]
-public static class ProcessStd
+[TqNamespace]
+public static class ProcessFunctions
 {
     [TqFunction("getProgramArguments")]
     public static string[] GetProgramArguments() => Environment.GetCommandLineArgs();

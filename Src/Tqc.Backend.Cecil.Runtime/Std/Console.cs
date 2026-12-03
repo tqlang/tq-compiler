@@ -1,36 +1,11 @@
 using System;
-using Tq.Std.Io;
 
-namespace Tq.Std;
+namespace Tq.Std.Console;
 
 /// <summary>`Std.Console`: the standard streams, and what is written to the standard output.</summary>
-[TqNamespace("Console")]
-public static class ConsoleStd
+[TqNamespace]
+public static class ConsoleFunctions
 {
-    [TqStruct(typeof(Stream), typeof(TextWriter))]
-    public struct StdoutWriter
-    {
-        [TqOverride] public void write(string value) => System.Console.Out.Write(value);
-        [TqOverride] public void writeLine(string value) => System.Console.Out.WriteLine(value);
-        [TqOverride] public void flush() => System.Console.Out.Flush();
-    }
-
-    [TqStruct(typeof(Stream), typeof(TextWriter))]
-    public struct StderrWriter
-    {
-        [TqOverride] public void write(string value) => System.Console.Error.Write(value);
-        [TqOverride] public void writeLine(string value) => System.Console.Error.WriteLine(value);
-        [TqOverride] public void flush() => System.Console.Error.Flush();
-    }
-
-    [TqStruct(typeof(Stream), typeof(TextReader))]
-    public struct StdinReader
-    {
-        [TqOverride] public string readLine() => System.Console.In.ReadLine()!;
-        [TqOverride] public string readAll() => System.Console.In.ReadToEnd();
-        [TqOverride] public void flush() { }
-    }
-
     [TqField("in")] public static StdinReader In => default;
     [TqField("out")] public static StdoutWriter Out => default;
     [TqField("err")] public static StderrWriter Err => default;

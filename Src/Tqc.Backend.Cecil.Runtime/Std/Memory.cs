@@ -2,11 +2,11 @@ using System;
 using System.Runtime.CompilerServices;
 using Tq.Builtin;
 
-namespace Tq.Std;
+namespace Tq.Std.Memory;
 
 /// <summary>`Std.Memory`: heap allocation and the operations over slices. `Unsafe` is in <c>Unsafe.cs</c>.</summary>
-[TqNamespace("Memory")]
-public static partial class MemoryStd
+[TqNamespace]
+public static class MemoryFunctions
 {
     /// <summary>Allocates a slice in heap memory.</summary>
     [TqFunction("alloc")]

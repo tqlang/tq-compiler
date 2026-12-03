@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
 
-namespace Tq.Std;
+namespace Tq.Std.Type;
 
 /// <summary>`Std.Type`: what is asked about a type. The runtime answers for the type of the program, wherever it runs.</summary>
-[TqNamespace("Type")]
-public static class TypeInfo
+[TqNamespace]
+public static class TypeFunctions
 {
     /// <summary>The size of `T` in bytes.</summary>
     [TqFunction, MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -656,7 +656,7 @@ Para `T` de referência (`?string`) sai `ldnull`; para `T` de valor, `?T` é `Sy
 | `**%` `**\|` | potência com wrap / saturada | `Tq.Ops.PowWrap<T>` e `PowOnBounds<T>` |
 
 O `Tq.Runtime.dll` é escrito em C#, no projeto `Src/Tqc.Backend.Cecil.Runtime` (`Tq.Failable`, `Tq.TqFormatter`, `Tq.Ops`, `Slice<T>` e a
-parte da std que depende de C#: `Std.Io`, `Std.Console`, `Std.Fs`, `Std.Memory`...). Os tipos levam atributos `Tq*` (`TqRole`, `TqNamespace`,
+parte da std que depende de C#: `Std.Io`, `Std.Console`, `Std.Fs`, `Std.Memory`...). O namespace do Tq vem do namespace do C# (`Tq.Std.Memory` é `Std.Memory`). As funções e campos de um namespace ficam numa classe estática marcada com `[TqNamespace]` sem nome; `[TqNamespace("Path")]` cria um sub-namespace. Os tipos levam atributos `Tq*` (`TqRole`, `TqNamespace`,
 `TqErase`, `TqAbstract`...) que só existem para o C#: para o compilador, tudo continua sendo membro .NET. Um pré-processador
 (`RuntimeProcessor`, em `Tqc.Dotnet`) lê a dll, apaga o que é só andaime, resolve nomes e papéis e guarda o resultado num cache
 (`.tq-cache/inc/runtime`); só membros com atributo são visíveis ao Tq, e eles são mesclados na `Std` pelas regras de `@linkage`.
