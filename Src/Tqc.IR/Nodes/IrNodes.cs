@@ -126,7 +126,11 @@ public record IrMatchArm(SourceLocation Location, IrExpression[] Patterns, IrNod
 /// `match subject { case a, b => x  default => y }`. The type checker gives `SubjectLocal`, a hidden variable that holds the
 /// value of `Subject`, which the conditions of the arms compare.
 /// </summary>
-public record IrMatch(SourceLocation Location, IrExpression Subject, IrMatchArm[] Arms, IrLocal? SubjectLocal = null) : IrExpression(Location);
+public record IrMatch(SourceLocation Location, IrExpression Subject, IrMatchArm[] Arms, IrLocal? SubjectLocal = null) : IrExpression(Location)
+{
+    /// <summary>The `}` that ends the `match`, where the debugger can stop.</summary>
+    public SourceLocation? EndLocation { get; init; }
+}
 
 /// <summary>
 /// A pattern of `match` that is a type: whether `Value` is a `Type`. When `Value` is itself a type (`SameType`: the subject of the

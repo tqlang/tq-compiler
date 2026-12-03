@@ -2035,6 +2035,7 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Append(end);
+        if (match.EndLocation is { } closing) MarkEndOfBlockAt(end, closing);
         if (result == null) return null;
 
         _il.Emit(OpCodes.Ldloc, result);

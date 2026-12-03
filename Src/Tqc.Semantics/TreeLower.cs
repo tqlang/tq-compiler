@@ -808,7 +808,10 @@ public static class TreeLower
                         arm.GetLoc(ctx.SrcFile),
                         [..arm.Patterns.Select(pattern => LowerExpression(ctx, pattern.node))],
                         arm.Body is ScopeNode scope ? LowerScope(ctx, scope) : LowerExpression(ctx, (ExpressionNode)arm.Body),
-                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))]);
+                        Binding: arm.Binding != null ? new IrLocal(arm.Binding.GetLoc(ctx.SrcFile), null, arm.Binding.Value) : null))])
+                {
+                    EndLocation = match.RightBrace.GetLoc(ctx.SrcFile),
+                };
 
             case RangeExpressionNode range:
                 return new IrRange(
