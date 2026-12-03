@@ -282,6 +282,12 @@ internal static partial class ReferenceBinder
         {
             ctx.CheckAccess(name, resolved, reference.Location);
             ReferenceRecorder.Record(reference.Location, resolved);
+
+            // `const Names = List(string)`: the name is the type, only while compiling.
+            if (resolved is Tqc.IR.References.FieldReference { Field: TqField { Value: { } named, Type: { } constant } } && IsConstType(constant)
+                && TypeExpressions.Raw(named) != null)
+                return named;
+
             return reference with { Reference = resolved };
         }
 

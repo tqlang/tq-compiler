@@ -17,10 +17,10 @@ namespace Tqc.Semantics;
 internal static partial class ReferenceBinder
 {
     /// <summary>
-    /// Binding runs twice over the module: the attributes first, because the members named by `@allowAcessTo`
-    /// and `@denyAcessTo` decide who can reach what; then everything else.
+    /// Binding runs over the module in three passes: the attributes first, because the members named by `@allowAcessTo`
+    /// and `@denyAcessTo` decide who can reach what; then the constants, which can be types; then everything else.
     /// </summary>
-    private enum Phase { Attributes, Bodies }
+    private enum Phase { Attributes, Constants, Bodies }
 
     public static void BindReferences(TqModule module, IModule view, IModule[] dependencies, DiagnosticBag diagnostics)
     {
@@ -34,6 +34,7 @@ internal static partial class ReferenceBinder
         foreach (var root in roots) context.Add(root);
 
         BindNamespace(context, module.RootNamespace, [], Phase.Attributes);
+        BindNamespace(context, module.RootNamespace, [], Phase.Constants);
         BindNamespace(context, module.RootNamespace, [], Phase.Bodies);
 
         context.PopFrame();
@@ -85,8 +86,20 @@ internal static partial class ReferenceBinder
 
         foreach (var member in fileScope.Members.Values)
         {
-            if (phase == Phase.Attributes) BindMemberAttributes(ctx, member);
-            else BindMember(ctx, member);
+            switch (phase)
+            {
+                case Phase.Attributes: BindMemberAttributes(ctx, member); break;
+
+                // A constant can be a type (`const Names = List(string)`), which the types of the other members use: it is bound first.
+                case Phase.Constants:
+                    if (member is TqField { Type: { } type } constant && IsConstType(type)) BindField(ctx, constant);
+                    break;
+
+                default:
+                    if (member is TqField { Type: { } declared } && IsConstType(declared)) break;
+                    BindMember(ctx, member);
+                    break;
+            }
         }
 
         ctx.PopFrame();

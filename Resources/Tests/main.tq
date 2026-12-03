@@ -20,6 +20,7 @@ from Tests import {
     Builtins.testFinalization()
     Builtins.testDefer()
     Builtins.testCatchMatch()
+    Builtins.testTypeAliases()
     Builtins.testDestructors()
     Builtins.testStackArrays()
     Builtins.testArrayParameters()
