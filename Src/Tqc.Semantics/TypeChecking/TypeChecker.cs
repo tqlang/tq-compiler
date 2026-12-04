@@ -226,7 +226,9 @@ internal sealed partial class TypeChecker(
         }
 
         var outer = _function;
+        var outerNarrowed = _narrowed;
         _function = function;
+        _narrowed = NewSet();
         if (function.Body != null)
         {
             CheckBody(function.Body);
@@ -238,6 +240,7 @@ internal sealed partial class TypeChecker(
             new Destruction(this).Function(function);
         }
         _function = outer;
+        _narrowed = outerNarrowed;
     }
 
     /// <summary>
@@ -342,35 +345,55 @@ internal sealed partial class TypeChecker(
 
             case IrIf ifStatement:
             {
-                var condition = VisitPerSize(ifStatement.Condition);
+                var (condition, flow) = VisitConditionPerSize(ifStatement.Condition);
                 var conditionType = TypeOf(condition);
                 if (conditionType != null && !IsBool(conditionType))
                     Error($"The condition of 'if' must be bool, not '{TypeFormatter.Format(conditionType)}'", condition.Location);
 
-                return ifStatement with
+                // Each branch knows what the condition said when it chose it.
+                var before = Snapshot();
+                Apply(flow.WhenTrue);
+                var then = (IrStatement)CheckNode(ifStatement.Then);
+                var afterThen = Snapshot();
+
+                _narrowed = new Dictionary<object, ITypeRef>(before, ReferenceEqualityComparer.Instance);
+                Apply(flow.WhenFalse);
+                var otherwise = ifStatement.Else != null ? (IrStatement)CheckNode(ifStatement.Else) : null;
+                var afterElse = Snapshot();
+
+                // What comes after is reached from the branches that do not leave: `if (!x) { return }` leaves `x` with a value.
+                var thenReaches = CanReachEnd(then, null);
+                var elseReaches = otherwise == null || CanReachEnd(otherwise, null);
+                _narrowed = (thenReaches, elseReaches) switch
                 {
-                    Condition = condition,
-                    Then = (IrStatement)CheckNode(ifStatement.Then),
-                    Else = ifStatement.Else != null ? (IrStatement)CheckNode(ifStatement.Else) : null,
+                    (true, false) => afterThen,
+                    (false, _) => afterElse,
+                    (true, true) => Intersect(afterThen, afterElse),
                 };
+
+                return ifStatement with { Condition = condition, Then = then, Else = otherwise };
             }
 
             case IrWhile loop:
             {
-                var declaration = loop.Declaration != null ? VisitPerSize(loop.Declaration) : null;
+                // The body runs any number of times: what it assigns has no known value at the start of a turn.
+                return Isolated(loop, () =>
+                {
+                    var declaration = loop.Declaration != null ? VisitPerSize(loop.Declaration) : null;
 
-                var condition = VisitPerSize(loop.Condition);
-                var conditionType = TypeOf(condition);
-                if (conditionType != null && !IsBool(conditionType))
-                    Error($"The condition of 'while' must be bool, not '{TypeFormatter.Format(conditionType)}'", condition.Location);
+                    var (condition, flow) = VisitConditionPerSize(loop.Condition);
+                    var conditionType = TypeOf(condition);
+                    if (conditionType != null && !IsBool(conditionType))
+                        Error($"The condition of 'while' must be bool, not '{TypeFormatter.Format(conditionType)}'", condition.Location);
 
-                var step = loop.Step != null ? VisitPerSize(loop.Step) : null;
+                    var step = loop.Step != null ? VisitPerSize(loop.Step) : null;
 
-                _loopDepth++;
-                var body = (IrStatement)CheckNode(loop.Body);
-                _loopDepth--;
+                    _loopDepth++;
+                    var body = WithNarrowed(flow.WhenTrue, () => (IrStatement)CheckNode(loop.Body));
+                    _loopDepth--;
 
-                return loop with { Declaration = declaration, Condition = condition, Step = step, Body = body };
+                    return loop with { Declaration = declaration, Condition = condition, Step = step, Body = body };
+                });
             }
 
             case IrFor loop:

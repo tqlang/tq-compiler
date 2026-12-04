@@ -59,6 +59,8 @@ internal sealed partial class TypeChecker
 
         var runs = new List<(TargetSizes Sizes, TNode Node, List<(string Message, SourceLocation Location)> Errors)>();
         _insideCandidate = true;
+        // Each run starts from the same knowledge about the variables (a run that assigns one makes it unknown for the next).
+        var known = Snapshot();
         try
         {
             foreach (var natural in naturals)
@@ -72,6 +74,7 @@ internal sealed partial class TypeChecker
 
                 var errors = new List<(string, SourceLocation)>();
                 _captured = errors;
+                _narrowed = new Dictionary<object, Tqc.IR.References.ITypeRef>(known, ReferenceEqualityComparer.Instance);
                 var node = check();
                 runs.Add((new TargetSizes(natural, native), node, errors));
             }

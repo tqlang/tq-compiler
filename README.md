@@ -617,6 +617,12 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
   encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
+- **`?T` como condição** (`TypeChecker.Narrowing.cs`): `if (x)` é verdadeiro quando `x` tem valor e `if (!x)` quando não tem; `while`, o `?:`,
+  `!`, `and` e `or` também aceitam `?T` (o checker reescreve para `x != null`). Onde a condição garante o valor, uma variável local ou parâmetro
+  `x` é lido como `x.?` e tem o tipo `T`: dentro do `if`, no lado direito de `and`/`or` (`!x or x > 10`), no ramo do `?:` e no corpo do `while`.
+  Depois de um `if` cujo outro caminho não chega ao fim (`return`, `throw`, `break` ou chamada de função `noreturn`), vale pelo resto do bloco.
+  Uma atribuição a `x` (ou `&x`, `x++`) encerra; num laço, o que é atribuído nele não vale no começo de cada volta; `match`, `catch`, `for` e
+  `defer` não deixam o que sabem sair deles. Só variáveis locais e parâmetros (campos, `a.b`, não).
 - **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro. É escrito **como um valor, sem `*`** (como `string`), mas por dentro
   é sempre uma referência: copiar, passar e guardar um `error` aponta para o mesmo objeto. Um erro é uma struct que estende `error`, direta ou
   indiretamente (`struct NaoAchou extends error { ... }`), e `new NaoAchou()` dá um `NaoAchou`. Vai para um `error` sem conversão e volta com
