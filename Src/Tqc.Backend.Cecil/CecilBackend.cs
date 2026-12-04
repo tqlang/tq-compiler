@@ -45,11 +45,38 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
 
     private TqRuntimeAssembly LoadRuntime()
     {
-        try { return new TqRuntimeAssembly(Tqc.Dotnet.Runtime.ProcessedRuntime.Load(Cache)); }
+        try
+        {
+            var runtime = new TqRuntimeAssembly(Tqc.Dotnet.Runtime.ProcessedRuntime.Load(Cache));
+            RegisterRuntimeReferences(runtime);
+            return runtime;
+        }
         catch (Tqc.Dotnet.Runtime.RuntimeProcessingException exception) { throw new BackendError(exception.Message); }
     }
 
     internal TqRuntimeAssembly Runtime => _runtime ??= LoadRuntime();
+
+    /// <summary>
+    /// The structs of the runtime have the `Ref` and `Box` that the ones of Tq have (the processor of the runtime made them), so `*S`
+    /// of one is a reference that can be kept.
+    /// </summary>
+    private void RegisterRuntimeReferences(TqRuntimeAssembly runtime)
+    {
+        foreach (var type in runtime.Assembly.MainModule.GetTypes())
+        {
+            if (!type.IsValueType || type.IsInterface) continue;
+
+            var reference = type.NestedTypes.FirstOrDefault(nested => nested.Name == "Ref");
+            var box = type.NestedTypes.FirstOrDefault(nested => nested.Name == "Box");
+            var getter = reference?.Methods.FirstOrDefault(method => method.Name == "get_Value");
+            if (reference == null || box == null || getter == null || !box.Fields.Any(field => field.Name == "__value")) continue;
+
+            RefInterfaces[type.FullName] = reference;
+            RefInterfaceNames.Add(reference.FullName);
+            RefBoxes[type.FullName] = box;
+            RefGetters[type.FullName] = getter;
+        }
+    }
 
     /// <summary>What was emitted, by the member of the IR it came from; later modules refer to it.</summary>
     internal Dictionary<object, IMemberDefinition> Definitions { get; } = new(ReferenceEqualityComparer.Instance);

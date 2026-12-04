@@ -1,0 +1,39 @@
+from Std import { Test }
+from Std.Collections import
+
+@public struct Plain {
+	let int n = 3
+}
+
+@public struct Pair(type T) {
+	let T first
+}
+
+@public func testReferencesToAnyStruct() {
+	Test.newTestUnit("*S of a plain struct of Tq can be kept in a list")
+	{
+		let DynamicArray(*Plain) list = new DynamicArray(*Plain)()
+		let p = new Plain()
+		list.append(&p)
+		p.n = 9
+		Test.assert(list[0].n, 9)
+	}
+
+	Test.newTestUnit("*S of a struct of the runtime can be kept in a list")
+	{
+		let DynamicArray(*DynamicArray(i32)) lists = new DynamicArray(*DynamicArray(i32))()
+		let DynamicArray(i32) inner = new DynamicArray(i32)()
+		lists.append(&inner)
+		inner.append(4)
+		Test.assert(lists[0].len, 1)
+	}
+
+	Test.newTestUnit("*S of a generic struct of Tq can be kept in a list")
+	{
+		let DynamicArray(*Pair(i32)) list = new DynamicArray(*Pair(i32))()
+		let Pair(i32) pair = new Pair(i32)()
+		list.append(&pair)
+		pair.first = 5
+		Test.assert(list[0].first, 5)
+	}
+}

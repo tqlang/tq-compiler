@@ -80,6 +80,7 @@ internal sealed partial class ModuleEmitter
     {
         // Needed by everything below; fails with a message when the build has no dotnet runtime.
         _ = Core("System.Object");
+        _ = _backend.Runtime;
         if (_backend.Debuggable) MarkDebuggable();
 
         DeclareNamespace(_tq.RootNamespace, _name, "", null);
@@ -510,7 +511,7 @@ internal sealed partial class ModuleEmitter
             var referred = MapExpression(only);
 
             // A struct of a hierarchy is referred to through its interface, which a derived struct also implements.
-            if (_backend.RefInterfaces.TryGetValue(referred.FullName, out var reference)) return Use(reference);
+            if (_backend.RefInterfaces.TryGetValue(RefKey(referred), out var reference)) return NestedOf(reference, referred);
             return referred.IsValueType ? new ByReferenceType(referred) : referred;
         }
 

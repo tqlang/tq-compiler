@@ -74,4 +74,5 @@ from Tests import {
     StdLib.testCollectionsOfReferences()
     StdLib.testInferredFieldTypes()
     StdLib.testDictionaryFor()
+    StdLib.testReferencesToAnyStruct()
 }

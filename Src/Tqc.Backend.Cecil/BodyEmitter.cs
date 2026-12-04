@@ -862,8 +862,8 @@ internal sealed partial class BodyEmitter
         _locals[local] = variable;
         NameVariable(variable, local.name);
 
-        if (type.IsValueType && _owner.Backend.RefBoxes.TryGetValue(type.FullName, out var boxType))
-            _boxedLocals[local] = NewTemp(_owner.Use(boxType));
+        if (type.IsValueType && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(type), out var boxType))
+            _boxedLocals[local] = NewTemp(_owner.NestedOf(boxType, type));
 
         return variable;
     }
@@ -878,8 +878,8 @@ internal sealed partial class BodyEmitter
     /// <summary>The `Box` of a variable that has no value yet (the struct in it is all zeros), kept in `box`.</summary>
     private void EmitNewBox(VariableDefinition value, VariableDefinition box)
     {
-        var boxType = _owner.Backend.RefBoxes[value.VariableType.FullName];
-        _il.Emit(OpCodes.Newobj, _owner.Use(boxType.Methods.First(method => method.IsConstructor && !method.HasParameters)));
+        var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(value.VariableType)];
+        _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && !method.HasParameters), box.VariableType));
         _il.Emit(OpCodes.Stloc, box);
     }
 
@@ -887,7 +887,8 @@ internal sealed partial class BodyEmitter
     private void EmitBoxAddress(VariableDefinition value, VariableDefinition box)
     {
         _il.Emit(OpCodes.Ldloc, box);
-        _il.Emit(OpCodes.Callvirt, _owner.Use(_owner.Backend.RefGetters[value.VariableType.FullName]));
+        var reference = _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(value.VariableType)], value.VariableType);
+        _il.Emit(OpCodes.Callvirt, _owner.MemberOf(_owner.Backend.RefGetters[ModuleEmitter.RefKey(value.VariableType)], reference));
     }
 
     /// <summary>The struct inside the `Box` of a variable: what is assigned is written there, where the references to it see it.</summary>
@@ -910,8 +911,8 @@ internal sealed partial class BodyEmitter
         () => { },
         () =>
         {
-            var boxType = _owner.Backend.RefBoxes[value.VariableType.FullName];
-            _il.Emit(OpCodes.Newobj, _owner.Use(boxType.Methods.First(method => method.IsConstructor && method.HasParameters)));
+            var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(value.VariableType)];
+            _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && method.HasParameters), box.VariableType));
             _il.Emit(OpCodes.Stloc, box);
         },
         () =>
@@ -1725,9 +1726,9 @@ internal sealed partial class BodyEmitter
         }
 
         // A struct of a hierarchy where `*S` is expected: a reference to a new object that has a copy of it.
-        if (IsRefInterface(expected) && actual.IsValueType && _owner.Backend.RefBoxes.TryGetValue(actual.FullName, out var box))
+        if (IsRefInterface(expected) && actual.IsValueType && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(actual), out var box))
         {
-            _il.Emit(OpCodes.Newobj, _owner.Use(box.Methods.First(method => method.IsConstructor && method.HasParameters)));
+            _il.Emit(OpCodes.Newobj, _owner.MemberOf(box.Methods.First(method => method.IsConstructor && method.HasParameters), _owner.NestedOf(box, actual)));
             return expected;
         }
 
@@ -2115,7 +2116,7 @@ internal sealed partial class BodyEmitter
         {
             var value = GetLocal(named.Local);
             _il.Emit(OpCodes.Ldloc, box);
-            return _owner.Use(_owner.Backend.RefInterfaces[value.VariableType.FullName]);
+            return _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(value.VariableType)], value.VariableType);
         }
 
         // `&x` of a variable or parameter: its address, a managed pointer. It is what a `ref` or `out` parameter of .NET takes
@@ -2456,7 +2457,7 @@ internal sealed partial class BodyEmitter
         }
     }
 
-    private bool IsRefInterface(TypeReference? type) => type != null && _owner.Backend.RefInterfaceNames.Contains(type.FullName);
+    private bool IsRefInterface(TypeReference? type) => type != null && _owner.Backend.RefInterfaceNames.Contains(ModuleEmitter.RefKey(type));
 
     /// <summary>A value type is called and read through its address; a class through the reference.</summary>
     private void EmitReceiver(IrExpression receiver, TypeReference declaring)
@@ -2472,10 +2473,10 @@ internal sealed partial class BodyEmitter
         var actual = TypeOfNode(receiver);
 
         // A reference to a struct of a hierarchy: its value is read through the interface, which has it.
-        if (IsRefInterface(actual) && _owner.Backend.RefGetters.TryGetValue(declaring.FullName, out var getter))
+        if (IsRefInterface(actual) && _owner.Backend.RefGetters.TryGetValue(ModuleEmitter.RefKey(declaring), out var getter))
         {
             EmitValue(receiver, null);
-            _il.Emit(OpCodes.Callvirt, _owner.Use(getter));
+            _il.Emit(OpCodes.Callvirt, _owner.MemberOf(getter, _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(declaring)], declaring)));
             return;
         }
 
@@ -2603,7 +2604,7 @@ internal sealed partial class BodyEmitter
                     EmitValue(receiver, null);
                     EmitArguments(call.ArgumentsList.arguments, method.Parameters, tq.Parameters);
                     var through = OutTemp(method, [], null);
-                    _il.Emit(OpCodes.Callvirt, _owner.Use(interfaceMethod));
+                    _il.Emit(OpCodes.Callvirt, _owner.MemberOf(interfaceMethod, TypeOfNode(receiver)!));
                     if (through != null) _il.Emit(OpCodes.Ldloc, through);
                     return through?.VariableType ?? (IsVoid(method.ReturnType) ? null : method.ReturnType);
                 }

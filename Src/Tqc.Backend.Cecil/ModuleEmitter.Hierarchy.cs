@@ -39,7 +39,8 @@ internal sealed partial class ModuleEmitter
 
             // An abstract struct only exists to be referred to, so it always has the reference (`*S` is not a managed pointer: it can be
             // the argument of a generic type, a field, an element of a list).
-            if (structure.IsAbstract) _hierarchy.Add(structure);
+            // The same goes for any struct by value: `*S` is always a reference that can be kept, never a managed pointer.
+            _hierarchy.Add(structure);
 
             if (structure.BaseStruct is not TqStruct @base || !IsValueStruct(@base)) continue;
 
@@ -49,6 +50,41 @@ internal sealed partial class ModuleEmitter
     }
 
     private bool InHierarchy(TqStruct structure) => _hierarchy.Contains(structure);
+
+    /// <summary>What names the `Ref` and `Box` of a type: the name of the struct, with no arguments if it is generic.</summary>
+    internal static string RefKey(TypeReference type) => type is GenericInstanceType generic ? generic.ElementType.FullName : type.FullName;
+
+    /// <summary>A type with its own parameters as the arguments (`S&lt;T&gt;` inside `S&lt;T&gt;`); the type itself if it is not generic.</summary>
+    internal TypeReference SelfOf(TypeDefinition type)
+    {
+        if (!type.HasGenericParameters) return Use(type);
+
+        var self = new GenericInstanceType(Use(type));
+        foreach (var parameter in type.GenericParameters) self.GenericArguments.Add(parameter);
+        return self;
+    }
+
+    /// <summary>`Ref` or `Box` of the struct `value`: with its arguments if the struct is generic (`S&lt;i32&gt;.Ref`).</summary>
+    internal TypeReference NestedOf(TypeDefinition nested, TypeReference value)
+    {
+        if (value is not GenericInstanceType generic) return Use(nested);
+
+        var instance = new GenericInstanceType(Use(nested));
+        foreach (var argument in generic.GenericArguments) instance.GenericArguments.Add(argument);
+        return instance;
+    }
+
+    /// <summary>A member of `Ref` or `Box` on the instance `host` of it, if it is generic.</summary>
+    internal MethodReference MemberOf(MethodDefinition method, TypeReference host) =>
+        host is GenericInstanceType generic ? BodyEmitter.OnHost(Use(method), generic) : Use(method);
+
+    private static FieldReference FieldOn(FieldDefinition field, TypeReference host) =>
+        host is GenericInstanceType generic ? new FieldReference(field.Name, field.FieldType, generic) : field;
+
+    private static void CopyGenericParameters(TypeDefinition from, TypeDefinition to)
+    {
+        foreach (var parameter in from.GenericParameters) to.GenericParameters.Add(new GenericParameter(parameter.Name, to));
+    }
 
     private TqStruct? BaseOf(TqStruct structure) =>
         InHierarchy(structure) && structure.BaseStruct is TqStruct @base && InHierarchy(@base) ? @base : null;
@@ -74,9 +110,11 @@ internal sealed partial class ModuleEmitter
 
             var reference = new TypeDefinition("", "Ref", access | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit, parent);
             type.NestedTypes.Add(reference);
+            CopyGenericParameters(type, reference);
             reference.Methods.Add(NewConstructor(reference, parent));
 
-            var box = new TypeDefinition("", "Box", access | TypeAttributes.Class | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, Use(reference));
+            var box = new TypeDefinition("", "Box", access | TypeAttributes.Class | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, SelfOf(reference));
+            CopyGenericParameters(type, box);
             type.NestedTypes.Add(box);
 
             _backend.RefInterfaces[type.FullName] = reference;
@@ -100,7 +138,9 @@ internal sealed partial class ModuleEmitter
             Core("System.Void"));
 
         MethodReference baseConstructor;
-        if (parent is TypeDefinition definition)
+        if (parent is GenericInstanceType { ElementType: TypeDefinition genericDefinition } genericParent)
+            baseConstructor = BodyEmitter.OnHost(genericDefinition.Methods.First(method => method.IsConstructor && !method.IsStatic && !method.HasParameters), genericParent);
+        else if (parent is TypeDefinition definition)
             baseConstructor = definition.Methods.First(method => method.IsConstructor && !method.IsStatic && !method.HasParameters);
         else
             baseConstructor = _module.ImportReference(_backend.Core.Find("System.Object")!.Methods
@@ -162,11 +202,13 @@ internal sealed partial class ModuleEmitter
             var type = container.Type;
             var reference = _backend.RefInterfaces[type.FullName];
             var box = _backend.RefBoxes[type.FullName];
+            var referenceSelf = SelfOf(reference);
+            var boxSelf = SelfOf(box);
 
             // The value: a reference to the struct inside the object. The `Box` has it; the classes above it ask this one.
             // It is the property `Value`, of type `ref S`.
             const string valueName = "get_Value";
-            var byReference = new ByReferenceType(Use(type));
+            var byReference = new ByReferenceType(SelfOf(type));
             var getter = new MethodDefinition(valueName,
                 MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual | MethodAttributes.NewSlot
                 | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
@@ -213,9 +255,9 @@ internal sealed partial class ModuleEmitter
 
                 var il = declared.Body.GetILProcessor();
                 il.Emit(OpCodes.Ldarg_0);
-                il.Emit(OpCodes.Callvirt, getter);
+                il.Emit(OpCodes.Callvirt, MemberOf(getter, referenceSelf));
                 for (var i = 0; i < declared.Parameters.Count; i++) il.Emit(OpCodes.Ldarg, declared.Parameters[i]);
-                il.Emit(OpCodes.Call, Use(method));
+                il.Emit(OpCodes.Call, method.DeclaringType.HasGenericParameters ? BodyEmitter.OnHost(Use(method), (GenericInstanceType)SelfOf(type)) : Use(method));
                 il.Emit(OpCodes.Ret);
 
                 reference.Methods.Add(declared);
@@ -223,19 +265,19 @@ internal sealed partial class ModuleEmitter
             }
 
             // The `Box`: the struct, and the access to it.
-            var value = new FieldDefinition("__value", FieldAttributes.Public, Use(type));
+            var value = new FieldDefinition("__value", FieldAttributes.Public, SelfOf(type));
             box.Fields.Add(value);
 
             var constructor = new MethodDefinition(".ctor",
                 MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName,
                 Core("System.Void"));
-            constructor.Parameters.Add(new ParameterDefinition("value", ParameterAttributes.None, Use(type)));
+            constructor.Parameters.Add(new ParameterDefinition("value", ParameterAttributes.None, SelfOf(type)));
             var body = constructor.Body.GetILProcessor();
             body.Emit(OpCodes.Ldarg_0);
-            body.Emit(OpCodes.Call, reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters));
+            body.Emit(OpCodes.Call, MemberOf(reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters), referenceSelf));
             body.Emit(OpCodes.Ldarg_0);
             body.Emit(OpCodes.Ldarg_1);
-            body.Emit(OpCodes.Stfld, value);
+            body.Emit(OpCodes.Stfld, FieldOn(value, boxSelf));
             body.Emit(OpCodes.Ret);
             box.Methods.Add(constructor);
 
@@ -243,7 +285,7 @@ internal sealed partial class ModuleEmitter
             var empty = new MethodDefinition(".ctor", constructor.Attributes, Core("System.Void"));
             body = empty.Body.GetILProcessor();
             body.Emit(OpCodes.Ldarg_0);
-            body.Emit(OpCodes.Call, reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters));
+            body.Emit(OpCodes.Call, MemberOf(reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters), referenceSelf));
             body.Emit(OpCodes.Ret);
             box.Methods.Add(empty);
 
@@ -252,7 +294,7 @@ internal sealed partial class ModuleEmitter
                 | MethodAttributes.SpecialName, byReference);
             body = access.Body.GetILProcessor();
             body.Emit(OpCodes.Ldarg_0);
-            body.Emit(OpCodes.Ldflda, value);
+            body.Emit(OpCodes.Ldflda, FieldOn(value, boxSelf));
             body.Emit(OpCodes.Ret);
             box.Methods.Add(access);
             box.Properties.Add(new PropertyDefinition("Value", PropertyAttributes.None, byReference) { GetMethod = access });

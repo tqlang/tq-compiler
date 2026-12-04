@@ -87,6 +87,7 @@ public static class RuntimeProcessor
             ResolveNames();
             LowerEverything();
             InlineMarked();
+            AddReferences();
             RemoveErased();
 
             return Describe(visible);
@@ -328,6 +329,113 @@ public static class RuntimeProcessor
                     Collect(definition);
                 }
             }
+        }
+
+        // ───────────── references ─────────────
+
+        /// <summary>
+        /// `*S` of a struct by value is a reference that can be kept (a field, an element of a list), so every struct of the runtime has what
+        /// the ones of Tq have: the class `Ref` (what `*S` is, with the property `Value`, a `ref S`), and `Box`, the sealed class that
+        /// holds the struct. They are nested in the struct, as `ModuleEmitter` makes them for the structs of Tq, and the backend finds them by name.
+        /// </summary>
+        private void AddReferences()
+        {
+            foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)).ToList())
+            {
+                if (!type.IsValueType || type.IsInterface || type.IsEnum || Find(type, Struct) == null) continue;
+
+                // A `ref struct` cannot be a field of a class.
+                if (type.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "IsByRefLikeAttribute")) continue;
+
+                AddReference(type);
+            }
+        }
+
+        private void AddReference(TypeDefinition type)
+        {
+            var objectType = _module.TypeSystem.Object;
+            var voidType = _module.TypeSystem.Void;
+            const MethodAttributes constructorAttributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+
+            TypeReference Self(TypeDefinition definition)
+            {
+                if (!definition.HasGenericParameters) return definition;
+                var self = new GenericInstanceType(definition);
+                foreach (var parameter in definition.GenericParameters) self.GenericArguments.Add(parameter);
+                return self;
+            }
+
+            MethodReference On(MethodReference method, TypeReference host)
+            {
+                if (host is not GenericInstanceType generic) return method;
+                var rebased = new MethodReference(method.Name, method.ReturnType, generic) { HasThis = method.HasThis };
+                foreach (var parameter in method.Parameters) rebased.Parameters.Add(new ParameterDefinition(parameter.ParameterType));
+                return rebased;
+            }
+
+            var reference = new TypeDefinition("", "Ref", TypeAttributes.NestedPublic | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit, objectType);
+            var box = new TypeDefinition("", "Box", TypeAttributes.NestedPublic | TypeAttributes.Class | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, null);
+            foreach (var parameter in type.GenericParameters)
+            {
+                reference.GenericParameters.Add(new GenericParameter(parameter.Name, reference));
+                box.GenericParameters.Add(new GenericParameter(parameter.Name, box));
+            }
+
+            var referenceSelf = Self(reference);
+            var boxSelf = Self(box);
+            box.BaseType = referenceSelf;
+            var value = Self(type);
+            var byReference = new ByReferenceType(value);
+
+            // `Ref`: what `*S` is.
+            var referenceConstructor = new MethodDefinition(".ctor", constructorAttributes, voidType);
+            var il = referenceConstructor.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Call, new MethodReference(".ctor", voidType, objectType) { HasThis = true });
+            il.Emit(OpCodes.Ret);
+            reference.Methods.Add(referenceConstructor);
+
+            var getter = new MethodDefinition("get_Value",
+                MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                byReference);
+            reference.Methods.Add(getter);
+            reference.Properties.Add(new PropertyDefinition("Value", PropertyAttributes.None, byReference) { GetMethod = getter });
+
+            // `Box`: the struct, and the access to it.
+            var field = new FieldDefinition("__value", FieldAttributes.Public, value);
+            box.Fields.Add(field);
+            FieldReference fieldOn = boxSelf is GenericInstanceType boxGeneric ? new FieldReference(field.Name, field.FieldType, boxGeneric) : field;
+
+            var withValue = new MethodDefinition(".ctor", constructorAttributes, voidType);
+            withValue.Parameters.Add(new ParameterDefinition("value", ParameterAttributes.None, value));
+            il = withValue.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Call, On(referenceConstructor, referenceSelf));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Stfld, fieldOn);
+            il.Emit(OpCodes.Ret);
+            box.Methods.Add(withValue);
+
+            var empty = new MethodDefinition(".ctor", constructorAttributes, voidType);
+            il = empty.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Call, On(referenceConstructor, referenceSelf));
+            il.Emit(OpCodes.Ret);
+            box.Methods.Add(empty);
+
+            var access = new MethodDefinition("get_Value",
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
+                byReference);
+            il = access.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldflda, fieldOn);
+            il.Emit(OpCodes.Ret);
+            box.Methods.Add(access);
+            box.Properties.Add(new PropertyDefinition("Value", PropertyAttributes.None, byReference) { GetMethod = access });
+
+            type.NestedTypes.Add(reference);
+            type.NestedTypes.Add(box);
         }
 
         // ───────────── what Tq sees ─────────────
