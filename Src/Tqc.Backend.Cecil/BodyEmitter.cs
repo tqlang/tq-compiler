@@ -1234,15 +1234,15 @@ internal sealed partial class BodyEmitter
 
         if (statement.Else == null)
         {
-            _il.Append(otherwise);
+            AppendJoin(otherwise);
             return;
         }
 
         var end = _il.Create(OpCodes.Nop);
         _il.Emit(OpCodes.Br, end);
-        _il.Append(otherwise);
+        AppendJoin(otherwise);
         EmitStatement(statement.Else);
-        _il.Append(end);
+        AppendJoin(end);
     }
 
     /// <summary>The declaration runs once; the condition is tested before each turn and the step runs after it.</summary>
@@ -1264,7 +1264,7 @@ internal sealed partial class BodyEmitter
 
         if (loop.Step != null) EmitDiscard(loop.Step);
         _il.Emit(OpCodes.Br, start);
-        _il.Append(end);
+        AppendJoin(end);
     }
 
     private IrStatement[]? _returnCleanup;
@@ -2005,7 +2005,9 @@ internal sealed partial class BodyEmitter
 
         for (var i = 0; i < match.Arms.Length; i++)
         {
-            _il.Append(labels[i]);
+            // Right after the `}` of an arm that is a block the label is hidden: the jump to it is not a stop of that `}`.
+            if (i > 0 && match.Arms[i - 1].Body is IrBody) AppendJoin(labels[i]);
+            else _il.Append(labels[i]);
 
             // `case Foo f`: `f` is the value as a `Foo`.
             if (match.Arms[i].Binding is { } binding && subject != null)
@@ -2042,8 +2044,13 @@ internal sealed partial class BodyEmitter
             _il.Emit(OpCodes.Br, end);
         }
 
-        _il.Append(end);
-        if (match.EndLocation is { } closing) MarkEndOfBlockAt(end, closing);
+        if (match.EndLocation is { } closing)
+        {
+            _il.Append(end);
+            MarkEndOfBlockAt(end, closing);
+        }
+        else if (match.Arms.Length > 0 && match.Arms[^1].Body is IrBody) AppendJoin(end);
+        else _il.Append(end);
         if (result == null) return null;
 
         _il.Emit(OpCodes.Ldloc, result);
