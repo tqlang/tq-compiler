@@ -141,7 +141,7 @@ internal sealed partial class TypeChecker(
                     return inferring ? value : Coerce(value, ValueTypeOf(declared!, null), WithoutConst(field.Type!), $"the field '{field.Name}'");
                 });
 
-                if (inferring && TypeOf(field.Value) is { } inferred) _inferredConstants[field] = DefaultTypeOf(inferred);
+                if (inferring && TypeOf(field.Value) is { } inferred) field.InferredType = _inferredConstants[field] = DefaultTypeOf(inferred);
                 break;
             }
 

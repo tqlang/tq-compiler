@@ -65,8 +65,12 @@ internal sealed partial class TypeChecker
         return local.type == null ? inferred : ValueTypeOf(TypeFromExpression(local.type), inferred);
     }
 
-    private ITypeRef? FieldValueType(TqField field) =>
-        field.Type == null ? _inferredConstants.GetValueOrDefault(field) : ValueTypeOf(TypeFromExpression(field.Type), _inferredConstants.GetValueOrDefault(field));
+    private ITypeRef? FieldValueType(TqField field)
+    {
+        // The field of another module was checked with that module: its type is on the field.
+        var inferred = _inferredConstants.GetValueOrDefault(field) ?? field.InferredType;
+        return field.Type == null ? inferred : ValueTypeOf(TypeFromExpression(field.Type), inferred);
+    }
 
     /// <summary>A literal has no size: a variable that takes its type from one gets the default.</summary>
     private static ITypeRef DefaultTypeOf(ITypeRef sourceType) => sourceType switch
