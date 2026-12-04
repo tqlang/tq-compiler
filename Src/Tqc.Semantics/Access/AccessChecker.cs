@@ -29,12 +29,15 @@ internal static class AccessChecker
         var allowed = access.Visibility switch
         {
             Visibility.Public => true,
-            Visibility.Internal => AccessContext.ModuleOf(access.Namespace) == from.Module,
+            Visibility.Internal => ModuleOf(access) == from.Module,
             _ => access.Namespace == from.Namespace,
         };
 
         return allowed || Matches(access.Allowed, from);
     }
+
+    private static string ModuleOf(MemberAccess access) =>
+        access.Module.Length > 0 ? access.Module : AccessContext.ModuleOf(access.Namespace);
 
     /// <summary>The member a reference points to, if it points to one.</summary>
     public static IMember? MemberOf(Ref reference) => reference switch
@@ -61,7 +64,7 @@ internal static class AccessChecker
             return $"Access to '{name}' is denied to the code of '{from.Namespace}'";
 
         return access.Visibility == Visibility.Internal
-            ? $"'{name}' is internal to the module '{AccessContext.ModuleOf(access.Namespace)}'"
+            ? $"'{name}' is internal to the module '{ModuleOf(access)}'"
             : $"'{name}' is private to the namespace '{access.Namespace}'";
     }
 

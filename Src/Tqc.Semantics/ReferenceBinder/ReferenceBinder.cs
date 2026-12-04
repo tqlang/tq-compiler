@@ -31,7 +31,10 @@ internal static partial class ReferenceBinder
         // The compiler's Std is always there, unless a Std module (already merged with it) is in scope.
         if (roots.All(root => root.Name != CompilerStd.ModuleName)) roots.Add(CompilerStd.Module.RootNamespace);
 
-        foreach (var root in roots) context.Add(root);
+        // A module name is a path (`Tqc.Build.Toml`): the modules form one tree of namespaces, which do not collide by sharing a prefix.
+        foreach (var root in ModuleNamespaces.Build(
+                     roots, view.RootNamespace, (message, location) => context.Error(message, location)))
+            context.Add(root);
 
         BindNamespace(context, module.RootNamespace, view.RootNamespace.Name == module.RootNamespace.Name ? view.RootNamespace : null, [], [], Phase.Attributes);
         BindNamespace(context, module.RootNamespace, view.RootNamespace.Name == module.RootNamespace.Name ? view.RootNamespace : null, [], [], Phase.Constants);

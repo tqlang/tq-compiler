@@ -71,6 +71,19 @@ import = ["./Model", "./Lib/Json/build.toml"]
 - Os módulos e os pacotes `nuget` do arquivo importado entram no build como se estivessem declarados no principal. `[project]`, `out-dir` e `cache-dir` de um arquivo importado são ignorados: valem os do arquivo que é compilado. Um arquivo importado pode ter o seu próprio `import`.
 - É erro importar o mesmo arquivo duas vezes (também por um ciclo), declarar dois módulos com o mesmo nome, ou pedir a mesma biblioteca do NuGet com versões diferentes.
 
+### Nomes de módulo com pontos
+
+O nome de um módulo é um caminho: `Tqc.Build.Toml` é o namespace `Toml`, dentro de `Build`, dentro de `Tqc`.
+Os módulos que estão no escopo (o que está sendo compilado e as dependências) formam uma árvore só, então
+`Tqc`, `Tqc.Syntax`, `Tqc.Build` e `Tqc.Build.Toml` não colidem: `Tqc` é um namespace com o que o módulo `Tqc`
+declara mais os namespaces `Syntax` e `Build`. Dá para escrever `from Tqc.Build import { Manifest }` ou `Tqc.Build.Manifest`.
+
+- Só o que está em `dependencies` entra no escopo, como antes.
+- Duas declarações com o mesmo nome no mesmo namespace mesclado são erro (inclusive um membro do módulo `Tqc` com o nome
+  `Syntax`, quando existe o módulo `Tqc.Syntax`). Namespaces com o mesmo nome se juntam.
+- `@internal` vale para o módulo inteiro pelo nome completo: `Tqc.Syntax` não enxerga o `@internal` de `Tqc`.
+- No .NET nada muda: o assembly leva o nome do módulo e os namespaces seguem a árvore.
+
 ### `res://`
 
 A pasta `Resources` (a stdlib em `Lib/Std`, os exemplos e os testes) é copiada para ao lado do executável do compilador, tanto no build

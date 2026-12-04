@@ -11,42 +11,42 @@ namespace Tqc.Semantics;
 /// </summary>
 internal static class AccessAssigner
 {
-    public static void Assign(TqNamespace root) => AssignNamespace(root, root.Name);
+    public static void Assign(TqNamespace root) => AssignNamespace(root, root.Name, root.Name);
 
-    private static void AssignNamespace(TqNamespace namespaceNode, string path)
+    private static void AssignNamespace(TqNamespace namespaceNode, string path, string module)
     {
-        foreach (var member in namespaceNode.Members.Values) AssignMember(member, path);
+        foreach (var member in namespaceNode.Members.Values) AssignMember(member, path, module);
 
-        foreach (var (name, child) in namespaceNode.Namespaces) AssignNamespace(child, $"{path}.{name}");
+        foreach (var (name, child) in namespaceNode.Namespaces) AssignNamespace(child, $"{path}.{name}", module);
     }
 
-    private static void AssignMember(IMember member, string path)
+    private static void AssignMember(IMember member, string path, string module)
     {
         switch (member)
         {
             case TqFunctionGroup group:
-                foreach (var function in group) AssignOne(function, path);
+                foreach (var function in group) AssignOne(function, path, module);
                 break;
 
             case TqStruct structure:
-                AssignOne(structure, path);
-                foreach (var inner in structure.Members.Values) AssignMember(inner, path);
-                foreach (var constructor in structure.Constructors) AssignOne(constructor, path);
-                if (structure.Destructor != null) AssignOne(structure.Destructor, path);
+                AssignOne(structure, path, module);
+                foreach (var inner in structure.Members.Values) AssignMember(inner, path, module);
+                foreach (var constructor in structure.Constructors) AssignOne(constructor, path, module);
+                if (structure.Destructor != null) AssignOne(structure.Destructor, path, module);
                 break;
 
             case TqTypedef typedef:
-                AssignOne(typedef, path);
-                foreach (var inner in typedef.Members.Values) AssignMember(inner, path);
+                AssignOne(typedef, path, module);
+                foreach (var inner in typedef.Members.Values) AssignMember(inner, path, module);
                 break;
 
             case ITqMember tqMember:
-                AssignOne(tqMember, path);
+                AssignOne(tqMember, path, module);
                 break;
         }
     }
 
-    private static void AssignOne(ITqMember member, string path)
+    private static void AssignOne(ITqMember member, string path, string module)
     {
         var visibility = Visibility.Private;
 
@@ -60,6 +60,6 @@ internal static class AccessAssigner
             }
         }
 
-        member.Access = new MemberAccess(visibility, [], [], path);
+        member.Access = new MemberAccess(visibility, [], [], path) { Module = module };
     }
 }

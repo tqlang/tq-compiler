@@ -13,5 +13,8 @@ public sealed record MemberAccess(
     ImmutableArray<IMember> Denied,
     string Namespace)
 {
+    /// <summary>The module of the member, whose name can have dots (`Tqc.Syntax`); empty for the members the compiler makes, where it is the first part of `Namespace`.</summary>
+    public string Module { get; init; } = "";
+
     public static readonly MemberAccess Default = new(Visibility.Private, [], [], "");
 }

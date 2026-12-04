@@ -11,7 +11,8 @@ namespace Tqc.Semantics;
 /// </summary>
 internal readonly record struct AccessContext(string Namespace, ImmutableArray<IMember> Scopes)
 {
-    public string Module => ModuleOf(Namespace);
+    /// <summary>The name of the module, which can have dots; the root of the path is the module.</summary>
+    public string Module => Scopes.IsDefaultOrEmpty ? ModuleOf(Namespace) : Scopes[0].Name;
 
     public static AccessContext Of(IReadOnlyList<TqNamespace> path) =>
         new(string.Join('.', path.Select(node => node.Name)), [..path]);
