@@ -154,7 +154,7 @@ internal sealed partial class BodyEmitter
             });
         }
 
-        _il.Append(end);
+        AppendJoin(end);
     }
 
     private void CallOn(VariableDefinition instance, MethodReference method)

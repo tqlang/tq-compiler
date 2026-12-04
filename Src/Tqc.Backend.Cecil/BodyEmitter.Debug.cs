@@ -109,6 +109,16 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>Code that the programmer did not write: the debugger goes through it without stopping.</summary>
+    /// <summary>
+    /// Puts a label where the flow of a statement comes together (the end of an `if`, of a loop, the `else`). The `}` before it is a stop
+    /// only when the block was run, and a jump over the block lands here: it is not part of the stop of the `}`.
+    /// </summary>
+    private void AppendJoin(Instruction label)
+    {
+        _il.Append(label);
+        MarkHidden(_il.Body.Instructions.Count - 1);
+    }
+
     private void MarkHidden(int index)
     {
         var code = _il.Body.Instructions;

@@ -84,7 +84,7 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Emit(OpCodes.Blt, turn);
-        _il.Append(end);
+        AppendJoin(end);
     }
 
     /// <summary>`index = position`, if the loop has an index.</summary>
