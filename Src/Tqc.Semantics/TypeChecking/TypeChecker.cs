@@ -88,14 +88,8 @@ internal sealed partial class TypeChecker(
             }
             else if (fieldsOnly)
             {
-                // The fields of a struct too: the code that uses one that takes its type from its value (`let items = new List(int)()`)
-                // may come before the struct.
-                if (member is TqStruct structure)
-                {
-                    _accessor = AccessContext.Of(path);
-                    CheckFieldsOf(structure);
-                }
-
+                // The fields of a struct too: the code of any file uses them, whatever comes first.
+                if (member is TqStruct structure) WithAccessor(path, () => CheckFieldsOf(structure));
                 continue;
             }
 
@@ -108,7 +102,13 @@ internal sealed partial class TypeChecker(
         path.RemoveAt(path.Count - 1);
     }
 
-    /// <summary>The fields of a struct, and of the structs inside it, and nothing else.</summary>
+    private void WithAccessor(List<TqNamespace> path, Action action)
+    {
+        _accessor = AccessContext.Of(path);
+        action();
+    }
+
+    /// <summary>The fields of a struct (and of the ones inside it), which are checked once: the pass of the code finds them done.</summary>
     private void CheckFieldsOf(TqStruct structure) => InsideOf(structure, () =>
     {
         foreach (var inner in structure.Members.Values)

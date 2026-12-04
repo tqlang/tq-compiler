@@ -23,6 +23,10 @@ internal sealed partial class ModuleEmitter
         {
             switch (member)
             {
+                // `const Names = List(string)` is a name of a type: it exists while compiling, and has no storage.
+                case TqField { Value: { } alias } when TypeExpressions.Raw(alias) != null:
+                    break;
+
                 case TqField field:
                     DeclareField(container, field);
                     break;

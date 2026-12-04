@@ -1,0 +1,7 @@
+from Std.Collections import { DynamicArray }
+
+# A field takes its type from its value, and the code of any file knows it, wherever the struct is declared.
+@public struct Inventory {
+    @public let items = new DynamicArray(i32)()
+    @public let count = 3
+}

@@ -1,0 +1,47 @@
+from Std import { Test }
+from Std.Collections import { DynamicArray, HashSet }
+from StdLib import { Inventory }
+
+# A constant that is a type is a name of it, only while compiling: it has no storage.
+const IntList = DynamicArray(i32)
+const IntSet = HashSet(i32)
+const SameList = IntList
+
+func addTo(IntList list, i32 value) {
+    list.append(value)
+}
+
+func addToSame(SameList list, i32 value) {
+    list.append(value)
+}
+
+func makeList() IntList {
+    let list = new IntList()
+    list.append(1)
+    return list
+}
+
+@public func testTypeAliases() {
+    Test.newTestUnit("Builtins - const - a constant that is a type names it")
+    {
+        let list = new IntList()
+        addTo(list, 4)
+        addToSame(list, 5)
+        Test.assert(list.len, 2)
+        Test.assert(makeList().len, 1)
+
+        let set = new IntSet()
+        set.put(7)
+        set.put(7)
+        Test.assert(set.len, 1)
+        Test.assertTrue(set.hasKey(7))
+    }
+
+    Test.newTestUnit("Builtins - field - the type of a field comes from its value, wherever the struct is")
+    {
+        let inventory = new Inventory()
+        inventory.items.append(9)
+        Test.assert(inventory.items.len, 1)
+        Test.assert(inventory.count, 3)
+    }
+}
