@@ -45,6 +45,32 @@ dotnet run --project ../Tqc.csproj -- build_toml                       # ./build
 dotnet run --project ../Tqc.csproj -- build_toml Resources/build.test.toml
 ```
 
+### `import`: um arquivo de build por módulo
+
+Em vez de declarar todos os módulos num só arquivo, cada um pode ter o seu e o `build.toml` principal os importa:
+
+```toml
+# build.toml
+import = ["./Model", "./Lib/Json/build.toml"]
+
+[[module]]
+    name = "App"
+    path = "./App"
+    dependencies = [ "module : Model", "module : Json", "module : Std" ]
+```
+
+```toml
+# Model/build.toml
+[[module]]
+    name = "Model"
+    path = "./"
+    dependencies = [ "module : Std" ]
+```
+
+- Cada entrada é um arquivo `.toml` ou uma pasta (que é lida por `build.toml`). Os caminhos são relativos ao arquivo que importa, e o `path` dos módulos do arquivo importado é relativo a ele (aceita `res://`).
+- Os módulos e os pacotes `nuget` do arquivo importado entram no build como se estivessem declarados no principal. `[project]`, `out-dir` e `cache-dir` de um arquivo importado são ignorados: valem os do arquivo que é compilado. Um arquivo importado pode ter o seu próprio `import`.
+- É erro importar o mesmo arquivo duas vezes (também por um ciclo), declarar dois módulos com o mesmo nome, ou pedir a mesma biblioteca do NuGet com versões diferentes.
+
 ### `res://`
 
 A pasta `Resources` (a stdlib em `Lib/Std`, os exemplos e os testes) é copiada para ao lado do executável do compilador, tanto no build

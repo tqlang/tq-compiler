@@ -6,14 +6,73 @@ namespace Tqc.Build.Toml;
 
 public static class TomlBuild
 {
+    /// <summary>The file a folder is imported by: `import = ["./Model"]` reads `./Model/build.toml`.</summary>
+    public const string ImportedFileName = "build.toml";
+
     public static BuildManifest Load(string manifestPath)
     {
         var manifestContent = File.ReadAllText(manifestPath);
         var document = TomlSerializer.Deserialize<TomlTable>(manifestContent)!;
-        return ParseManifest(manifestPath, document);
+        var manifest = ParseManifest(manifestPath, document);
+
+        // What each module and each file that was read are, for the errors and for the files that are imported only once.
+        var files = new HashSet<string>(StringComparer.Ordinal) { Path.GetFullPath(manifestPath) };
+        var duplicated = manifest.Modules.GroupBy(module => module.Name).FirstOrDefault(group => group.Count() > 1);
+        if (duplicated != null) throw new Exception($"The module '{duplicated.Key}' is declared more than once in '{manifestPath}'.");
+        var origins = manifest.Modules.ToDictionary(module => module.Name, _ => Path.GetFullPath(manifestPath));
+
+        if (document.TryGetValue("import", out var imports))
+            Import(imports, Path.GetFullPath(manifestPath), manifest, files, origins);
+
+        return manifest;
     }
-    
-    private static BuildManifest ParseManifest(string directory, TomlTable root)
+
+    /// <summary>
+    /// `import = ["./Model", "./Other/module.toml"]`: the modules (and the packages of nuget) of the files that the build file imports are
+    /// part of the build as if they were declared in it. A folder is read by its `build.toml`. The paths are relative to the file that
+    /// imports; only `[[module]]`, `nuget` and `import` count in an imported file (the project, the folders of output and of cache are
+    /// the ones of the file that is built). A file that is imported twice, and a module declared twice, are errors.
+    /// </summary>
+    private static void Import(object value, string importer, BuildManifest manifest, HashSet<string> files, Dictionary<string, string> origins)
+    {
+        if (value is not TomlArray array || array.Any(item => item is not string))
+            throw new Exception($"'import' must be an array of paths, in '{importer}'.");
+
+        foreach (string entry in array)
+        {
+            var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(importer)!, ResourcePaths.Resolve(entry)));
+            if (System.IO.Directory.Exists(path)) path = Path.Combine(path, ImportedFileName);
+            if (!File.Exists(path))
+                throw new Exception($"'{entry}', imported by '{importer}', is not a file ('{path}' was not found).");
+
+            if (!files.Add(path))
+                throw new Exception($"'{path}' is imported more than once (the last time by '{importer}').");
+
+            var document = TomlSerializer.Deserialize<TomlTable>(File.ReadAllText(path))!;
+            var imported = ParseManifest(path, document, ownFolder: Path.GetDirectoryName(path));
+
+            foreach (var module in imported.Modules)
+            {
+                if (origins.TryGetValue(module.Name, out var other))
+                    throw new Exception($"The module '{module.Name}' is declared in '{other}' and in '{path}'.");
+
+                origins.Add(module.Name, path);
+                manifest.Modules.Add(module);
+            }
+
+            foreach (var package in imported.NugetPackages)
+            {
+                var existing = manifest.NugetPackages.FirstOrDefault(known => string.Equals(known.Name, package.Name, StringComparison.OrdinalIgnoreCase));
+                if (existing == null) manifest.NugetPackages.Add(package);
+                else if (existing.Version != package.Version)
+                    throw new Exception($"The nuget package '{package.Name}' is {existing.Version} in one file and {package.Version} in '{path}'.");
+            }
+
+            if (document.TryGetValue("import", out var inner)) Import(inner, path, manifest, files, origins);
+        }
+    }
+
+    private static BuildManifest ParseManifest(string directory, TomlTable root, string? ownFolder = null)
     {
         var outDir = root.TryGetValue("out-dir", out var outValue) ? outValue?.ToString() ?? ".tq-out" : ".tq-out";
         var cacheDir = root.TryGetValue("cache-dir", out var cacheValue) ? cacheValue?.ToString() ?? ".tq-cache" : ".tq-cache";
@@ -32,7 +91,7 @@ public static class TomlBuild
         {
             if (moduleValue is not TomlTableArray modules)
                 throw new Exception("'module' must be an array of tables.");
-            foreach (var value in modules) manifest.Modules.Add(ParseModule(value));
+            foreach (var value in modules) manifest.Modules.Add(ParseModule(value, ownFolder));
         }
 
         if (root.TryGetValue("nuget", out var nugetValue))
@@ -75,7 +134,8 @@ public static class TomlBuild
         };
     }
 
-    private static ModuleDefinition ParseModule(TomlTable table)
+    /// <param name="ownFolder">The folder of the file, for an imported one: the path of a module is relative to it (and not to the folder where the build is).</param>
+    private static ModuleDefinition ParseModule(TomlTable table, string? ownFolder)
     {
         var module = new ModuleDefinition
         {
@@ -94,7 +154,10 @@ public static class TomlBuild
                 case "dependencies": ParseDependencies(value, module.Dependencies); break;
 
                 // `res://` is the folder `Resources` published with the compiler.
-                case "path" when value is string path: module.ExtraFields[key] = ResourcePaths.Resolve(path); break;
+                case "path" when value is string path:
+                    var resolved = ResourcePaths.Resolve(path);
+                    module.ExtraFields[key] = ownFolder != null && !Path.IsPathRooted(resolved) ? Path.GetFullPath(Path.Combine(ownFolder, resolved)) : resolved;
+                    break;
 
                 default: module.ExtraFields[key] = ConvertValue(value); break;
             }
