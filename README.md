@@ -124,6 +124,14 @@ A pasta é copiada inteira, menos o que é saída de build (`.tq-out`, `.tq-cach
   assemblies de um pacote vale a pasta `lib/<framework>` mais nova compatível com o alvo (o alvo é o maior runtime instalado, a partir do .NET 10, ou menor; depois `netcoreapp`, depois
   `netstandard`); dependências que o framework já tem (`System.*`) não são baixadas. Ainda não há lockfile nem assets nativos (`runtimes/`).
 
+## Publicação
+
+`.github/workflows/release.yml` publica o compilador (`tqc`) para **.NET 10 e .NET 11**, em **linux-x64** e **win-x64** (quatro pacotes). Cada pacote é um
+`dotnet publish` do `Tqc.CLI` com `-p:TargetFramework=net10.0|net11.0` (vale para todos os projetos), dependente do framework: precisa do runtime do mesmo .NET
+instalado, e o compilador gera programas para o maior .NET instalado na máquina (`DotnetInstallation`). Antes de empacotar, o job compila `Resources/build.tests.toml`
+com o compilador publicado e roda os testes da linguagem (ele precisa achar `Resources` e `Tq.Runtime.dll` ao lado). Num pull request ou na execução manual só compila e
+guarda os pacotes como artefatos; ao enviar uma tag `vX.Y.Z` cria a release (`tqc-X.Y.Z-<tfm>-<rid>.tar.gz|zip` e `SHA256SUMS.txt`; uma tag com `-` é pré-release).
+
 ## Language server
 
 `tqc lsp` is a language server (LSP over the standard input and output). The protocol is in its own project, `Src/Protocols/Tqc.Lsp.Protocol` (JSON-RPC with `Content-Length` framing, the types of the messages and `LanguageServer`, the base with the lifecycle and the synchronization of documents), and the server of Tq is in `Src/Tqc.CLI/Lsp`.
