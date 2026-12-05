@@ -7,6 +7,86 @@ name: Release
 # named after (all the projects are built for it), and the compiler makes programs for the newest .NET that is installed on the machine.
 
 on:
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: tqc ${{ matrix.tfm }} ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tfm: net10.0, sdk: 10.0.x, rid: linux-x64, os: ubuntu-latest,  archive: tar.gz }
+          - { tfm: net10.0, sdk: 10.0.x, rid: win-x64,   os: windows-latest, archive: zip }
+          - { tfm: net11.0, sdk: 11.0.x, rid: linux-x64, os: ubuntu-latest,  archive: tar.gz }
+          - { tfm: net11.0, sdk: 11.0.x, rid: win-x64,   os: windows-latest, archive: zip }
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET ${{ matrix.sdk }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+
+      - name: Version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # The tag of the release is the version: `v1.2.3` and `1.2.3` are the same.
+          version="${RELEASE_TAG#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=tqc-$version-${{ matrix.tfm }}-${{ matrix.rid }}" >> "$GITHUB_OUTPUT"
+
+      # The property TargetFramework given here wins over the one of each project, so the compiler and everything it uses are built for it.
+      - name: Publish
+        run: >
+          dotnet publish Src/Tqc.CLI/Tqc.CLI.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          --self-contained false
+          -p:TargetFramework=${{ matrix.tfm }}
+          -p:Version=${{ steps.version.outputs.version }}
+          -o "publish/${{ steps.version.outputs.name }}"
+
+      # The published compiler builds the tests of the language and runs them: it must find `Resources` and `Tq.Runtime.dll` next to it.
+      - name: Compile and run the tests with the published compiler
+        working-directory: Resources
+        run: |
+          dotnet "../publish/${{ steps.version.outputs.name }}/Tqc.CLI.dll" build_toml build.tests.toml
+          dotnet .tq-out/Tests.dll
+
+      - name: Package
+        working-directory: publish
+        run: |
+          name="${{ steps.version.outputs.name }}"
+          if [[ "${{ matrix.archive }}" == "zip" ]]; then
+            7z a -tzip "$name.zip" "./$name/*" > /dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: publish/${{ steps.version.outputs.name }}.${{ matrix.archive }}
+          if-no-files-found: error
+
   upload:
     name: Attach the packages to the release
     needs: build
