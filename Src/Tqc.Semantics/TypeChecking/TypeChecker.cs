@@ -230,8 +230,10 @@ internal sealed partial class TypeChecker(
 
         var outer = _function;
         var outerNarrowed = _narrowed;
+        var outerTaken = _addressTaken;
         _function = function;
         _narrowed = NewSet();
+        _addressTaken = AddressesTaken(function.Body);
         if (function.Body != null)
         {
             CheckBody(function.Body);
@@ -244,6 +246,7 @@ internal sealed partial class TypeChecker(
         }
         _function = outer;
         _narrowed = outerNarrowed;
+        _addressTaken = outerTaken;
     }
 
     /// <summary>
@@ -359,7 +362,7 @@ internal sealed partial class TypeChecker(
                 var then = (IrStatement)CheckNode(ifStatement.Then);
                 var afterThen = Snapshot();
 
-                _narrowed = new Dictionary<object, ITypeRef>(before, ReferenceEqualityComparer.Instance);
+                _narrowed = new Dictionary<NarrowKey, ITypeRef>(before);
                 Apply(flow.WhenFalse);
                 var otherwise = ifStatement.Else != null ? (IrStatement)CheckNode(ifStatement.Else) : null;
                 var afterElse = Snapshot();

@@ -645,7 +645,13 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `x` é lido como `x.?` e tem o tipo `T`: dentro do `if`, no lado direito de `and`/`or` (`!x or x > 10`), no ramo do `?:` e no corpo do `while`.
   Depois de um `if` cujo outro caminho não chega ao fim (`return`, `throw`, `break` ou chamada de função `noreturn`), vale pelo resto do bloco.
   Uma atribuição a `x` (ou `&x`, `x++`) encerra; num laço, o que é atribuído nele não vale no começo de cada volta; `match`, `catch`, `for` e
-  `defer` não deixam o que sabem sair deles. Só variáveis locais e parâmetros (campos, `a.b`, não).
+  `defer` não deixam o que sabem sair deles.
+  **Caminhos de campos** (`manifest.project`, `a.b.c`): valem quando a raiz é uma variável local ou parâmetro e cada passo é uma struct **por valor**
+  (um ponteiro, uma referência, um `@class` ou um slice no caminho cortam: outra coisa pode alcançar aquele lugar). Terminam com: atribuição ao caminho ou
+  a uma parte dele (`manifest = ..`, `manifest.project = ..`); chamada, num lugar por valor do caminho, de um método que não é `@readonly` (os de
+  leitura do .NET, como `get_X`, não contam; os do mesmo módulo ainda não têm o atributo durante a checagem, então contam como escrita); e, para
+  sempre na função, `&` da raiz. Escrever num campo não relacionado não desfaz. Num laço vale o mesmo, de forma mais grossa: o que é escrito no laço
+  (e o pai do alvo, que pode ser uma propriedade) não vale no começo de cada volta.
 - **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro. É escrito **como um valor, sem `*`** (como `string`), mas por dentro
   é sempre uma referência: copiar, passar e guardar um `error` aponta para o mesmo objeto. Um erro é uma struct que estende `error`, direta ou
   indiretamente (`struct NaoAchou extends error { ... }`), e `new NaoAchou()` dá um `NaoAchou`. Vai para um `error` sem conversão e volta com
