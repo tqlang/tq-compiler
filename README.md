@@ -126,11 +126,11 @@ A pasta é copiada inteira, menos o que é saída de build (`.tq-out`, `.tq-cach
 
 ## Publicação
 
-`.github/workflows/release.yml` publica o compilador (`tqc`) para **.NET 10 e .NET 11**, em **linux-x64** e **win-x64** (quatro pacotes). Cada pacote é um
-`dotnet publish` do `Tqc.CLI` com `-p:TargetFramework=net10.0|net11.0` (vale para todos os projetos), dependente do framework: precisa do runtime do mesmo .NET
-instalado, e o compilador gera programas para o maior .NET instalado na máquina (`DotnetInstallation`). Antes de empacotar, o job compila `Resources/build.tests.toml`
-com o compilador publicado e roda os testes da linguagem (ele precisa achar `Resources` e `Tq.Runtime.dll` ao lado). Num pull request ou na execução manual só compila e
-guarda os pacotes como artefatos; ao enviar uma tag `vX.Y.Z` cria a release (`tqc-X.Y.Z-<tfm>-<rid>.tar.gz|zip` e `SHA256SUMS.txt`; uma tag com `-` é pré-release).
+`.github/workflows/release.yml` roda **só quando uma release é publicada** no GitHub e anexa a ela o compilador (`tqc`) para **.NET 10 e .NET 11**, em **linux-x64** e
+**win-x64** (quatro pacotes). Cada pacote é um `dotnet publish` do `Tqc.CLI` com `-p:TargetFramework=net10.0|net11.0` (vale para todos os projetos), dependente do
+framework: precisa do runtime do mesmo .NET instalado, e o compilador gera programas para o maior .NET instalado na máquina (`DotnetInstallation`). Antes de empacotar, o
+job compila `Resources/build.tests.toml` com o compilador publicado e roda os testes da linguagem (ele precisa achar `Resources` e `Tq.Runtime.dll` ao lado). A tag da release
+é a versão (`v1.2.3` ou `1.2.3`), e os arquivos anexados são `tqc-<versão>-<tfm>-<rid>.tar.gz|zip` e `SHA256SUMS.txt`. Pull requests e pushes não disparam nada.
 
 ## Language server
 
