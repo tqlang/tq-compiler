@@ -41,6 +41,8 @@ internal sealed partial class TypeChecker(
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
         var checker = new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi };
+        checker._globals = ReadOnlyInference.GlobalsOf(roots);
+        checker.IndexMethods(module.RootNamespace, []);
 
         // The fields of the whole module first: one without a type has the type of its value, and the code of every file needs it,
         // wherever the field is declared (another file of the namespace, or another namespace).
@@ -215,6 +217,15 @@ internal sealed partial class TypeChecker(
     }
 
     private void CheckFunction(TqFunction function)
+    {
+        // Once: a function may have been checked already because the narrowing needed to know whether it is @readonly.
+        if (!_checkedFunctions.Add(function)) return;
+        _checking.Add(function);
+        try { CheckFunctionBody(function); }
+        finally { _checking.Remove(function); }
+    }
+
+    private void CheckFunctionBody(TqFunction function)
     {
         foreach (var parameter in function.Parameters) CheckValueType(parameter.Type);
         CheckValueType(function.ReturnType);

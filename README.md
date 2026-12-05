@@ -649,7 +649,8 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   **Caminhos de campos** (`manifest.project`, `a.b.c`): valem quando a raiz é uma variável local ou parâmetro e cada passo é uma struct **por valor**
   (um ponteiro, uma referência, um `@class` ou um slice no caminho cortam: outra coisa pode alcançar aquele lugar). Terminam com: atribuição ao caminho ou
   a uma parte dele (`manifest = ..`, `manifest.project = ..`); chamada, num lugar por valor do caminho, de um método que não é `@readonly` (os de
-  leitura do .NET, como `get_X`, não contam; os do mesmo módulo ainda não têm o atributo durante a checagem, então contam como escrita); e, para
+  leitura do .NET, como `get_X`, não contam; um método do mesmo módulo é avaliado na hora, pelo corpo já checado, estando declarado antes ou depois;
+  só os que se chamam em ciclo (`a` chama `b` que chama `a`) contam como escrita naquele ponto); e, para
   sempre na função, `&` da raiz. Escrever num campo não relacionado não desfaz. Num laço vale o mesmo, de forma mais grossa: o que é escrito no laço
   (e o pai do alvo, que pode ser uma propriedade) não vale no começo de cada volta.
 - **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro. É escrito **como um valor, sem `*`** (como `string`), mas por dentro

@@ -151,14 +151,12 @@ internal sealed partial class TypeChecker
         _ => true,
     };
 
-    /// <summary>`@readonly` is inferred after the module is checked: a function of the same module is not known yet, so it counts as one that writes.</summary>
-    private static bool IsKnownReadOnly(IFunction function) => function switch
+    /// <summary>Whether a call of the function leaves its receiver as it is. A function of the module being checked is evaluated now: see TypeChecker.ReadOnly.cs.</summary>
+    private bool IsKnownReadOnly(IFunction function) => function switch
     {
+        TqFunction tq when _sites.ContainsKey(tq) => EnsureReadOnly(tq),
         TqFunction tq => tq.VirtualAttributes.IsReadOnly,
-        IntrinsicMethod => true,
-        // The getter of a property does not change what it belongs to.
-        DotnetMethod dotnet => dotnet.Reference.Name.StartsWith("get_", StringComparison.Ordinal),
-        _ => false,
+        _ => ReadOnlyInference.IsReadOnlyOutsideModule(function),
     };
 
     /// <summary>The variables of which the code of the function takes the address.</summary>
