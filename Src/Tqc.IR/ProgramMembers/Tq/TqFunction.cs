@@ -15,7 +15,7 @@ public class TqFunction(string name, SourceLocation location) : IMethod, ITqMemb
     public IrBody? Body { get; set; }
 
     /// <summary>What the compiler inferred about it, as `@readonly`: not written by anyone, set once the module is checked.</summary>
-    public VirtualAttributes Virtual { get; } = new();
+    public VirtualAttributes VirtualAttributes { get; } = new();
 
     /// <summary>The variables (locals and parameters) that a `delete` of the body destroys: the backend keeps a flag of whether each one is alive.</summary>
     public HashSet<object> DeletedVariables { get; set; } = [];

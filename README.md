@@ -86,7 +86,7 @@ declara mais os namespaces `Syntax` e `Build`. Dá para escrever `from Tqc.Build
 
 ### Atributos virtuais
 
-Atributos que o compilador infere e anexa a um membro; ninguém os escreve. Ficam em `TqFunction.Virtual` (`VirtualAttributes`, cada um com o
+Atributos que o compilador infere e anexa a um membro; ninguém os escreve. Ficam em `TqFunction.VirtualAttributes` (`VirtualAttributes`, cada um com o
 motivo) e aparecem no `--dump-ir` como `; @readonly (inferred: ...)`. Servem de resumo para outras inferências e, depois, para o LSP.
 
 - `@readonly`: o método não escreve em `this` nem em nada alcançado por ele. Escreve quem atribui (`x = ..`, `this.a.b = ..`, `this.itens[i] = ..`),

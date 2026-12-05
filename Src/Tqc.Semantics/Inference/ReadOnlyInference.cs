@@ -25,17 +25,17 @@ internal static class ReadOnlyInference
         var methods = new List<TqFunction>();
         CollectMethods(module, methods);
 
-        foreach (var method in methods) method.Virtual.Set(VirtualAttribute.ReadOnly, "does not write to 'this'");
+        foreach (var method in methods) method.VirtualAttributes.Set(VirtualAttribute.ReadOnly, "does not write to 'this'");
 
         bool changed;
         do
         {
             changed = false;
-            foreach (var method in methods.Where(method => method.Virtual.IsReadOnly))
+            foreach (var method in methods.Where(method => method.VirtualAttributes.IsReadOnly))
             {
                 if (FirstWrite(method, globals) is not { } reason) continue;
-                method.Virtual.Remove(VirtualAttribute.ReadOnly);
-                method.Virtual.Set(VirtualAttribute.Mutates, reason);
+                method.VirtualAttributes.Remove(VirtualAttribute.ReadOnly);
+                method.VirtualAttributes.Set(VirtualAttribute.Mutates, reason);
                 changed = true;
             }
         } while (changed);
@@ -147,7 +147,7 @@ internal static class ReadOnlyInference
 
     private static bool IsReadOnly(IFunction function) => function switch
     {
-        TqFunction tq => tq.Virtual.IsReadOnly,
+        TqFunction tq => tq.VirtualAttributes.IsReadOnly,
         // `unwrap`, `value`, `min` and the like only read.
         IntrinsicMethod => true,
         _ => false,
