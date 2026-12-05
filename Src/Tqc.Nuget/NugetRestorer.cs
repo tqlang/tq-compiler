@@ -18,8 +18,11 @@ public sealed class NugetException(string message, Exception? inner = null) : Ex
 /// A package that depends on one the framework already has (`providedByFramework`) does not download it.
 /// Of what a package depends on, the version is the least that it accepts; if two packages ask for versions of the same one, the greater of them.
 /// </summary>
-public sealed class NugetRestorer(string directory, string targetFramework = TargetFramework.Default, Func<string, bool>? providedByFramework = null)
+public sealed class NugetRestorer(string directory, string? targetFramework = null, Func<string, bool>? providedByFramework = null)
 {
+    /// <summary>The runtime the packages are chosen for (`net10.0`...): the one that is asked for, or the oldest one that programs are made for.</summary>
+    private readonly string _targetFramework = targetFramework ?? TargetFramework.Default;
+
     public const string DefaultSource = "https://api.nuget.org/v3-flatcontainer";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(2) };
@@ -238,7 +241,7 @@ public sealed class NugetRestorer(string directory, string targetFramework = Tar
         if (!Directory.Exists(lib)) return [];
 
         var frameworks = Directory.GetDirectories(lib).Select(Path.GetFileName).Select(name => name!).ToArray();
-        var best = TargetFramework.Best(frameworks, targetFramework);
+        var best = TargetFramework.Best(frameworks, _targetFramework);
         if (best is null) return [];
 
         return [.. Directory.GetFiles(Path.Combine(lib, best), "*.dll")
@@ -265,7 +268,7 @@ public sealed class NugetRestorer(string directory, string targetFramework = Tar
         {
             var byFramework = groups.ToDictionary(group => Normalize((string?)group.Attribute("targetFramework") ?? ""), group => group);
             // A group for no framework in particular is for all of them, when none is better.
-            var best = TargetFramework.Best(byFramework.Keys, targetFramework) ?? (byFramework.ContainsKey("") ? "" : null);
+            var best = TargetFramework.Best(byFramework.Keys, _targetFramework) ?? (byFramework.ContainsKey("") ? "" : null);
             if (best is null) yield break;
             dependencies = byFramework[best].Elements().Where(element => element.Name.LocalName == "dependency");
         }

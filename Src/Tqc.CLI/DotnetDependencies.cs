@@ -38,7 +38,7 @@ internal static class DotnetDependencies
         if (requests.Count == 0) return [.. assemblies];
 
         IReadOnlyList<RestoredPackage> restored;
-        try { restored = new NugetRestorer(PackagesDirectory(cache), providedByFramework: DotnetSemanticAnalyser.IsFrameworkAssembly).Restore(requests); }
+        try { restored = new NugetRestorer(PackagesDirectory(cache), DotnetInstallation.TargetFramework, providedByFramework: DotnetSemanticAnalyser.IsFrameworkAssembly).Restore(requests); }
         catch (NugetException exception) { throw new Exception($"Module '{module.Name}': {exception.Message}", exception); }
 
         foreach (var package in restored)

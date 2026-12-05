@@ -151,7 +151,7 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
             // The `.pdb` (portable) is next to the `.dll`: where each statement is, the variables and the blocks where they are valid.
             assembly.Write(Path.Combine(directory, name + ".dll"),
                 new WriterParameters { WriteSymbols = true, SymbolWriterProvider = new PortablePdbWriterProvider() });
-            if (isEntry) File.WriteAllText(Path.Combine(directory, name + ".runtimeconfig.json"), RuntimeConfig);
+            if (isEntry) File.WriteAllText(Path.Combine(directory, name + ".runtimeconfig.json"), RuntimeConfig());
         }
 
         _runtime?.Assembly.Write(Path.Combine(directory, TqRuntimeAssembly.Name + ".dll"));
@@ -182,14 +182,17 @@ public sealed class CecilBackend(DiagnosticBag diagnostics)
         }
     }
 
-    /// <summary>What `dotnet Name.dll` needs to know to start the program.</summary>
-    private const string RuntimeConfig = """
+    /// <summary>
+    /// What `dotnet Name.dll` needs to know to start the program: the newest runtime that is installed (10 or newer), the one the
+    /// reference assemblies it was compiled against belong to.
+    /// </summary>
+    private static string RuntimeConfig() => $$"""
         {
           "runtimeOptions": {
-            "tfm": "net10.0",
+            "tfm": "{{Tqc.Dotnet.DotnetInstallation.TargetFramework}}",
             "framework": {
               "name": "Microsoft.NETCore.App",
-              "version": "11.0.0-rc.3.26522.148"
+              "version": "{{Tqc.Dotnet.DotnetInstallation.RuntimeVersion}}"
             }
           }
         }

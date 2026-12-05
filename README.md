@@ -121,7 +121,7 @@ A pasta é copiada inteira, menos o que é saída de build (`.tq-out`, `.tq-cach
   O pacote e as dependências dele são baixados (nuget.org por padrão) para `.tq-cache/packages/<nome>/<versão>` na primeira vez e
   reaproveitados depois, até sem rede. A versão do pacote do build file é exata; a de cada dependência é a menor que o
   pacote aceita (a menor existente, se aquela não existir) e, se dois pacotes pedem versões diferentes, a maior. Dos
-  assemblies de um pacote vale a pasta `lib/<framework>` mais nova compatível com o alvo (`net11.0` ou menor, depois `netcoreapp`, depois
+  assemblies de um pacote vale a pasta `lib/<framework>` mais nova compatível com o alvo (o alvo é o maior runtime instalado, a partir do .NET 10, ou menor; depois `netcoreapp`, depois
   `netstandard`); dependências que o framework já tem (`System.*`) não são baixadas. Ainda não há lockfile nem assets nativos (`runtimes/`).
 
 ## Language server

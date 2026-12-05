@@ -3,8 +3,8 @@ namespace Tqc.Nuget;
 /// <summary>Which folder of a package (`lib/net8.0`, `lib/netstandard2.0`...) a program of a target can use.</summary>
 public static class TargetFramework
 {
-    /// <summary>The runtime the compiler generates code for.</summary>
-    public const string Default = "net11.0";
+    /// <summary>The oldest runtime the compiler generates code for; the one it uses is the newest that is installed (`Tqc.Dotnet.DotnetInstallation`).</summary>
+    public const string Default = "net10.0";
 
     /// <summary>
     /// The best of the frameworks that the target can use: the newest `netX.Y` (5 or more) not newer than the target, then `netcoreappX.Y`,
@@ -13,7 +13,7 @@ public static class TargetFramework
     /// </summary>
     public static string? Best(IEnumerable<string> candidates, string target = Default)
     {
-        var targetVersion = VersionOf(target, "net") ?? new Version(11, 0);
+        var targetVersion = VersionOf(target, "net") ?? new Version(10, 0);
 
         string? best = null;
         var bestRank = (-1, new Version());
