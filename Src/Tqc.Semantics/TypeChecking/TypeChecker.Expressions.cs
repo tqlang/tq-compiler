@@ -47,7 +47,10 @@ internal sealed partial class TypeChecker
                 return (expression, new StructTypeReference(CompilerStd.Types.Char));
 
             case IrLogical logical:
-                return VisitLogical(logical);
+            {
+                var (node, type, _) = VisitCondition(logical);
+                return (node, type);
+            }
 
             case IrTypeTest typeTest:
                 return VisitTypeTest(typeTest);
@@ -57,6 +60,12 @@ internal sealed partial class TypeChecker
 
             case IrBinary binary:
                 return VisitBinary(binary);
+
+            case IrUnary { Operator: UnaryOperator.Not, IsPostfix: false } not:
+            {
+                var (node, type, _) = VisitCondition(not);
+                return (node, type);
+            }
 
             case IrUnary unary:
                 return VisitUnary(unary);
@@ -169,10 +178,8 @@ internal sealed partial class TypeChecker
     /// is a block, and then the match can only be a statement.
     /// </summary>
     /// <summary>`a and b`, `a or b`: both sides are `bool`; the value is `bool`.</summary>
-    private (IrExpression, ITypeRef?) VisitLogical(IrLogical logical)
+    private (IrExpression, ITypeRef?) CheckLogical(IrLogical logical, IrExpression left, IrExpression right)
     {
-        var left = Visit(logical.Left);
-        var right = Visit(logical.Right);
         var word = logical.IsAnd ? "and" : "or";
 
         foreach (var side in new[] { left, right })
@@ -209,12 +216,13 @@ internal sealed partial class TypeChecker
     /// </summary>
     private (IrExpression, ITypeRef?) VisitConditional(IrConditional conditional)
     {
-        var condition = Visit(conditional.Condition);
-        if (TypeOf(condition) is { } conditionType && !IsBool(conditionType))
+        var (condition, conditionType, flow) = VisitCondition(conditional.Condition);
+        if (conditionType != null && !IsBool(conditionType))
             Error($"The condition of '?' must be bool, not '{TypeFormatter.Format(conditionType)}'", condition.Location);
 
-        var then = Visit(conditional.Then);
-        var otherwise = Visit(conditional.Else);
+        // Each branch knows what the condition said when it chose it.
+        var then = WithNarrowed(flow.WhenTrue, () => Visit(conditional.Then));
+        var otherwise = WithNarrowed(flow.WhenFalse, () => Visit(conditional.Else));
         var visited = conditional with { Condition = condition, Then = then, Else = otherwise };
 
         var thenType = TypeOf(then);
@@ -353,7 +361,7 @@ internal sealed partial class TypeChecker
                     _captured = null;
                     _insideCandidate = false;
 
-                    body = CheckNode(block);
+                    body = Isolated(block, () => CheckNode(block));
 
                     (_catch, conversions.Abi, _captured, _insideCandidate) = (outer, abi, captured, inside);
                     if (CanReachEnd(block, null))
@@ -361,7 +369,7 @@ internal sealed partial class TypeChecker
                 }
                 else
                 {
-                    body = CheckNode(block);
+                    body = Isolated(block, () => CheckNode(block));
                     blocks = true;
                 }
             }
@@ -519,6 +527,8 @@ internal sealed partial class TypeChecker
     /// <summary>`&array`: a slice that refers to the array, so what is written through one is seen by the other.</summary>
     private (IrExpression, ITypeRef?) VisitAddressOf(IrAddressOf addressOf)
     {
+        // A reference can be used to write: the variable is not known to have a value after it.
+        Kill(addressOf.Operand);
         var operand = Visit(addressOf.Operand);
         var visited = addressOf with { Operand = operand };
         CheckNotReadOnly(operand, "referenced with '&'");
@@ -683,6 +693,9 @@ internal sealed partial class TypeChecker
         if (assign.Target is IrIndex indexTarget) return VisitIndexAssign(assign, indexTarget);
 
         if (assign.Target is IrLocal { type: { } writtenType }) CheckValueType(writtenType);
+
+        // A variable that is declared again (in a loop) starts without what was known about it.
+        if (assign.Target is IrLocal) Kill(assign.Target);
 
         // `x.Event += f`, `d += f`: adds a function to what a delegate calls.
         if (VisitDelegateAssign(assign) is { } delegated) return delegated;

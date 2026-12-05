@@ -34,7 +34,26 @@ internal sealed partial class TypeChecker
         }
 
         if (reference.Reference is not PropertyReference { Property: var property })
-            return (reference, TypeOfReference(reference.Reference));
+        {
+            var referred = TypeOfReference(reference.Reference);
+            if (SymbolOf(reference) is not { } symbol) return (reference, referred);
+
+            // Written to: it is not known to have a value after it.
+            if (asTarget)
+            {
+                _narrowed.Remove(symbol);
+                return (reference, referred);
+            }
+
+            // Where the variable is known to have a value it is read as `x.?`, which cannot fail there.
+            if (_narrowed.TryGetValue(symbol, out var value) && referred != null)
+            {
+                types.Set(reference, referred);
+                return (new IrUnary(reference.Location, UnaryOperator.Unwrap, reference), value);
+            }
+
+            return (reference, referred);
+        }
 
         var type = PropertyTypeOf(property);
         return asTarget ? (reference, type) : ReadProperty(ImplicitThis(reference.Location, property), reference.Location, property, type);

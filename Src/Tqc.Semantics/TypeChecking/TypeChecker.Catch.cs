@@ -109,7 +109,7 @@ internal sealed partial class TypeChecker
         _captured = null;
         _insideCandidate = false;
 
-        CheckBody(caught.Body);
+        Isolated(caught.Body, () => { CheckBody(caught.Body); return 0; });
 
         if (!discarded && value != null && !ConversionRules.IsStruct(value, CompilerStd.Types.Void) && !IsNoReturn(value)
             && CanReachEnd(caught.Body, null))
@@ -145,7 +145,11 @@ internal sealed partial class TypeChecker
 
         var (loops, outerCatch, outerDefer) = (_loopDepth, _catch, _insideDefer);
         (_loopDepth, _catch, _insideDefer) = (0, null, true);
+        // It runs when the block is left: nothing is known about the variables there.
+        var outerNarrowed = _narrowed;
+        _narrowed = NewSet();
         var body = (IrStatement)CheckNode(defer.Body);
+        _narrowed = outerNarrowed;
         (_loopDepth, _catch, _insideDefer) = (loops, outerCatch, outerDefer);
 
         return defer with { Body = body };

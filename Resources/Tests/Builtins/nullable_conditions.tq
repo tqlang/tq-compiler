@@ -1,0 +1,128 @@
+from Std import { Test, Process }
+from Std.Collections import { DynamicArray }
+
+struct Point {
+    @public let i32 x = 0
+    @public let i32 y = 0
+}
+
+func condDescribe(?i32 value) i32 {
+    if (value) {
+        # `value` is an i32 here, with no `.?`
+        return value + 1
+    }
+    return -1
+}
+
+func describeMissing(?i32 value) i32 {
+    if (!value) return -1
+    # the if left when it was null: `value` is an i32 for the rest of the function
+    return value * 2
+}
+
+func withElse(?i32 value) i32 {
+    if (!value) {
+        return 0
+    }
+    else return value + 100
+}
+
+func needs(?i32 value) i32 {
+    if (!value) {
+        Process.exit(1)
+    }
+    return value
+}
+
+func firstWithValue(?i32 a, ?i32 b) i32 {
+    if (a and b) return a + b
+    if (a or b) return 1
+    return 0
+}
+
+func orMissing(?i32 a) bool => !a or a > 10
+
+func condPick(?i32 a) i32 => a ? a : -5
+
+func coordinate(?Point point) i32 {
+    if (!point) return -1
+    return point.x + point.y
+}
+
+func condName(?DynamicArray(i32) list) i32 {
+    if (list) return list[1]
+    return -1
+}
+
+@public func testNullableConditions() {
+    Test.newTestUnit("Builtins - nullable condition - if takes a nullable and it is valid inside")
+    {
+        Test.assert(condDescribe(4), 5)
+        Test.assert(condDescribe(null), -1)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - if (!x) and the rest of the function")
+    {
+        Test.assert(describeMissing(4), 8)
+        Test.assert(describeMissing(null), -1)
+        Test.assert(withElse(5), 105)
+        Test.assert(withElse(null), 0)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - a call of a noreturn function leaves too")
+    {
+        Test.assert(needs(7), 7)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - and, or, !")
+    {
+        Test.assert(firstWithValue(1, 2), 3)
+        Test.assert(firstWithValue(1, null), 1)
+        Test.assert(firstWithValue(null, 2), 1)
+        Test.assert(firstWithValue(null, null), 0)
+        Test.assert(orMissing(null), true)
+        Test.assert(orMissing(3), false)
+        Test.assert(orMissing(30), true)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - ternary")
+    {
+        Test.assert(condPick(9), 9)
+        Test.assert(condPick(null), -5)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - structs and references")
+    {
+        let ?Point origin = null
+        let ?Point present = new Point()
+        Test.assert(coordinate(origin), -1)
+        Test.assert(coordinate(present), 0)
+        let list = new DynamicArray(i32)()
+        list.append(1)
+        list.append(2)
+        Test.assert(condName(list), 2)
+        Test.assert(condName(null), -1)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - while")
+    {
+        let ?i32 current = 3
+        let i32 turns = 0
+        while (current) {
+            turns = turns + 1
+            if (current > 1) current = current - 1
+            else current = null
+        }
+        Test.assert(turns, 3)
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - an assignment ends it")
+    {
+        let ?i32 value = 5
+        if (value) {
+            Test.assert(value, 5)
+            value = null
+            Test.assert(value ?? 0, 0)
+        }
+    }
+}

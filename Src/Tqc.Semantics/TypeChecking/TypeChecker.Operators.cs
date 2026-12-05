@@ -293,7 +293,13 @@ internal sealed partial class TypeChecker
 
     private (IrExpression, ITypeRef?) VisitUnary(IrUnary unary)
     {
-        var operand = Visit(unary.Operand);
+        if (unary.Operator is UnaryOperator.Increment or UnaryOperator.Decrement) Kill(unary.Operand);
+        return CheckUnary(unary, Visit(unary.Operand));
+    }
+
+    /// <summary>The operator on an operand that was checked already.</summary>
+    private (IrExpression, ITypeRef?) CheckUnary(IrUnary unary, IrExpression operand)
+    {
         var visited = unary with { Operand = operand };
 
         if (unary is { IsPostfix: false, Operator: UnaryOperator.Negate } && operand is IrComptimeInt or IrComptimeDecimal

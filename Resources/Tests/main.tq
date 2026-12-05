@@ -35,6 +35,7 @@ from Tests import {
     Builtins.testArraysAndSlices()
 
     Builtins.testNullables()
+    Builtins.testNullableConditions()
     Builtins.testTernary()
     Builtins.testLogical()
     Builtins.testLinkage()

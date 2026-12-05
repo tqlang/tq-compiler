@@ -38,7 +38,7 @@ internal sealed partial class TypeChecker
         }
 
         _loopDepth++;
-        var body = (IrStatement)CheckNode(loop.Body);
+        var body = Isolated(loop.Body, () => (IrStatement)CheckNode(loop.Body));
         _loopDepth--;
 
         return loop with { Collection = collection, Body = body };
