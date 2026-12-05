@@ -105,13 +105,7 @@ internal sealed partial class TypeChecker
                 break;
         }
 
-        IEnumerable<IrNode> children = node switch
-        {
-            IrBody body => body.Children,
-            IrMatch match => match.Arms.SelectMany(arm => (arm.Conditions ?? arm.Patterns).Append(arm.Body)).Prepend(match.Subject),
-            IrSizeChoice choice => choice.Variants.Select(variant => (IrNode)variant.Expression),
-            _ => LifetimeChecker.ChildrenOf(node),
-        };
+        var children = IrWalk.ChildrenOf(node);
         foreach (var child in children) CollectAssigned(child, assigned);
     }
 

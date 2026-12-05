@@ -84,6 +84,21 @@ declara mais os namespaces `Syntax` e `Build`. Dá para escrever `from Tqc.Build
 - `@internal` vale para o módulo inteiro pelo nome completo: `Tqc.Syntax` não enxerga o `@internal` de `Tqc`.
 - No .NET nada muda: o assembly leva o nome do módulo e os namespaces seguem a árvore.
 
+### Atributos virtuais
+
+Atributos que o compilador infere e anexa a um membro; ninguém os escreve. Ficam em `TqFunction.Virtual` (`VirtualAttributes`, cada um com o
+motivo) e aparecem no `--dump-ir` como `; @readonly (inferred: ...)`. Servem de resumo para outras inferências e, depois, para o LSP.
+
+- `@readonly`: o método não escreve em `this` nem em nada alcançado por ele. Escreve quem atribui (`x = ..`, `this.a.b = ..`, `this.itens[i] = ..`),
+  usa `++`/`--`, faz `delete` ou toma o endereço (`&`) de um lugar que começa em `this`, ou chama nele um método que não é `@readonly`.
+  Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz);
+  os intrínsecos (`unwrap`, `value`, ...) só leem.
+- `@mutates`: o contrário, com o motivo ("assigns to 'value'", "calls 'bump', which is not @readonly").
+- Calculados em `ReadOnlyInference`, ao fim da checagem do módulo: todo método começa `@readonly` e perde o atributo até nada mudar, então a recursão
+  (direta ou mútua) funciona. Os métodos de módulos de que o atual depende já vêm com o atributo.
+- Ainda não: o LSP não mostra (o índice dele vem da sintaxe, não da IR), e nada usa o atributo ainda; o `const` profundo e o estreitamento de
+  caminhos (`a.b.c`) vêm depois (plano em `design/const-profundo-escape-borrow.md` do projeto).
+
 ### `res://`
 
 A pasta `Resources` (a stdlib em `Lib/Std`, os exemplos e os testes) é copiada para ao lado do executável do compilador, tanto no build

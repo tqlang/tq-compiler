@@ -49,6 +49,9 @@ internal sealed partial class TypeChecker(
 
         // After the types of the fields that are declared without one are known.
         RecursiveStructChecker.Check(module.RootNamespace, diagnostics, value => module.Types.Get(value));
+
+        // Once the bodies are checked: what each method does to `this`.
+        ReadOnlyInference.Run(roots, module.RootNamespace);
     }
 
     /// <summary>Above zero while something is tried that may fail without it being an error (see Quietly).</summary>

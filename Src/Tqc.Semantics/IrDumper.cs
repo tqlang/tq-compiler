@@ -279,6 +279,8 @@ public sealed class IrDumper
                       + $"{(function.Owner != null ? $"owner={function.Owner.Name} · " : "")}{access} · {WhereFile(function.SourceLocation)}";
 
         Attributes(function.Attributes);
+        foreach (var attribute in function.Virtual.All)
+            Line($"; {VirtualAttributes.Name(attribute)} (inferred: {function.Virtual.ReasonOf(attribute)})");
 
         if (function.Body == null)
         {
