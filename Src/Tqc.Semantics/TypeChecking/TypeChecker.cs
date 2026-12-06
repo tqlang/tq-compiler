@@ -41,6 +41,8 @@ internal sealed partial class TypeChecker(
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
         var checker = new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi };
+        checker._globals = ReadOnlyInference.GlobalsOf(roots);
+        checker.IndexMethods(module.RootNamespace, []);
 
         // The fields of the whole module first: one without a type has the type of its value, and the code of every file needs it,
         // wherever the field is declared (another file of the namespace, or another namespace).
@@ -216,6 +218,15 @@ internal sealed partial class TypeChecker(
 
     private void CheckFunction(TqFunction function)
     {
+        // Once: a function may have been checked already because the narrowing needed to know whether it is @readonly.
+        if (!_checkedFunctions.Add(function)) return;
+        _checking.Add(function);
+        try { CheckFunctionBody(function); }
+        finally { _checking.Remove(function); }
+    }
+
+    private void CheckFunctionBody(TqFunction function)
+    {
         foreach (var parameter in function.Parameters) CheckValueType(parameter.Type);
         CheckValueType(function.ReturnType);
 
@@ -230,8 +241,10 @@ internal sealed partial class TypeChecker(
 
         var outer = _function;
         var outerNarrowed = _narrowed;
+        var outerTaken = _addressTaken;
         _function = function;
         _narrowed = NewSet();
+        _addressTaken = AddressesTaken(function.Body);
         if (function.Body != null)
         {
             CheckBody(function.Body);
@@ -244,6 +257,7 @@ internal sealed partial class TypeChecker(
         }
         _function = outer;
         _narrowed = outerNarrowed;
+        _addressTaken = outerTaken;
     }
 
     /// <summary>
@@ -359,7 +373,7 @@ internal sealed partial class TypeChecker(
                 var then = (IrStatement)CheckNode(ifStatement.Then);
                 var afterThen = Snapshot();
 
-                _narrowed = new Dictionary<object, ITypeRef>(before, ReferenceEqualityComparer.Instance);
+                _narrowed = new Dictionary<NarrowKey, ITypeRef>(before);
                 Apply(flow.WhenFalse);
                 var otherwise = ifStatement.Else != null ? (IrStatement)CheckNode(ifStatement.Else) : null;
                 var afterElse = Snapshot();

@@ -1,0 +1,150 @@
+from Std import { Test }
+
+struct PathInner {
+    @public let i32 x = 7
+    @public let ?i32 count = null
+}
+
+struct PathHolder {
+    @public let ?PathInner inner = null
+    @public let i32 plain = 1
+}
+
+struct PathOuter {
+    @public let PathHolder holder = new PathHolder()
+}
+
+func pathEarlyExit(PathHolder holder) i32 {
+    if (!holder.inner) return -1
+    return holder.inner.x
+}
+
+func pathInside(PathHolder holder) i32 {
+    if (holder.inner) {
+        return holder.inner.x + holder.plain
+    }
+    return 0
+}
+
+func pathNested(PathOuter outer) i32 {
+    if (!outer.holder.inner) return -1
+    return outer.holder.inner.x
+}
+
+func pathCount(PathOuter outer) i32 {
+    if (outer.holder.inner and outer.holder.inner.count) return outer.holder.inner.count
+    return -2
+}
+
+func pathLocal() i32 {
+    let PathHolder holder = new PathHolder()
+    holder.inner = new PathInner()
+    if (!holder.inner) return -1
+    # an unrelated field is written: the path is still known
+    holder.plain = 5
+    return holder.inner.x + holder.plain
+}
+
+func pathWriteEnds() i32 {
+    let PathHolder holder = new PathHolder()
+    holder.inner = new PathInner()
+    if (holder.inner) {
+        holder.inner = null
+        # the assignment ended what was known: it is a ?PathInner again, and null
+        if (!holder.inner) return 9
+        return holder.inner.x
+    }
+    return 0
+}
+
+func pathTernary(PathHolder holder) i32 => holder.inner ? holder.inner.x : -3
+
+# Methods of the same module, declared below the code that calls them: whether they write to the struct is found when the call is checked.
+func pathSameModule(PathBox box) i32 {
+    if (!box.inner) return -1
+    box.peek()
+    box.twice()
+    return box.inner.x + box.doubled
+}
+
+# Methods that call each other are not known while they are being checked: they count as writes at that point.
+func pathCycle(PathBox box) i32 {
+    if (!box.inner) return -1
+    let n = box.ping(3)
+    if (!box.inner) return n
+    return box.inner.x
+}
+
+func pathSameModuleWrites(PathBox box) i32 {
+    if (!box.inner) return -1
+    box.clear()
+    # `clear` writes to the box: nothing is known about `inner` anymore
+    if (!box.inner) return 9
+    return box.inner.x
+}
+
+struct PathBox {
+    @public let ?PathInner inner = null
+    @public let i32 plain = 2
+
+    @public let doubled => plain * 2
+
+    @public func peek() i32 { return plain }
+    @public func twice() i32 { return peek() + peek() }
+    @public func ping(i32 n) i32 {
+        if (n <= 0) return 0
+        return pong(n - 1)
+    }
+    @public func pong(i32 n) i32 {
+        if (n <= 0) return 0
+        return ping(n - 1)
+    }
+    @public func clear() { inner = null }
+}
+
+@public func testNullablePaths() {
+    Test.newTestUnit("Builtins - nullable path - holder.inner is valid after the check")
+    {
+        let PathHolder empty = new PathHolder()
+        let PathHolder full = new PathHolder()
+        full.inner = new PathInner()
+
+        Test.assert(pathEarlyExit(empty), -1)
+        Test.assert(pathEarlyExit(full), 7)
+        Test.assert(pathInside(empty), 0)
+        Test.assert(pathInside(full), 8)
+        Test.assert(pathTernary(empty), -3)
+        Test.assert(pathTernary(full), 7)
+    }
+
+    Test.newTestUnit("Builtins - nullable path - a path of more than one field")
+    {
+        let PathOuter outer = new PathOuter()
+        Test.assert(pathNested(outer), -1)
+        outer.holder.inner = new PathInner()
+        Test.assert(pathNested(outer), 7)
+        Test.assert(pathCount(outer), -2)
+        let PathInner made = new PathInner()
+        made.count = 4
+        outer.holder.inner = made
+        Test.assert(pathCount(outer), 4)
+    }
+
+    Test.newTestUnit("Builtins - nullable path - a local, and writes to other fields")
+    {
+        Test.assert(pathLocal(), 12)
+        Test.assert(pathWriteEnds(), 9)
+    }
+
+    Test.newTestUnit("Builtins - nullable path - methods of the same module that only read keep the path")
+    {
+        let PathBox box = new PathBox()
+        Test.assert(pathSameModule(box), -1)
+        Test.assert(pathSameModuleWrites(box), -1)
+        Test.assert(pathCycle(box), -1)
+        box.inner = new PathInner()
+        Test.assert(pathSameModule(box), 11)
+        Test.assert(pathSameModuleWrites(box), 9)
+        Test.assert(pathCycle(box), 7)
+    }
+}

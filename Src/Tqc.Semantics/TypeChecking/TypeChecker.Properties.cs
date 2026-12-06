@@ -38,15 +38,15 @@ internal sealed partial class TypeChecker
             var referred = TypeOfReference(reference.Reference);
             if (SymbolOf(reference) is not { } symbol) return (reference, referred);
 
-            // Written to: it is not known to have a value after it.
+            // Written to: it is not known to have a value after it, nor what is inside it.
             if (asTarget)
             {
-                _narrowed.Remove(symbol);
+                KillWithin(new NarrowKey(symbol, []));
                 return (reference, referred);
             }
 
             // Where the variable is known to have a value it is read as `x.?`, which cannot fail there.
-            if (_narrowed.TryGetValue(symbol, out var value) && referred != null)
+            if (KeyOf(reference) is { } place && _narrowed.TryGetValue(place, out var value) && referred != null)
             {
                 types.Set(reference, referred);
                 return (new IrUnary(reference.Location, UnaryOperator.Unwrap, reference), value);
@@ -95,7 +95,9 @@ internal sealed partial class TypeChecker
         }
 
         var callee = AccessorCallee(location, receiver, property.Getter);
-        return (new IrCall(location, callee, new IrArgumentsList(location, [])), type);
+        var call = new IrCall(location, callee, new IrArgumentsList(location, []));
+        KillAfterCall(call);
+        return (call, type);
     }
 
     /// <summary>`a.p = v` calls the setter of `p` on `a` with the value, converted to the type of the property.</summary>
@@ -114,7 +116,9 @@ internal sealed partial class TypeChecker
 
         var receiver = target is IrAccess access ? access.baseExpr : ImplicitThis(assign.Location, property);
         var callee = AccessorCallee(assign.Location, receiver, property.Setter);
-        return (new IrCall(assign.Location, callee, new IrArgumentsList(assign.Location, [source])), type);
+        var call = new IrCall(assign.Location, callee, new IrArgumentsList(assign.Location, [source]));
+        KillAfterCall(call);
+        return (call, type);
     }
 
     private readonly HashSet<TqProperty> _inferringProperties = new(ReferenceEqualityComparer.Instance);
