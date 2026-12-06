@@ -2,7 +2,7 @@ from Std import { Test }
 from Dotnet.System import { EventArgs }
 from Dotnet.System.ComponentModel import { Component }
 
-# The destructor of a type is the Dispose of the IDisposable that the type implements. It is called by `delete`, and by the compiler where a
+# The destructor of a type is the Dispose of the IDisposable that the type implements. It is called by `destroy`, and by the compiler where a
 # variable goes out of scope (the end of its block, before `return` and `break`) and when a new value replaces the one it has.
 # `destroyed` is a log: each destructor writes its own number at the end.
 let int destroyed = 0
@@ -101,23 +101,23 @@ func ofClass(int id) {
 }
 
 @public func testDestructors() {
-    Test.newTestUnit("Builtins - destructors - delete calls the destructor of a struct")
+    Test.newTestUnit("Builtins - destructors - destroy calls the destructor of a struct")
     {
         destroyed = 0
         let first = new Tally()
         first.amount = 3
         Test.assert(destroyed, 0)
 
-        delete first
+        destroy first
         Test.assert(destroyed, 3)
     }
 
-    Test.newTestUnit("Builtins - destructors - delete calls the destructor of a class")
+    Test.newTestUnit("Builtins - destructors - destroy calls the destructor of a class")
     {
         destroyed = 0
         let handle = new Handle()
         handle.id = 4
-        delete handle
+        destroy handle
         Test.assert(destroyed, 4)
     }
 
@@ -125,18 +125,18 @@ func ofClass(int id) {
     {
         destroyed = 0
         let *Handle handle = new SpecialHandle()
-        delete handle
+        destroy handle
 
         # The destructor of the class, then the one of what it extends (id 0).
         Test.assert(destroyed, 90)
     }
 
-    Test.newTestUnit("Builtins - destructors - delete calls Dispose of a type of .NET")
+    Test.newTestUnit("Builtins - destructors - destroy calls Dispose of a type of .NET")
     {
         destroyed = 0
         let component = new Component()
         component.Disposed += onDestroyed
-        delete component
+        destroy component
         Test.assert(destroyed, 1)
     }
 
@@ -146,12 +146,12 @@ func ofClass(int id) {
         destroyed = 0
         let value = new Tally()
         value.amount = 2
-        delete value
+        destroy value
 
         let other = new Tally()
         other.amount = 5
         value = other
-        delete value
+        destroy value
         Test.assert(destroyed, 25)
     }
 
@@ -162,7 +162,7 @@ func ofClass(int id) {
         let value = new Tally()
         value.amount = 1
         while turn < 3 {
-            delete value
+            destroy value
             turn = turn + 1
             let next = new Tally()
             next.amount = turn
@@ -173,17 +173,17 @@ func ofClass(int id) {
         Test.assert(destroyed, 111223)
     }
 
-    Test.newTestUnit("Builtins - destructors - both branches delete the variable")
+    Test.newTestUnit("Builtins - destructors - both branches destroy the variable")
     {
         destroyed = 0
         let value = new Tally()
         value.amount = 7
         let int choice = 1
         if choice == 1 {
-            delete value
+            destroy value
         }
         else {
-            delete value
+            destroy value
         }
         Test.assert(destroyed, 7)
     }
@@ -280,7 +280,7 @@ func ofClass(int id) {
         Test.assert(destroyed, 44)
     }
 
-    Test.newTestUnit("Builtins - destructors - a variable that delete destroyed is not destroyed again")
+    Test.newTestUnit("Builtins - destructors - a variable that destroy destroyed is not destroyed again")
     {
         destroyed = 0
         endOfFunctionDeleted()
@@ -291,5 +291,5 @@ func ofClass(int id) {
 func endOfFunctionDeleted() {
     let value = new Tally()
     value.amount = 5
-    delete value
+    destroy value
 }

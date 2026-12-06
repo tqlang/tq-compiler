@@ -7,7 +7,7 @@ using Tqc.IR.References;
 namespace Tqc.Semantics;
 
 /// <summary>
-/// Follows the variables of a function that `delete` has destroyed, along every path the code can take, and reports a variable that is
+/// Follows the variables of a function that `destroy` has destroyed, along every path the code can take, and reports a variable that is
 /// used, or deleted again, after that. A variable is alive again when it is assigned (or declared again, in the next turn of a loop).
 /// It knows two things about a deleted variable: that it was deleted on every path that reaches a place, or only on some of them.
 /// </summary>
@@ -22,7 +22,7 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
         public bool SameAs(State other) => Count == other.Count && this.All(pair => other.TryGetValue(pair.Key, out var value) && value == pair.Value);
     }
 
-    /// <summary>The variables a `delete` destroys (the keys of <see cref="VariableKey"/>).</summary>
+    /// <summary>The variables a `destroy` destroys (the keys of <see cref="VariableKey"/>).</summary>
     public HashSet<object> Deleted { get; } = [];
 
     private readonly HashSet<(string, SourceLocation)> _reported = [];
@@ -137,7 +137,7 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                 var key = KeyOf(@delete.Operand, out var name);
                 if (key != null && state.TryGetValue(key, out var definite))
                 {
-                    Report(definite ? $"'{name}' is already deleted" : $"'{name}' may be already deleted", @delete.Operand.Location);
+                    Report(definite ? $"'{name}' is already destroyed" : $"'{name}' may be already destroyed", @delete.Operand.Location);
                     return;
                 }
 

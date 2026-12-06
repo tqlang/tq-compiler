@@ -441,7 +441,7 @@ public sealed class IrDumper
                 break;
 
             case IrDelete @delete:
-                Line($"delete {Expr(@delete.Operand)}{at}");
+                Line($"destroy {Expr(@delete.Operand)}{at}");
                 break;
 
             case IrExpression expression:

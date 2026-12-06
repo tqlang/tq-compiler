@@ -66,9 +66,12 @@ from Std import { Test }
 
 	Test.newTestUnit("Builtins - bitwise - precedence")
 	{
-		# `<<` and `>>` are below `+` and above `⋏`, which is above `⊕`, which is above `⋎`; all above the comparisons.
-		Test.assert(one32 + one32 << 2, 8)
-		Test.assert(one32 << one32 + one32, 4)
+		# `<<` and `>>` are above `⋏`, which is above `⊕`, which is above `⋎`; all above `**`, `*` and `+`, and the comparisons are below `+`.
+		Test.assert(one32 + one32 << 2, 5)
+		Test.assert(one32 << one32 + one32, 3)
+		Test.assert(2 ** 3 ⋎ one32, 8)
+		Test.assert(2 * 3 ⋏ one32, 2)
+		Test.assertTrue(one32 + one32 == 2)
 		Test.assert(twelve ⋎ ten ⋏ 4, 12)
 		Test.assert(twelve ⊕ ten ⋎ 1, 7)
 		Test.assert(twelve ⋏ ten, 8)

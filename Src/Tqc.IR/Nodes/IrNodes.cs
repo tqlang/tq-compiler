@@ -62,11 +62,11 @@ public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null, Ir
 
 /// <summary>
 /// The destruction of a variable that the type checker adds where the variable goes out of scope (the end of its block, `return`, `break`):
-/// what `delete` does, but only if the variable was not deleted already.
+/// what `destroy` does, but only if the variable was not deleted already.
 /// </summary>
 public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStatement(Location);
 
-/// <summary>`delete value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
+/// <summary>`destroy value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
 public record IrDelete(SourceLocation Location, IrExpression Operand) : IrStatement(Location);
 
 /// <summary>

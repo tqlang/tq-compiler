@@ -110,7 +110,7 @@ internal static class ReadOnlyInference
                 case IrAddressOf addressOf when StartsAtThis(addressOf.Operand):
                     return $"takes the address of '{Describe(addressOf.Operand)}'";
                 case IrDelete delete when StartsAtThis(delete.Operand):
-                    return $"deletes '{Describe(delete.Operand)}'";
+                    return $"destroys '{Describe(delete.Operand)}'";
 
                 case IrCall call:
                 {

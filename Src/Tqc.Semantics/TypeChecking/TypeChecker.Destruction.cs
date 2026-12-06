@@ -10,7 +10,7 @@ namespace Tqc.Semantics;
 /// <summary>
 /// Where a variable that has a destructor stops being accessible, the destructor is called: at the end of its block, before a `return` or a
 /// `break` that leaves it, and when a new value replaces the one it has. The type checker adds the <see cref="IrDestroy"/> there, once the
-/// function is checked; a variable that `delete` already destroyed is skipped when the code runs (the backend keeps a flag for those).
+/// function is checked; a variable that `destroy` already destroyed is skipped when the code runs (the backend keeps a flag for those).
 /// A parameter by value is the function's own copy, so it is destroyed too; one that is a reference (`*T`) is not, it belongs to the caller.
 /// </summary>
 internal sealed partial class TypeChecker
@@ -212,7 +212,7 @@ internal sealed partial class TypeChecker
                 case IrLocal local:
                     Declare(local);
 
-                    // It has no value yet, so it is only destroyed if one was assigned: the backend keeps a flag, as for `delete`.
+                    // It has no value yet, so it is only destroyed if one was assigned: the backend keeps a flag, as for `destroy`.
                     if (LifetimeChecker.VariableKey(local) is { } unassigned && IsOwned(unassigned))
                         _function.DeletedVariables.Add(unassigned);
                     return local;

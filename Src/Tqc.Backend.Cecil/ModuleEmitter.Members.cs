@@ -378,7 +378,7 @@ internal sealed partial class ModuleEmitter
     }
 
     /// <summary>
-    /// A destructor is the `Dispose` of `IDisposable`, which the type implements: that is how .NET calls it, and `delete` is the only
+    /// A destructor is the `Dispose` of `IDisposable`, which the type implements: that is how .NET calls it, and `destroy` is the only
     /// way Tq does. It is not a finalizer: the garbage collector never calls it. A class that extends one with a destructor overrides
     /// its `Dispose` (it already implements the interface).
     /// </summary>
@@ -467,7 +467,7 @@ internal sealed partial class ModuleEmitter
         }
     }
 
-    /// <summary>`IDisposable.Dispose`, which is what `delete` calls.</summary>
+    /// <summary>`IDisposable.Dispose`, which is what `destroy` calls.</summary>
     internal MethodReference DisposeMethod()
     {
         var type = _backend.Core.Find("System.IDisposable") ?? throw new BackendError("The type 'System.IDisposable' was not found in 'System.Runtime'");

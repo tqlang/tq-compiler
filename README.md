@@ -90,7 +90,7 @@ Atributos que o compilador infere e anexa a um membro; ninguém os escreve. Fica
 motivo) e aparecem no `--dump-ir` como `; @readonly (inferred: ...)`. Servem de resumo para outras inferências e, depois, para o LSP.
 
 - `@readonly`: o método não escreve em `this` nem em nada alcançado por ele. Escreve quem atribui (`x = ..`, `this.a.b = ..`, `this.itens[i] = ..`),
-  usa `++`/`--`, faz `delete` ou toma o endereço (`&`) de um lugar que começa em `this`, ou chama nele um método que não é `@readonly`.
+  usa `++`/`--`, faz `destroy` ou toma o endereço (`&`) de um lugar que começa em `this`, ou chama nele um método que não é `@readonly`.
   Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz);
   os intrínsecos (`unwrap`, `value`, ...) só leem.
 - `@mutates`: o contrário, com o motivo ("assigns to 'value'", "calls 'bump', which is not @readonly").
@@ -238,7 +238,7 @@ correta também é aceita.
 Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolher overloads:
 
 - `@public`: qualquer código. `@internal`: código do mesmo módulo.
-- Sem atributo, o membro é `@private`: só o código do mesmo namespace, em qualquer arquivo dele. Namespaces aninhados
+- Sem atributo, o membro é `@private` (menos o construtor, que é `@public`): só o código do mesmo namespace, em qualquer arquivo dele. Namespaces aninhados
   não alcançam.
 - `@allowAcessTo(A.B)` recebe o próprio membro (namespace ou struct, ou um array deles: `@allowAcessTo([A, B.C])`) e
   deixa entrar o código dentro dele, inclusive o dos namespaces aninhados; `@denyAcessTo` o barra, mesmo que o resto
@@ -290,8 +290,8 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   (`Semantics/TypeChecking/StructSemantics.cs`). O tipo de um struct por referência é `ReferenceTypeRef(T)`, em
   declarações, parâmetros e no resultado de `new`. `@valueOnly` e `@referenceOnly` são aceitos mas ignorados.
 - `new T(args)`: o type checker escolhe o construtor pelas mesmas regras dos overloads (conversões, literais,
-  ambiguidade) e o guarda em `IrNew.Constructor`, com os argumentos convertidos. Construtores de Tq são `@private` por
-  padrão, como qualquer membro. Struct de Tq sem construtor é criado sem argumentos. Construtores não são herdados.
+  ambiguidade) e o guarda em `IrNew.Constructor`, com os argumentos convertidos. Construtores de Tq são `@public` por
+  padrão (os outros membros são `@private`). Struct de Tq sem construtor é criado sem argumentos. Construtores não são herdados.
   Instâncias genéricas ficam sem escolha, para o backend; um struct .NET sem construtor declarado é criado sem argumentos.
 - Typedef: `typedef Nome { }` ou `typedef(T) Nome { }`, com `case 1, 2`, `case nome` e `case nome = valor`, além de
   campos e funções (`TqTypedef`, `TqNamedCase`). `Nome.caso` é uma referência direta ao caso.
@@ -517,10 +517,10 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   estática de `f` com `x` como primeiro argumento (`TypeChecker.ExtensionWhenMembersFail`), e o receptor converte como um argumento.
   Ainda não: extensões com parâmetros de tipo próprios (LINQ) nem de receptor genérico, extensões declaradas em Tq, `ref this`, extensão
   de tipos sem lista de membros (inteiros, fatias). O dump do módulo marca `<extension>`.
-- `delete valor` (`DeleteStatementNode` → `IrDelete`): chama o destructor do valor, a única forma de ele rodar por enquanto. O tipo tem de ter
+- `destroy valor` (`DeleteStatementNode` → `IrDelete`): chama o destructor do valor, a única forma de ele rodar por enquanto. O tipo tem de ter
   `destructor` (ele mesmo ou herdado), ou ser um tipo .NET que implementa `IDisposable` (`Destructors.Has`); senão é erro de compilação. O backend emite
   `IDisposable.Dispose` (`constrained.` + `callvirt` no endereço do valor, que é destruído no lugar e não numa cópia; `callvirt` numa classe, ou `*Classe`).
-  Depois do `delete` a variável (local ou parâmetro) está morta: usá-la, ou dar `delete` de novo, é erro de compilação (`LifetimeChecker`, depois de checar o corpo
+  Depois do `destroy` a variável (local ou parâmetro) está morta: usá-la, ou dar `destroy` de novo, é erro de compilação (`LifetimeChecker`, depois de checar o corpo
   de cada função), até ela receber um valor novo (`x = ...`). A análise segue todos os caminhos: um `if` ou um `match` junta os estados dos ramos (morta em um só
   deles é "pode ter sido apagada", também erro), e um `while` repete até o estado parar de crescer (apagar no corpo sem atribuir de novo é erro no turno seguinte).
   Só variáveis são seguidas; campos e elementos não.
@@ -531,8 +531,8 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   pulam para um bloco de finalização compartilhado no fim da função (`BodyEmitter.EmitReturnThrough`/`EmitFinalization`): um bloco por variável (a mais interna viva no ponto de
   saída), que destrói e segue para o da variável de fora, e o mais externo vai para o `ret`. `break` de laço e `break <valor>` copiam só os escopos que cruzam.
   Um parâmetro por valor é cópia da função e é destruído por ela; um `*T` é do chamador e não. Cópias são do C#: `return local` destrói o local, e a cópia que o
-  chamador recebe tem o seu destructor chamado depois. Para as variáveis que um `delete` destrói o backend guarda uma flag de "viva" (`TqFunction.DeletedVariables`):
-  o `delete` a apaga e a destruição automática a respeita, então nada é destruído duas vezes. O valor de uma chamada que ninguém guarda (`f()` como statement,
+  chamador recebe tem o seu destructor chamado depois. Para as variáveis que um `destroy` destrói o backend guarda uma flag de "viva" (`TqFunction.DeletedVariables`):
+  o `destroy` a apaga e a destruição automática a respeita, então nada é destruído duas vezes. O valor de uma chamada que ninguém guarda (`f()` como statement,
   com `f` devolvendo um struct por valor com destructor) é destruído na hora. Ainda não: outros temporários (argumentos, `f().campo`) e blocos de `match`
   dentro de outra expressão (só `match` como statement, ou o valor de um statement, é seguido).
 - `defer` e `errdefer` (`DeferStatementNode` → `IrDefer`): `defer <statement>` (em geral um bloco) roda quando o **bloco** onde foi escrito é deixado, em ordem inversa
@@ -822,7 +822,7 @@ usado com ou sem um módulo `dotnet` que o liste.
   as constantes; casos numéricos sem nome não aparecem; o valor de um caso é um número ou uma constante .NET, como `CsSeekOrigin.Begin`). Structs genéricas: ver "Structs genéricas de Tq em .NET".
 - Acesso: `@public` é público; o resto (namespace/módulo) é `internal`, o máximo que o .NET diz.
 - Funções: `@static`, `@virtual` e `@override` viram os flags; `lazy` ainda não.
-  Classes sem construtor ganham o construtor sem argumentos; o `destructor` é o `Dispose` do `IDisposable`, que o tipo (struct ou classe) implementa, e não um finalizador: só roda com `delete`. Uma classe que estende outra com destructor sobrescreve o `Dispose` dela (o destructor da base é chamado depois, ver abaixo).
+  Classes sem construtor ganham o construtor sem argumentos; o `destructor` é o `Dispose` do `IDisposable`, que o tipo (struct ou classe) implementa, e não um finalizador: só roda com `destroy`. Uma classe que estende outra com destructor sobrescreve o `Dispose` dela (o destructor da base é chamado depois, ver abaixo).
 - Propriedades são propriedades .NET; o campo de apoio (`<nome>k__BackingField`) é criado pelo backend quando
   `HasBackingField`. `get = f` precisa nomear uma função do mesmo tipo.
 - Tipos: `i8`..`i128`/`u8`..`u128`, `int`/`uint` = 32 bits, `iptr`/`uptr` = `IntPtr`/`UIntPtr`, `f16/f32/f64`

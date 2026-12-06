@@ -340,7 +340,7 @@ internal sealed partial class TypeChecker(
                 CheckNotReadOnly(operand, "deleted");
                 var operandType = TypeOf(operand);
                 if (operandType != null && !Destructors.Has(operandType))
-                    Error($"'delete' needs a value of a type that has a destructor (or implements 'IDisposable'), not '{TypeFormatter.Format(operandType)}'",
+                    Error($"'destroy' needs a value of a type that has a destructor (or implements 'IDisposable'), not '{TypeFormatter.Format(operandType)}'",
                         operand.Location);
 
                 return deleteStatement with { Operand = operand };

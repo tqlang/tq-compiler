@@ -82,7 +82,7 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>
-    /// Whether a variable that a `delete` destroys is alive (see `TqFunction.DeletedVariables`): set when it gets a value, cleared by `delete`,
+    /// Whether a variable that a `destroy` destroys is alive (see `TqFunction.DeletedVariables`): set when it gets a value, cleared by `destroy`,
     /// read where the variable is destroyed because it goes out of scope. The variables nothing deletes are always alive and have none.
     /// </summary>
     private readonly Dictionary<object, VariableDefinition> _aliveFlags = [];
@@ -317,7 +317,7 @@ internal sealed partial class BodyEmitter
     private TypeReference? TypeOfNode(IrExpression expression) =>
         _types.Get(expression) is { } type ? _owner.MapType(type, expression.Location) : null;
 
-    /// <summary>`delete value`: the `Dispose` of the value, which is its destructor (a value is disposed in place, not a copy of it).</summary>
+    /// <summary>`destroy value`: the `Dispose` of the value, which is its destructor (a value is disposed in place, not a copy of it).</summary>
     private void EmitDelete(IrDelete @delete)
     {
         EmitDispose(@delete.Operand, skipNull: false);
@@ -325,7 +325,7 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>
-    /// The destruction of a variable that goes out of scope: `delete`, unless the variable was deleted already (its flag) or is a reference
+    /// The destruction of a variable that goes out of scope: `destroy`, unless the variable was deleted already (its flag) or is a reference
     /// that is null.
     /// </summary>
     private void EmitDestroy(IrDestroy destroy)

@@ -711,7 +711,7 @@ public class Parser(DiagnosticBag diagnostics)
         
         // Misc
         else if (CheckKeyword("return")) statement =  ParseReturnStatement();
-        else if (CheckKeyword("delete")) statement = ParseDeleteStatement();
+        else if (CheckKeyword("destroy")) statement = ParseDeleteStatement();
         else if (CheckKeyword("defer") || CheckKeyword("errdefer")) statement = ParseDeferStatement();
         else if (CheckKeyword("throw")) statement = ParseThrowStatement();
         else if (Check(TokenKind.LeftBrace)) statement = ParseScope();
@@ -929,7 +929,7 @@ public class Parser(DiagnosticBag diagnostics)
 
     private DeleteStatementNode ParseDeleteStatement()
     {
-        var keyword = ExpectNode("delete", "'delete' keyword");
+        var keyword = ExpectNode("destroy", "'destroy' keyword");
         AdvanceTrivia(TokenKind.Whitespace);
         var value = ParseExpression();
 
@@ -1171,7 +1171,7 @@ public class Parser(DiagnosticBag diagnostics)
 
     private ExpressionNode ParseRelational()
     {
-        var left = ParseBitwiseOr();
+        var left = ParseAdditive();
 
         // The checkpoint is taken before each operator: when there is none, the trivia read looking for it is given back.
         while (true)
@@ -1189,7 +1189,7 @@ public class Parser(DiagnosticBag diagnostics)
 
             var op = AdvanceNode();
             AdvanceTrivia(_midExpressionTrivia);
-            var right = ParseBitwiseOr();
+            var right = ParseAdditive();
             left = new BinaryExpressionNode(left, op, right);
         }
 
@@ -1223,13 +1223,14 @@ public class Parser(DiagnosticBag diagnostics)
         return left;
     }
 
-    // Bitwise operators, as in Rust and Zig: below `+` and `-`, above the comparisons. From the loosest: `⋎`, `⊕`, `⋏`, the shifts.
+    // Bitwise operators, above `**` and below the prefix operators. From the loosest: `⋎`, `⊕`, `⋏`, the shifts (the tightest).
+    // The order, from the loosest: comparisons, `+ -`, `* / %`, `**`, `⋎`, `⊕`, `⋏`, the shifts.
     private ExpressionNode ParseBitwiseOr() => ParseBinaryLevel(ParseBitwiseXor, TokenKind.BitwiseOr);
     private ExpressionNode ParseBitwiseXor() => ParseBinaryLevel(ParseBitwiseAnd, TokenKind.BitwiseXor);
     private ExpressionNode ParseBitwiseAnd() => ParseBinaryLevel(ParseShift, TokenKind.BitwiseAnd);
 
     private ExpressionNode ParseShift() => ParseBinaryLevel(
-        ParseAdditive, TokenKind.BitShiftLeft, TokenKind.BitShiftRight, TokenKind.BitShiftLeftWrap, TokenKind.BitShiftRightWrap);
+        ParsePrefix, TokenKind.BitShiftLeft, TokenKind.BitShiftRight, TokenKind.BitShiftLeftWrap, TokenKind.BitShiftRightWrap);
 
     private ExpressionNode ParseAdditive()
     {
@@ -1293,7 +1294,7 @@ public class Parser(DiagnosticBag diagnostics)
     /// </summary>
     private ExpressionNode ParsePower()
     {
-        var left = ParsePrefix();
+        var left = ParseBitwiseOr();
 
         var cp = SaveCheckpoint();
         AdvanceTrivia(_midExpressionTrivia);

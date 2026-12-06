@@ -5,7 +5,7 @@ namespace Tqc.Semantics;
 
 /// <summary>
 /// Gives each member of a module its visibility, now that the namespace of each one is known.
-/// A member with no access attribute is private. The members named by `@allowAcessTo` and `@denyAcessTo`
+/// A member with no access attribute is private, except a constructor, which is public. The members named by `@allowAcessTo` and `@denyAcessTo`
 /// are only known once names are bound, so the reference binder adds them.
 /// Members of a struct or typedef belong to the namespace of the type.
 /// </summary>
@@ -31,7 +31,7 @@ internal static class AccessAssigner
             case TqStruct structure:
                 AssignOne(structure, path, module);
                 foreach (var inner in structure.Members.Values) AssignMember(inner, path, module);
-                foreach (var constructor in structure.Constructors) AssignOne(constructor, path, module);
+                foreach (var constructor in structure.Constructors) AssignOne(constructor, path, module, Visibility.Public);
                 if (structure.Destructor != null) AssignOne(structure.Destructor, path, module);
                 break;
 
@@ -46,9 +46,9 @@ internal static class AccessAssigner
         }
     }
 
-    private static void AssignOne(ITqMember member, string path, string module)
+    private static void AssignOne(ITqMember member, string path, string module, Visibility defaultVisibility = Visibility.Private)
     {
-        var visibility = Visibility.Private;
+        var visibility = defaultVisibility;
 
         foreach (var attribute in member.Attributes.OfType<TqBuiltinAttribute>())
         {
