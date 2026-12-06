@@ -1779,6 +1779,12 @@ internal sealed partial class BodyEmitter
 
         if (TryNum(actual, out var from) && TryNum(expected, out var to)) ConvertNumber(from, to);
         else if ((actual.IsValueType || actual is GenericParameter) && !expected.IsValueType) _il.Emit(OpCodes.Box, actual);
+        // `&x` of a struct by value (an address) where a protocol is expected: the protocol of a copy of it.
+        else if (actual is ByReferenceType { ElementType: { IsValueType: true } valueUnder } && expected is not ByReferenceType && !expected.IsValueType)
+        {
+            _il.Emit(OpCodes.Ldobj, valueUnder);
+            _il.Emit(OpCodes.Box, valueUnder);
+        }
 
         return expected;
     }
@@ -2129,7 +2135,7 @@ internal sealed partial class BodyEmitter
         // `&x` of a variable or parameter: its address, a managed pointer. It is what a `ref` or `out` parameter of .NET takes
         // (`dictionary.TryGetValue(key, &value)`), whether the variable has a value (`i32`, a struct) or a reference (`*Object`, `string`:
         // `bag.TryGetValue(key, &object)`). An array is not that: `&array` is the slice of it.
-        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference }
+        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference or IrField { Field: TqField } }
             && _types.Get(addressOf.Operand) is not (ArrayTypeRef or SliceTypeRef)
             && TypeOfNode(addressOf.Operand) is { } variableType and not (ArrayType or ByReferenceType))
         {
@@ -2506,6 +2512,16 @@ internal sealed partial class BodyEmitter
             {
                 var definition = ParameterOf(parameter.Parameter);
                 _il.Emit(definition.ParameterType is ByReferenceType ? OpCodes.Ldarg : OpCodes.Ldarga, definition);
+                return;
+            }
+
+            // A field of a namespace: the address of the static field.
+            case IrReference { Reference: IrField { Field: TqField global } }
+                when _owner.Backend.Definitions.TryGetValue(global, out var globalDefinition)
+                     && globalDefinition is FieldDefinition { HasConstant: false, IsStatic: true } globalField:
+            {
+                var host = TqHost(null, globalField.DeclaringType);
+                _il.Emit(OpCodes.Ldsflda, host != null ? OnHost(_owner.Use(globalField), host) : _owner.Use(globalField));
                 return;
             }
 

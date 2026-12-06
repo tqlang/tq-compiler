@@ -300,14 +300,18 @@ internal static class ConversionRules
     /// <summary>
     /// A class or interface of .NET goes where an interface it implements is expected, also a generic one:
     /// `List(i32)` goes where `IEnumerable(i32)` is, because `List(T)` implements `IEnumerable(T)` and the `T` is `i32`.
-    /// It is the same object, so nothing is converted. A struct of .NET by value is not here: it would have to be boxed.
+    /// It is the same object, so nothing is converted. A struct of .NET by value is here only as a reference (`*S` as `*Protocol`).
     /// </summary>
     private static ArgumentMatch ClassifyDotnetInterface(ITypeRef argument, ITypeRef parameter)
     {
         var written = Unwrap(argument);
         var wanted = Unwrap(parameter);
 
-        if (DefinitionOf(wanted) is not IObjectType { IsInterface: true } || DefinitionOf(written) is not (DotnetClass or DotnetInterface))
+        // A struct of .NET by value goes only as a reference (`*StdoutWriter` as `*TextWriter`): the reference is what the interface is.
+        var byReference = CompilerStd.Types.IsRef(argument, out _) && CompilerStd.Types.IsRef(parameter, out _);
+        var source = DefinitionOf(written);
+        if (DefinitionOf(wanted) is not IObjectType { IsInterface: true }
+            || !(source is DotnetClass or DotnetInterface || source is DotnetStruct && byReference))
             return ArgumentMatch.None;
 
         HashSet<ITypeRef> visited = [written];
@@ -367,6 +371,7 @@ internal static class ConversionRules
         {
             DotnetClass dotnet => [dotnet.BaseType, ..dotnet.Implements],
             DotnetInterface dotnet => dotnet.ParentInterfaces,
+            DotnetStruct dotnet => dotnet.Implements,
             _ => [],
         };
 
