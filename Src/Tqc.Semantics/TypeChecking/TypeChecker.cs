@@ -41,6 +41,7 @@ internal sealed partial class TypeChecker(
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
 
         var checker = new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi };
+        foreach (var root in roots) CollectNamespaceFields(root, checker._namespaceFields);
 
         // The fields of the whole module first: one without a type has the type of its value, and the code of every file needs it,
         // wherever the field is declared (another file of the namespace, or another namespace).
@@ -52,6 +53,17 @@ internal sealed partial class TypeChecker(
 
         // Once the bodies are checked: what each method does to `this`.
         ReadOnlyInference.Run(roots, module.RootNamespace);
+    }
+
+    /// <summary>The fields declared in a namespace (not in a struct): `&field` of one is allowed.</summary>
+    private readonly HashSet<IField> _namespaceFields = new(ReferenceEqualityComparer.Instance);
+
+    private static void CollectNamespaceFields(INamespace @namespace, HashSet<IField> fields)
+    {
+        if (@namespace is not TqNamespace tq) return;
+
+        foreach (var member in tq.Members.Values.OfType<IField>()) fields.Add(member);
+        foreach (var child in tq.Namespaces.Values) CollectNamespaceFields(child, fields);
     }
 
     /// <summary>Above zero while something is tried that may fail without it being an error (see Quietly).</summary>

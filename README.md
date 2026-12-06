@@ -351,6 +351,9 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   as funções que implementam são marcadas `@override`, e tudo o que o protocol pede (e o que os protocols que ele estende pedem) tem de ser
   implementado, ou a struct é `@abstract`. Uma struct (por valor ou `@class`) vai onde um protocol que ela implementa é esperado; no .NET ela
   implementa a interface, e uma struct por valor é encaixotada (uma cópia). Struct por valor que estende outra não herda os protocols da base.
+  `&x` de uma variável, parâmetro ou campo de namespace que é uma struct por valor (Tq ou .NET) vai onde um `*Protocol` que ela implementa é esperado: de uma
+  variável é uma referência de verdade (a struct mora numa caixa), de um campo de namespace é, por enquanto, uma cópia (igual para quem não tem estado,
+  como os leitores e escritores do `Std.Console`).
   Um protocol não usa `implements`: estende outros com `extends`.
   Internamente um protocol é um `TqStruct` com o atributo `Interface` posto pelo `TreeLower` (`StructDeclarationNode.IsProtocol`).
 - Struct `@abstract` e protocol não podem ser criados com `new`. Função sem corpo nelas é abstrata.

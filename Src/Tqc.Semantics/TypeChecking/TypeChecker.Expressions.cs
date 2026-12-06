@@ -545,8 +545,10 @@ internal sealed partial class TypeChecker
                 Error("A slice already is a reference: '&' takes an array", addressOf.Location);
                 return (visited, null);
 
-            // A struct by value that is a variable: a reference to it (the backend checks that it is of a hierarchy).
-            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsHandle(referred) && operand is IrReference { Reference: LocalReference or ParameterReference }:
+            // A struct by value that is a variable, or a field of a namespace: a reference to it (the backend checks that it is of a hierarchy).
+            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsHandle(referred)
+                && (operand is IrReference { Reference: LocalReference or ParameterReference }
+                    || operand is IrReference { Reference: FieldReference { Field: var global } } && _namespaceFields.Contains(global)):
                 return (visited, CompilerStd.Types.RefOf(structType));
 
             case StructTypeReference { Struct: var referred } when StructSemantics.IsHandle(referred):
