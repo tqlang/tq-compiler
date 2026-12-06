@@ -22,6 +22,15 @@ public sealed class ReferenceRecorder
     /// </summary>
     public Dictionary<(string File, int Line, int Column), string> DeclaredTypes { get; } = [];
 
+    /// <summary>The name of the parameter that each argument of a call or of a `new` is passed to, by where the argument starts (the file, as a full path, and the line and column).</summary>
+    public Dictionary<(string File, int Line, int Column), string> ArgumentNames { get; } = [];
+
+    internal static void RecordArgumentName(SourceLocation argument, string parameter)
+    {
+        if (Current == null || string.IsNullOrEmpty(argument.filePath)) return;
+        Current.ArgumentNames[(Path.GetFullPath(argument.filePath), argument.span.LineStart, argument.span.ColStart)] = parameter;
+    }
+
     internal static void Record(SourceLocation location, Ref reference) => Current?.References.Add((location, reference));
 
     internal static void RecordDeclaredType(SourceLocation location, string type)

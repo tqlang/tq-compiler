@@ -61,6 +61,7 @@ internal sealed partial class TypeChecker
         var winner = ChooseOverload(name, "overload", overloads, arguments, call.Location, ReceiverBindings(call.callee), expected);
         if (winner == null) return null;
 
+        RecordArgumentNames(winner.Overload.Function, arguments);
         var function = new FunctionTypeReference(winner.Overload.Function);
         return call with
         {
@@ -71,6 +72,27 @@ internal sealed partial class TypeChecker
             },
             ArgumentsList = call.ArgumentsList with { arguments = ConvertArguments(arguments, winner) },
         };
+    }
+
+    /// <summary>What the editor shows before each argument: the name of the parameter it goes to. Not the types of a generic function, which are not arguments of a call.</summary>
+    private static void RecordArgumentNames(IFunction function, IrExpression[] arguments)
+    {
+        if (ReferenceRecorder.Current == null) return;
+
+        IReadOnlyList<string> names = function switch
+        {
+            TqFunction tq => [..tq.Parameters.Select(parameter => parameter.Name)],
+            DotnetMethod { IsExtension: false } dotnet =>
+                [..dotnet.TypeParameters.Select(parameter => parameter.Name), ..dotnet.Reference.Parameters.Select(parameter => parameter.Name)],
+            _ => [],
+        };
+
+        var types = FunctionSignature.Of(function)?.Parameters;
+        for (var i = 0; i < arguments.Length && i < names.Count; i++)
+        {
+            if (types != null && i < types.Count && types[i] is StructTypeReference { Struct: var kind } && ReferenceEquals(kind, CompilerStd.Types.Type)) continue;
+            if (names[i].Length > 0) ReferenceRecorder.RecordArgumentName(arguments[i].Location, names[i]);
+        }
     }
 
     /// <summary>The name of a call, now the overload that was chosen: what the editor shows for it, instead of all of them.</summary>
@@ -137,6 +159,7 @@ internal sealed partial class TypeChecker
             BindingsOf(new StructTypeReference(structure)));
         if (winner == null) return null;
 
+        RecordArgumentNames(winner.Overload.Function, arguments);
         return creation with
         {
             Constructor = winner.Overload.Function,

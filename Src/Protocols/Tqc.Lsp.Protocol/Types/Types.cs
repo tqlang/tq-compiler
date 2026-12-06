@@ -122,8 +122,21 @@ public record CompletionOptions
     public string[]? TriggerCharacters { get; init; }
 }
 
+public record InlayHintParams(TextDocumentIdentifier TextDocument, Range Range);
+
+public enum InlayHintKind { Type = 1, Parameter = 2 }
+
+/// <summary>A text the editor shows inside the code, without it being in the file: `: i32` after a name, `name:` before an argument.</summary>
+public record InlayHint(Position Position, string Label)
+{
+    public InlayHintKind? Kind { get; init; }
+    public bool PaddingLeft { get; init; }
+    public bool PaddingRight { get; init; }
+}
+
 public record ServerCapabilities
 {
+    public bool InlayHintProvider { get; init; }
     public CompletionOptions? CompletionProvider { get; init; }
     public bool HoverProvider { get; init; }
     public bool DefinitionProvider { get; init; }
