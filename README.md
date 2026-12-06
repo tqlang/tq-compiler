@@ -91,8 +91,10 @@ motivo) e aparecem no `--dump-ir` como `; @readonly (inferred: ...)`. Servem de 
 
 - `@readonly`: o método não escreve em `this` nem em nada alcançado por ele. Escreve quem atribui (`x = ..`, `this.a.b = ..`, `this.itens[i] = ..`),
   usa `++`/`--`, faz `destroy` ou toma o endereço (`&`) de um lugar que começa em `this`, ou chama nele um método que não é `@readonly`.
-  Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz);
-  os intrínsecos (`unwrap`, `value`, ...) só leem.
+  Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz),
+  salvo os getters (`get_X`) e os que o metadado marca com `IsReadOnlyAttribute` (o `readonly` de um membro de struct do C#, ou qualquer método
+  de instância de uma `readonly struct`, como `TimeSpan.Negate()`); os intrínsecos (`unwrap`, `value`, ...) só leem.
+  No .NET gerado, o método de uma struct por valor que é `@readonly` leva `IsReadOnlyAttribute`: para o C# ele é um membro `readonly`.
 - `@mutates`: o contrário, com o motivo ("assigns to 'value'", "calls 'bump', which is not @readonly").
 - Calculados em `ReadOnlyInference`, ao fim da checagem do módulo: todo método começa `@readonly` e perde o atributo até nada mudar, então a recursão
   (direta ou mútua) funciona. Os métodos de módulos de que o atual depende já vêm com o atributo.
@@ -645,7 +647,14 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `x` é lido como `x.?` e tem o tipo `T`: dentro do `if`, no lado direito de `and`/`or` (`!x or x > 10`), no ramo do `?:` e no corpo do `while`.
   Depois de um `if` cujo outro caminho não chega ao fim (`return`, `throw`, `break` ou chamada de função `noreturn`), vale pelo resto do bloco.
   Uma atribuição a `x` (ou `&x`, `x++`) encerra; num laço, o que é atribuído nele não vale no começo de cada volta; `match`, `catch`, `for` e
-  `defer` não deixam o que sabem sair deles. Só variáveis locais e parâmetros (campos, `a.b`, não).
+  `defer` não deixam o que sabem sair deles.
+  **Caminhos de campos** (`manifest.project`, `a.b.c`): valem quando a raiz é uma variável local ou parâmetro e cada passo é uma struct **por valor**
+  (um ponteiro, uma referência, um `@class` ou um slice no caminho cortam: outra coisa pode alcançar aquele lugar). Terminam com: atribuição ao caminho ou
+  a uma parte dele (`manifest = ..`, `manifest.project = ..`); chamada, num lugar por valor do caminho, de um método que não é `@readonly` (os de
+  leitura do .NET, como `get_X`, não contam; um método do mesmo módulo é avaliado na hora, pelo corpo já checado, estando declarado antes ou depois;
+  só os que se chamam em ciclo (`a` chama `b` que chama `a`) contam como escrita naquele ponto); e, para
+  sempre na função, `&` da raiz. Escrever num campo não relacionado não desfaz. Num laço vale o mesmo, de forma mais grossa: o que é escrito no laço
+  (e o pai do alvo, que pode ser uma propriedade) não vale no começo de cada volta.
 - **Erros** (`error`, `Std.Types.Error`, um primitivo): a base de todo erro. É escrito **como um valor, sem `*`** (como `string`), mas por dentro
   é sempre uma referência: copiar, passar e guardar um `error` aponta para o mesmo objeto. Um erro é uma struct que estende `error`, direta ou
   indiretamente (`struct NaoAchou extends error { ... }`), e `new NaoAchou()` dá um `NaoAchou`. Vai para um `error` sem conversão e volta com

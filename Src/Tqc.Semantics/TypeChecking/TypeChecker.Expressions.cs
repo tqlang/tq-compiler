@@ -96,7 +96,11 @@ internal sealed partial class TypeChecker
                 return VisitAssign(assign);
 
             case IrCall call:
-                return VisitCall(call);
+            {
+                var (node, type) = VisitCall(call);
+                KillAfterCall(node);
+                return (node, type);
+            }
 
             case IrNew creation:
             {
@@ -647,6 +651,18 @@ internal sealed partial class TypeChecker
         {
             var receiver = BindingsOf(TypeOf(baseExpr));
             if (receiver.Count > 0) memberType = Substitute(memberType, receiver);
+        }
+
+        // A field of a place held by value: written to, the place and what is inside it are not known to have a value; read where it is known to
+        // have one, it is read as `x.?`.
+        if (member is TqField && KeyOf(resolved) is { } place)
+        {
+            if (asTarget) KillWithin(place);
+            else if (_narrowed.TryGetValue(place, out var known) && memberType != null)
+            {
+                types.Set(resolved, memberType);
+                return (new IrUnary(resolved.Location, UnaryOperator.Unwrap, resolved), known);
+            }
         }
 
         return (resolved, memberType);

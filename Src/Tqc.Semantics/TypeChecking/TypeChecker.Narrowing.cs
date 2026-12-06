@@ -1,5 +1,8 @@
 using Tqc.IR.Nodes;
+using Tqc.Dotnet.ProgramMembers;
+using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
+using Tqc.IR.ProgramMembers.Tq;
 using Tqc.IR.References;
 
 namespace Tqc.Semantics;
@@ -10,22 +13,54 @@ namespace Tqc.Semantics;
 /// cannot fail there. That holds inside the `if`, in the right side of `and`/`or`, in the branch of `?:` and in the body of
 /// `while`; after an `if` whose other branch leaves (`return`, `throw`, `break` or a call of a `noreturn` function) it holds
 /// for the rest of the block. An assignment to the variable (or `&x`, `x++`) ends it.
+///
+/// It holds for a path of fields too (`manifest.project`, `a.b.c`) when every step is a struct held by value and the root is a local or a
+/// parameter: nothing else has a name for that storage, so only the code that is seen can change it. It ends with an assignment to the path or to
+/// a part of it (`manifest = ..`, `manifest.project = ..`), with a call that may change it (a method that is not `@readonly`, called on the
+/// path or on a part of it) and for good if the address of the root is taken anywhere in the function.
 /// </summary>
 internal sealed partial class TypeChecker
 {
-    /// <summary>The `T` of the `?T` variables (`IrLocal` or `TqParameter`) that have a value where the code being checked runs.</summary>
-    private Dictionary<object, ITypeRef> _narrowed = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The `T` of the `?T` places (a variable, or a path of fields of one) that have a value where the code being checked runs.</summary>
+    private Dictionary<NarrowKey, ITypeRef> _narrowed = new();
 
-    /// <summary>What a condition tells: which variables have a value when it is true and when it is false.</summary>
-    private sealed record Flow(Dictionary<object, ITypeRef> WhenTrue, Dictionary<object, ITypeRef> WhenFalse)
+    /// <summary>The variables (locals and parameters) whose address is taken in the function: something may change them where it is not seen.</summary>
+    private HashSet<object> _addressTaken = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>A place: a variable (`IrLocal` or `TqParameter`) and the names of the fields from it, all of them by value.</summary>
+    private sealed class NarrowKey(object root, string[] fields) : IEquatable<NarrowKey>
+    {
+        public object Root => root;
+        public string[] Fields => fields;
+
+        public NarrowKey Then(string field) => new(root, [..fields, field]);
+
+        /// <summary>This place is `other` or a part of it.</summary>
+        public bool IsWithin(NarrowKey other) =>
+            ReferenceEquals(root, other.Root) && fields.Length >= other.Fields.Length && fields.Take(other.Fields.Length).SequenceEqual(other.Fields);
+
+        public bool Equals(NarrowKey? other) => other != null && ReferenceEquals(root, other.Root) && fields.AsSpan().SequenceEqual(other.Fields);
+        public override bool Equals(object? obj) => Equals(obj as NarrowKey);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(root));
+            foreach (var field in fields) hash.Add(field);
+            return hash.ToHashCode();
+        }
+    }
+
+    /// <summary>What a condition tells: which places have a value when it is true and when it is false.</summary>
+    private sealed record Flow(Dictionary<NarrowKey, ITypeRef> WhenTrue, Dictionary<NarrowKey, ITypeRef> WhenFalse)
     {
         public static Flow None => new(NewSet(), NewSet());
         public Flow Swapped => new(WhenFalse, WhenTrue);
     }
 
-    private static Dictionary<object, ITypeRef> NewSet() => new(ReferenceEqualityComparer.Instance);
+    private static Dictionary<NarrowKey, ITypeRef> NewSet() => new();
 
-    private Dictionary<object, ITypeRef> Snapshot() => new(_narrowed, ReferenceEqualityComparer.Instance);
+    private Dictionary<NarrowKey, ITypeRef> Snapshot() => new(_narrowed);
 
     private static object? SymbolOf(IrExpression expression) => expression switch
     {
@@ -35,19 +70,115 @@ internal sealed partial class TypeChecker
         _ => null,
     };
 
-    private void Kill(IrExpression expression)
+    private static string? NameOf(IrReference reference) => reference.Reference switch
     {
-        if (SymbolOf(expression) is { } symbol) _narrowed.Remove(symbol);
+        UnsolvedRef unsolved => unsolved.Value,
+        FieldReference field => field.Field.Name,
+        PropertyReference property => property.Property.Name,
+        FunctionTypeReference function => function.Function.Name,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The place that a checked expression is, if it can be narrowed: a variable, or fields of one where each step is a struct held by value
+    /// (a pointer, a reference or a class in the way means that something else may reach the storage). `.?` is not a step.
+    /// </summary>
+    private NarrowKey? KeyOf(IrExpression expression)
+    {
+        switch (expression)
+        {
+            case IrUnary { Operator: UnaryOperator.Unwrap } unwrap:
+                return KeyOf(unwrap.Operand);
+
+            case IrAccess { access.Reference: FieldReference { Field: TqField field } } access when !IsStatic(field):
+            {
+                if (KeyOf(access.baseExpr) is not { } holder || !HoldsFieldsByValue(TypeOf(access.baseExpr))) return null;
+                return holder.Then(field.Name);
+            }
+
+            default:
+                return SymbolOf(expression) is { } symbol && !_addressTaken.Contains(symbol) ? new NarrowKey(symbol, []) : null;
+        }
     }
 
-    private static Dictionary<object, ITypeRef> Union(Dictionary<object, ITypeRef> a, Dictionary<object, ITypeRef> b)
+    /// <summary>The same for an expression that is not checked: by the names, so it says more than it is (what is written there is not known).</summary>
+    private static NarrowKey? SyntaxKeyOf(IrExpression expression) => expression switch
     {
-        var result = new Dictionary<object, ITypeRef>(a, ReferenceEqualityComparer.Instance);
+        IrUnary { Operator: UnaryOperator.Unwrap } unwrap => SyntaxKeyOf(unwrap.Operand),
+        IrAccess { access: var member } access when NameOf(member) is { } name => SyntaxKeyOf(access.baseExpr)?.Then(name),
+        IrSizeChoice choice => SyntaxKeyOf(choice.Variants[0].Expression),
+        _ => SymbolOf(expression) is { } symbol ? new NarrowKey(symbol, []) : null,
+    };
+
+    /// <summary>Whether the fields of a value of this type are part of the storage of the value, not somewhere else that it points to.</summary>
+    private static bool HoldsFieldsByValue(ITypeRef? type)
+    {
+        if (type == null || type is SliceTypeRef) return false;
+        if (CompilerStd.Types.IsNullable(type, out var inner)) type = inner;
+        return Destructors.IsByValue(type);
+    }
+
+    private static bool IsStatic(TqField field) =>
+        field.Attributes.OfType<TqBuiltinAttribute>().Any(attribute => attribute.Kind == BuiltinAttribute.Static);
+
+    /// <summary>Nothing is known any more about the place and what is inside it.</summary>
+    private void KillWithin(NarrowKey place)
+    {
+        foreach (var key in _narrowed.Keys.Where(key => key.IsWithin(place)).ToList()) _narrowed.Remove(key);
+    }
+
+    /// <summary>Something is written to, or may change, what the expression (not checked yet) is.</summary>
+    private void Kill(IrExpression expression)
+    {
+        if (SyntaxKeyOf(expression) is { } place) KillWithin(place);
+    }
+
+    /// <summary>
+    /// After a call: a method that is not `@readonly`, called on a place held by value, may have changed it, and what is inside it. A call on
+    /// something that is not a place (a class, a pointer) cannot change a place that is held by value.
+    /// </summary>
+    private void KillAfterCall(IrExpression call)
+    {
+        if (call is not IrCall { callee: IrAccess { access.Reference: FunctionTypeReference { Function: var function }, baseExpr: var receiver } }) return;
+        if (IsFreeFunction(function) || IsKnownReadOnly(function)) return;
+        if (KeyOf(receiver) is { } place) KillWithin(place);
+    }
+
+    private static bool IsFreeFunction(IFunction function) => function switch
+    {
+        TqFunction tq => tq.Owner == null || tq.IsStatic,
+        IMethod method => method.IsStatic,
+        _ => true,
+    };
+
+    /// <summary>Whether a call of the function leaves its receiver as it is. A function of the module being checked is evaluated now: see TypeChecker.ReadOnly.cs.</summary>
+    private bool IsKnownReadOnly(IFunction function) => function switch
+    {
+        TqFunction tq when _sites.ContainsKey(tq) => EnsureReadOnly(tq),
+        TqFunction tq => tq.VirtualAttributes.IsReadOnly,
+        _ => ReadOnlyInference.IsReadOnlyOutsideModule(function),
+    };
+
+    /// <summary>The variables of which the code of the function takes the address.</summary>
+    private static HashSet<object> AddressesTaken(IrNode? body)
+    {
+        HashSet<object> taken = new(ReferenceEqualityComparer.Instance);
+        if (body == null) return taken;
+
+        foreach (var node in IrWalk.Descendants(body))
+            if (node is IrAddressOf addressOf && SyntaxKeyOf(addressOf.Operand) is { } place)
+                taken.Add(place.Root);
+        return taken;
+    }
+
+    private static Dictionary<NarrowKey, ITypeRef> Union(Dictionary<NarrowKey, ITypeRef> a, Dictionary<NarrowKey, ITypeRef> b)
+    {
+        var result = new Dictionary<NarrowKey, ITypeRef>(a);
         foreach (var (key, value) in b) result[key] = value;
         return result;
     }
 
-    private static Dictionary<object, ITypeRef> Intersect(Dictionary<object, ITypeRef> a, Dictionary<object, ITypeRef> b)
+    private static Dictionary<NarrowKey, ITypeRef> Intersect(Dictionary<NarrowKey, ITypeRef> a, Dictionary<NarrowKey, ITypeRef> b)
     {
         var result = NewSet();
         foreach (var (key, value) in a)
@@ -56,9 +187,9 @@ internal sealed partial class TypeChecker
     }
 
     /// <summary>Runs `run` with `facts` known, and forgets them afterwards (what `run` assigned stays forgotten).</summary>
-    private T WithNarrowed<T>(Dictionary<object, ITypeRef> facts, Func<T> run)
+    private T WithNarrowed<T>(Dictionary<NarrowKey, ITypeRef> facts, Func<T> run)
     {
-        List<object> added = [];
+        List<NarrowKey> added = [];
         foreach (var (key, value) in facts)
         {
             if (_narrowed.ContainsKey(key)) continue;
@@ -70,7 +201,7 @@ internal sealed partial class TypeChecker
         finally { foreach (var key in added) _narrowed.Remove(key); }
     }
 
-    private void Apply(Dictionary<object, ITypeRef> facts)
+    private void Apply(Dictionary<NarrowKey, ITypeRef> facts)
     {
         foreach (var (key, value) in facts) _narrowed[key] = value;
     }
@@ -81,32 +212,39 @@ internal sealed partial class TypeChecker
     /// </summary>
     private T Isolated<T>(IrNode region, Func<T> run)
     {
-        HashSet<object> assigned = new(ReferenceEqualityComparer.Instance);
-        CollectAssigned(region, assigned);
-        foreach (var symbol in assigned) _narrowed.Remove(symbol);
+        List<NarrowKey> written = [];
+        CollectWritten(region, written);
+        foreach (var place in written) KillWithin(place);
 
         var after = Snapshot();
         try { return run(); }
         finally { _narrowed = after; }
     }
 
-    private static void CollectAssigned(IrNode node, HashSet<object> assigned)
+    /// <summary>
+    /// What the code may write to, as places (by the names, before it is checked): the target of an assignment and what it is a part of (it may be
+    /// a property, and its setter changes the whole), what a method may change when it is called on a place, and what `++`, `--` and `&` reach.
+    /// </summary>
+    private static void CollectWritten(IrNode node, List<NarrowKey> written)
     {
-        switch (node)
+        foreach (var inner in IrWalk.Descendants(node))
         {
-            case IrAssign assign when SymbolOf(assign.Target) is { } target:
-                assigned.Add(target);
-                break;
-            case IrUnary { Operator: UnaryOperator.Increment or UnaryOperator.Decrement } unary when SymbolOf(unary.Operand) is { } operand:
-                assigned.Add(operand);
-                break;
-            case IrAddressOf addressOf when SymbolOf(addressOf.Operand) is { } referenced:
-                assigned.Add(referenced);
-                break;
+            switch (inner)
+            {
+                case IrAssign assign when SyntaxKeyOf(assign.Target) is { } target:
+                    written.Add(target.Fields.Length == 0 ? target : new NarrowKey(target.Root, target.Fields[..^1]));
+                    break;
+                case IrUnary { Operator: UnaryOperator.Increment or UnaryOperator.Decrement } unary when SyntaxKeyOf(unary.Operand) is { } operand:
+                    written.Add(operand.Fields.Length == 0 ? operand : new NarrowKey(operand.Root, operand.Fields[..^1]));
+                    break;
+                case IrAddressOf addressOf when SyntaxKeyOf(addressOf.Operand) is { } referenced:
+                    written.Add(new NarrowKey(referenced.Root, []));
+                    break;
+                case IrCall { callee: IrAccess { baseExpr: var receiver } } when SyntaxKeyOf(receiver) is { } place:
+                    written.Add(place);
+                    break;
+            }
         }
-
-        var children = IrWalk.ChildrenOf(node);
-        foreach (var child in children) CollectAssigned(child, assigned);
     }
 
     /// <summary>
@@ -154,7 +292,7 @@ internal sealed partial class TypeChecker
                 types.Set(test, bool_);
 
                 var flow = Flow.None;
-                if (SymbolOf(value) is { } symbol && value is IrReference) flow.WhenTrue[symbol] = inner;
+                if (KeyOf(value) is { } place) flow.WhenTrue[place] = inner;
                 return (test, bool_, flow);
             }
         }

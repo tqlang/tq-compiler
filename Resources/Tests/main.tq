@@ -36,6 +36,7 @@ from Tests import {
 
     Builtins.testNullables()
     Builtins.testNullableConditions()
+    Builtins.testNullablePaths()
     Builtins.testTernary()
     Builtins.testLogical()
     Builtins.testLinkage()
@@ -63,6 +64,7 @@ from Tests import {
     Interop.testRefParameters()
     Interop.testDelegates()
     Interop.testSpans()
+    Interop.testReadOnlyMembers()
     Interop.testUnsafePtr()
     Interop.testOpaque()
     Interop.testForEnumerable()

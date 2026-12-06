@@ -97,7 +97,7 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
                 && method.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Runtime.CompilerServices.ExtensionAttribute"))
         {
             // From the definition that is at hand: an assembly that is only in memory (the runtime) cannot be opened again to ask.
-            Traits = new MethodTraits(method.IsAbstract, method.IsVirtual && !method.IsFinal),
+            Traits = new MethodTraits(method.IsAbstract, method.IsVirtual && !method.IsFinal, DotnetMetadata.IsReadOnly(method)),
             ResultThroughOut = throughOut,
         };
     }

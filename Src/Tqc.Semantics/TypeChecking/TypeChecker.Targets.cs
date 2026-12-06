@@ -74,7 +74,7 @@ internal sealed partial class TypeChecker
 
                 var errors = new List<(string, SourceLocation)>();
                 _captured = errors;
-                _narrowed = new Dictionary<object, Tqc.IR.References.ITypeRef>(known, ReferenceEqualityComparer.Instance);
+                _narrowed = new Dictionary<NarrowKey, Tqc.IR.References.ITypeRef>(known);
                 var node = check();
                 runs.Add((new TargetSizes(natural, native), node, errors));
             }

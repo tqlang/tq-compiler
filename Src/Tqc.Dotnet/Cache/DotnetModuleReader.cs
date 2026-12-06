@@ -245,7 +245,7 @@ internal sealed class DotnetModuleReader
         var reference = CecilCodec.ReadMethod(_reader, _cecil);
 
         var isExtension = _reader.Bool();
-        var traits = new MethodTraits(_reader.Bool(), _reader.Bool());
+        var traits = new MethodTraits(_reader.Bool(), _reader.Bool(), _reader.Bool());
 
         var method = new DotnetMethod(name, returnType, parameterTypes, reference, typeParameters, isExtension) { Traits = traits };
         _methods.Add(method);

@@ -1,0 +1,23 @@
+from Std import { Test }
+from Dotnet.System import { TimeSpan }
+
+struct SpanHolder {
+    @public let ?TimeSpan span = null
+}
+
+# `TimeSpan` is a `readonly struct`: the metadata says its methods leave it as it is, so what is known of `h.span` stays after the call.
+func spanKept(SpanHolder h) i64 {
+    if (!h.span) return -1
+    h.span.Negate()
+    return h.span.Ticks
+}
+
+@public func testReadOnlyMembers() {
+    Test.newTestUnit("Interop - readonly members - a method of a .NET readonly struct keeps the narrowed path")
+    {
+        let SpanHolder holder = new SpanHolder()
+        Test.assert(spanKept(holder), -1)
+        holder.span = new TimeSpan(40)
+        Test.assert(spanKept(holder), 40)
+    }
+}

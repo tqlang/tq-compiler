@@ -44,6 +44,12 @@ public class DotnetMethod(
     public bool IsAbstract => Traits?.IsAbstract ?? Definition is { IsAbstract: true };
     public bool IsVirtual => Traits?.IsVirtual ?? Definition is { IsVirtual: true, IsFinal: false };
 
+    /// <summary>
+    /// The method does not change what it is called on: it has the `IsReadOnlyAttribute` that C# puts on a `readonly` member of a struct, or it is
+    /// an instance method of a `readonly struct`. What the metadata says; false if the assembly of the method cannot be loaded.
+    /// </summary>
+    public bool IsReadOnly => Traits?.IsReadOnly ?? Definition is { } definition && DotnetMetadata.IsReadOnly(definition);
+
     /// <summary>What the metadata says, when it was read from the cache of the module (so the assembly is not opened to ask).</summary>
     internal MethodTraits? Traits { get; init; }
 
