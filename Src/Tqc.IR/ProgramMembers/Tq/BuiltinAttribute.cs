@@ -6,7 +6,7 @@ public enum BuiltinAttribute
     Public, Internal, Private, AllowAccessTo, DenyAccessTo, Static, DefineGlobal,
 
     // Object orientation
-    Class, Final, Abstract, Interface, ValueOnly, ReferenceOnly, Virtual, Override,
+    RefOnly, Final, Abstract, Interface, ValueOnly, Virtual, Override,
 
     // Functions
     Inline, NoInline, Comptime, Runtime, CallConv,

@@ -10,7 +10,7 @@ namespace Tqc.Semantics;
 internal static class StructSemantics
 {
     /// <summary>
-    /// By reference where it is written: what says so itself (.NET classes, structs of Tq marked `@class`) and whatever extends one
+    /// By reference where it is written: what says so itself (.NET classes, structs of Tq marked `@refonly`) and whatever extends one
     /// of those. Everything else is written as a value, also when it extends another struct, and so are the errors, like `string`.
     /// </summary>
     public static bool IsReference(IStruct structure) => !IsError(structure) && IsReference(structure, []);

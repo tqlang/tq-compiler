@@ -180,7 +180,7 @@ public sealed class IrDumper
     private void Struct(TqStruct structure)
     {
         var flags = new List<string>();
-        if (structure.IsReference) flags.Add("class");
+        if (structure.IsReference) flags.Add("refonly");
         if (structure.IsInterface) flags.Add("protocol");
         else if (structure.IsAbstract) flags.Add("abstract");
         if (structure.IsFinal) flags.Add("final");

@@ -287,8 +287,8 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   `extends` aceita qualquer struct, escrito em Tq ou vindo do .NET (os membros herdados de classes .NET também são
   alcançados); um struct genérico precisa dos argumentos (`extends Base(i32)`). Herdar de si mesmo, direta ou
   indiretamente, é erro.
-- Valor e referência: tudo em Tq é por valor, também com herança. `@class` faz um struct de Tq ser sempre por
-  referência; vale automaticamente para classes .NET e para quem herda de um struct `@class` ou de uma classe .NET
+- Valor e referência: tudo em Tq é por valor, também com herança. `@refonly` faz um struct de Tq ser sempre por
+  referência; vale automaticamente para classes .NET e para quem herda de um struct `@refonly` ou de uma classe .NET
   (`Semantics/TypeChecking/StructSemantics.cs`). O tipo de um struct por referência é `ReferenceTypeRef(T)`, em
   declarações, parâmetros e no resultado de `new`. `@valueOnly` e `@referenceOnly` são aceitos mas ignorados.
 - `new T(args)`: o type checker escolhe o construtor pelas mesmas regras dos overloads (conversões, literais,
@@ -338,7 +338,7 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   cabe); o resto é erro e pede `as`. Quando há conversão, o valor vira `IrConvert` (ou uma chamada `@implicitConvert`).
 - `return`: função sem tipo de retorno (e construtor/destrutor) não devolve valor; com tipo, `return` sem valor é erro.
   `!T` aceita um `T` (e `return` sem valor em `!void`). Tipos de retorno ainda não conhecidos (genéricos) não são checados.
-- Uma referência a uma struct `@class` (ou classe .NET) vai onde se espera uma referência a algo que ela estende;
+- Uma referência a uma struct `@refonly` (ou classe .NET) vai onde se espera uma referência a algo que ela estende;
   quanto mais degraus, maior o custo no overload. Struct por valor nunca é "cortada" para a base.
 
 ## Herança, protocols e `@virtual`/`@override`
@@ -347,11 +347,11 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
 
 - `@final`: não pode ser estendida. `@final` e `@abstract` se contradizem.
 - `protocol Nome { ... }` (funções sem corpo, como `func g() T`) (as interfaces de Tq; antes `@interface struct`, que agora é erro): sem campos,
-  construtor nem destrutor; só estende protocols (ou interfaces .NET), e não aceita `@final`/`@abstract`/`@class`. Uma struct
+  construtor nem destrutor; só estende protocols (ou interfaces .NET), e não aceita `@final`/`@abstract`/`@refonly`. Uma struct
   implementa um protocol estendendo-o (só há um `extends` por struct); as funções sem corpo precisam ser implementadas.
   Uma struct implementa protocols com `implements`, quantos quiser (`struct Foo extends Base implements A, B(i32) { ... }`; o `extends` vem antes);
   as funções que implementam são marcadas `@override`, e tudo o que o protocol pede (e o que os protocols que ele estende pedem) tem de ser
-  implementado, ou a struct é `@abstract`. Uma struct (por valor ou `@class`) vai onde um protocol que ela implementa é esperado; no .NET ela
+  implementado, ou a struct é `@abstract`. Uma struct (por valor ou `@refonly`) vai onde um protocol que ela implementa é esperado; no .NET ela
   implementa a interface, e uma struct por valor é encaixotada (uma cópia). Struct por valor que estende outra não herda os protocols da base.
   `&x` de uma variável, parâmetro ou campo de namespace que é uma struct por valor (Tq ou .NET) vai onde um `*Protocol` que ela implementa é esperado: de uma
   variável é uma referência de verdade (a struct mora numa caixa), de um campo de namespace é, por enquanto, uma cópia (igual para quem não tem estado,
@@ -365,7 +365,7 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
 - Uma struct que não é `@abstract` nem protocol precisa implementar toda função sem corpo que herda, inclusive os
   métodos abstratos de classes e interfaces .NET.
 - Um só mecanismo para Tq e .NET: `IObjectType` (`IsAbstract`, `IsInterface`, `IsFinal`, `IsReference`; structs, interfaces e typedefs) e `IMethod`
-  (`IsStatic`, `IsAbstract`, `CanBeOverridden`). Em Tq vêm dos atributos (`@abstract`, `protocol`, `@final`, `@class`,
+  (`IsStatic`, `IsAbstract`, `CanBeOverridden`). Em Tq vêm dos atributos (`@abstract`, `protocol`, `@final`, `@refonly`,
   `@virtual`, `@override`); em .NET, dos metadados. O verificador de herança, o `new` em tipo abstrato, a conversão
   para a base e o "por referência" só usam essas interfaces.
 - Assinaturas: `FunctionSignature.Of(função)` serve para Tq e .NET e dá os tipos dos parâmetros e do retorno; um tipo
@@ -501,7 +501,7 @@ compilador como `Integer` e `Float`.
 Como `Const(T)`, são structs genéricas primitivas (`Std.Types.Ref`, `Failable` e `Nullable`, parâmetro `type: Type`) e
 cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó nem tipo próprio na IR.
 
-- `*T` é `Ref(T)`. Uma struct por referência (`@class`, classe .NET, ou que estende uma) tem como tipo de valor `Ref(S)`,
+- `*T` é `Ref(T)`. Uma struct por referência (`@refonly`, classe .NET, ou que estende uma) tem como tipo de valor `Ref(S)`,
   e uma classe nunca é lida fora de um nó `Ref`. Regra semântica (`TypeChecker.ReferenceOnly.cs`), não de sintaxe: um tipo escrito
   que denota uma classe sem `Ref` (`List(i32) x`, `[]Foo`, `?Foo`, argumento de genérico) é erro em parâmetros, retornos, campos,
   propriedades, locais com tipo e `as`; escreve-se `*List(i32)`. Não vale para `new X()`, `extends`/`implements` nem para o operando
@@ -652,7 +652,7 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   Uma atribuição a `x` (ou `&x`, `x++`) encerra; num laço, o que é atribuído nele não vale no começo de cada volta; `match`, `catch`, `for` e
   `defer` não deixam o que sabem sair deles.
   **Caminhos de campos** (`manifest.project`, `a.b.c`): valem quando a raiz é uma variável local ou parâmetro e cada passo é uma struct **por valor**
-  (um ponteiro, uma referência, um `@class` ou um slice no caminho cortam: outra coisa pode alcançar aquele lugar). Terminam com: atribuição ao caminho ou
+  (um ponteiro, uma referência, um `@refonly` ou um slice no caminho cortam: outra coisa pode alcançar aquele lugar). Terminam com: atribuição ao caminho ou
   a uma parte dele (`manifest = ..`, `manifest.project = ..`); chamada, num lugar por valor do caminho, de um método que não é `@readonly` (os de
   leitura do .NET, como `get_X`, não contam; um método do mesmo módulo é avaliado na hora, pelo corpo já checado, estando declarado antes ou depois;
   só os que se chamam em ciclo (`a` chama `b` que chama `a`) contam como escrita naquele ponto); e, para
@@ -788,7 +788,7 @@ programa: `main()` ou `main([]string args)` é chamado por `EntryPoint.Main(stri
 `<Módulo>.runtimeconfig.json` para rodar com `dotnet <Módulo>.dll`. Os módulos saem em ordem de dependência, e um
 assembly referencia os definidos antes dele.
 
-**Herança de struct por valor** (`struct FileReader extends Reader`, nenhuma das duas `@class`): .NET não tem herança de
+**Herança de struct por valor** (`struct FileReader extends Reader`, nenhuma das duas `@refonly`): .NET não tem herança de
 value type, então ela é montada com o que existe. A struct que estende guarda a base num campo `__base`; por valor, o código
 percorre o caminho (`d.__base.x`). Cada struct da hierarquia (as que estendem ou são estendidas por outra do mesmo módulo):
 
@@ -829,7 +829,7 @@ usado com ou sem um módulo `dotnet` que o liste.
 - Um namespace que tem membros vira uma classe estática: suas funções e campos são membros estáticos dela, seus
   structs e typedefs são tipos aninhados, e os namespaces filhos são classes estáticas aninhadas (`Std/Console/Foo`).
   Um namespace sem membros próprios no topo é só um namespace .NET no nome do que contém.
-- `struct` é um value type, ou uma classe com `@class` (ou que estende uma classe, Tq ou .NET); `@abstract`, `@final` e `protocol` viram os flags .NET.
+- `struct` é um value type, ou uma classe com `@refonly` (ou que estende uma classe, Tq ou .NET); `@abstract`, `@final` e `protocol` viram os flags .NET.
   `extends` de um protocol é `implements`, o resto é a classe base. `typedef` é um enum (os casos nomeados são
   as constantes; casos numéricos sem nome não aparecem; o valor de um caso é um número ou uma constante .NET, como `CsSeekOrigin.Begin`). Structs genéricas: ver "Structs genéricas de Tq em .NET".
 - Acesso: `@public` é público; o resto (namespace/módulo) é `internal`, o máximo que o .NET diz.

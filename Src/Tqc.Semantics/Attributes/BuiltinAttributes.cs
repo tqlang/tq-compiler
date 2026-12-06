@@ -36,11 +36,10 @@ internal static class BuiltinAttributes
         ["defineGlobal"] = new(BuiltinAttribute.DefineGlobal, AttributeTarget.Any, 1, 1, Strings: true),
 
         // Object orientation
-        ["class"] = new(BuiltinAttribute.Class, AttributeTarget.Struct),
+        ["refonly"] = new(BuiltinAttribute.RefOnly, AttributeTarget.Struct),
         ["final"] = new(BuiltinAttribute.Final, AttributeTarget.Struct),
         ["abstract"] = new(BuiltinAttribute.Abstract, AttributeTarget.Struct),
         ["valueOnly"] = new(BuiltinAttribute.ValueOnly, AttributeTarget.Struct),
-        ["referenceOnly"] = new(BuiltinAttribute.ReferenceOnly, AttributeTarget.Struct),
         ["virtual"] = new(BuiltinAttribute.Virtual, AttributeTarget.Function),
         ["override"] = new(BuiltinAttribute.Override, AttributeTarget.Function),
 
@@ -80,7 +79,7 @@ internal static class BuiltinAttributes
         [BuiltinAttribute.Comptime, BuiltinAttribute.Runtime],
         [BuiltinAttribute.Inline, BuiltinAttribute.NoInline],
         [BuiltinAttribute.Final, BuiltinAttribute.Abstract],
-        [BuiltinAttribute.ValueOnly, BuiltinAttribute.ReferenceOnly],
+        [BuiltinAttribute.ValueOnly, BuiltinAttribute.RefOnly],
     ];
 
     /// <summary>

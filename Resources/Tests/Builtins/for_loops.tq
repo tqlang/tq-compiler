@@ -17,7 +17,7 @@ struct ForSquare extends ForShape {
     @public let i32 size = 2
 }
 
-@class struct ForCell {
+@refonly struct ForCell {
     @public let i32 value = 0
 }
 

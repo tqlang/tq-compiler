@@ -251,7 +251,7 @@ internal sealed partial class ModuleEmitter
 
         if (!IsClass(structure) && !structure.IsInterface)
         {
-            Report($"'{structure.Name}' is a struct by value and cannot extend '{structure.BaseStruct?.Name ?? "that"}' in .NET: only a struct by value of the same module can be extended; otherwise mark it '@class'", structure.SourceLocation);
+            Report($"'{structure.Name}' is a struct by value and cannot extend '{structure.BaseStruct?.Name ?? "that"}' in .NET: only a struct by value of the same module can be extended; otherwise mark it '@refonly'", structure.SourceLocation);
             return;
         }
 

@@ -10,7 +10,7 @@ namespace Tqc.Semantics;
 
 /// <summary>
 /// A struct by value holds its fields inside itself, so it cannot hold itself, directly or through other structs by value:
-/// it would have no size (.NET fails to load it). What is held by reference (`@class`, arrays, slices) does not count; what
+/// it would have no size (.NET fails to load it). What is held by reference (`@refonly`, arrays, slices) does not count; what
 /// wraps a value does (`?T`, `!T`, the struct that is extended, a generic struct with a field of its parameter).
 /// </summary>
 internal sealed class RecursiveStructChecker(DiagnosticBag diagnostics, Func<IrExpression, ITypeRef?> typeOf)
@@ -101,7 +101,7 @@ internal sealed class RecursiveStructChecker(DiagnosticBag diagnostics, Func<IrE
 
         diagnostics.ReportError(new TypeError(
             $"The struct '{first.Struct.Definition.Name}' is by value and contains itself, through {through}. "
-            + "To break the cycle, make one of these structs '@class' and refer to it with '*'",
+            + "To break the cycle, make one of these structs '@refonly' and refer to it with '*'",
             first.Location));
     }
 

@@ -1,6 +1,6 @@
 from Std import { Test }
 
-@class struct Animal {
+@refonly struct Animal {
     let int legs = 4
     let string nickname = "none"
 
@@ -9,30 +9,30 @@ from Std import { Test }
     func legCount() int => legs
 }
 
-@class struct Dog extends Animal {
+@refonly struct Dog extends Animal {
     @override func sound() string => "woof"
 }
 
-@class struct Puppy extends Dog {
+@refonly struct Puppy extends Dog {
     @override func describe() string => "puppy"
 }
 
-@class struct Bird extends Animal {
+@refonly struct Bird extends Animal {
     @override func sound() string => "tweet"
     @override func describe() string => "bird"
 }
 
-@abstract @class struct Shape {
+@abstract @refonly struct Shape {
     func area() int
     func twiceArea() int => area() * 2
 }
 
-@class struct Square extends Shape {
+@refonly struct Square extends Shape {
     let int side = 0
     @override func area() int => side * side
 }
 
-@class struct Rectangle extends Shape {
+@refonly struct Rectangle extends Shape {
     let int width = 0
     let int height = 0
     @override func area() int => width * height
@@ -42,11 +42,11 @@ protocol Speaker {
     func speak() string
 }
 
-@class struct Cat implements Speaker {
+@refonly struct Cat implements Speaker {
     @override func speak() string => "meow"
 }
 
-@class struct Cow implements Speaker {
+@refonly struct Cow implements Speaker {
     @override func speak() string => "moo"
 }
 
