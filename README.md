@@ -91,8 +91,10 @@ motivo) e aparecem no `--dump-ir` como `; @readonly (inferred: ...)`. Servem de 
 
 - `@readonly`: o método não escreve em `this` nem em nada alcançado por ele. Escreve quem atribui (`x = ..`, `this.a.b = ..`, `this.itens[i] = ..`),
   usa `++`/`--`, faz `delete` ou toma o endereço (`&`) de um lugar que começa em `this`, ou chama nele um método que não é `@readonly`.
-  Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz);
-  os intrínsecos (`unwrap`, `value`, ...) só leem.
+  Escrever em outro objeto (`outro.valor = 1`) ou ler campos dele não conta. Chamar um método .NET conta como escrita (não se sabe o que faz),
+  salvo os getters (`get_X`) e os que o metadado marca com `IsReadOnlyAttribute` (o `readonly` de um membro de struct do C#, ou qualquer método
+  de instância de uma `readonly struct`, como `TimeSpan.Negate()`); os intrínsecos (`unwrap`, `value`, ...) só leem.
+  No .NET gerado, o método de uma struct por valor que é `@readonly` leva `IsReadOnlyAttribute`: para o C# ele é um membro `readonly`.
 - `@mutates`: o contrário, com o motivo ("assigns to 'value'", "calls 'bump', which is not @readonly").
 - Calculados em `ReadOnlyInference`, ao fim da checagem do módulo: todo método começa `@readonly` e perde o atributo até nada mudar, então a recursão
   (direta ou mútua) funciona. Os métodos de módulos de que o atual depende já vêm com o atributo.

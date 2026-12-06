@@ -316,6 +316,7 @@ internal sealed class DotnetModuleWriter
         _writer.Bool(method.IsExtension);
         _writer.Bool(method.IsAbstract);
         _writer.Bool(method.IsVirtual);
+        _writer.Bool(method.IsReadOnly);
     }
 
     private void WriteConstant(object? constant)

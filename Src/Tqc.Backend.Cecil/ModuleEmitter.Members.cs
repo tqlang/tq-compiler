@@ -309,6 +309,9 @@ internal sealed partial class ModuleEmitter
         _backend.Definitions[function] = method;
         if (isAbstract) return;
 
+        // What C# calls a `readonly` member of a struct: a method of a struct by value that does not write to `this` (`@readonly`, inferred).
+        if (!isStatic && !isConstructor && container.Type.IsValueType && function.VirtualAttributes.IsReadOnly) MarkReadOnly(method);
+
         var owner = $"{container.Type.Name}.{name}";
         if (accessorOf != null && function.Body == null && accessorOf.HasBackingField)
             _bodies.Add((method, il => EmitAutomaticAccessor(il, accessorOf!, isSetter)));
@@ -316,6 +319,14 @@ internal sealed partial class ModuleEmitter
             _bodies.Add((method, il => new BodyEmitter(this, function, method, il).Emit()));
         else
             _bodies.Add((method, il => EmitStub(il, $"Tq: '{owner}' has no body")));
+    }
+
+    /// <summary>`IsReadOnlyAttribute`, which C# puts on a `readonly` member of a struct: a caller does not need a defensive copy of what it is called on.</summary>
+    private void MarkReadOnly(MethodDefinition method)
+    {
+        var constructor = _backend.Core.Find("System.Runtime.CompilerServices.IsReadOnlyAttribute")?.Methods
+            .FirstOrDefault(candidate => candidate.IsConstructor && !candidate.IsStatic && candidate.Parameters.Count == 0);
+        if (constructor != null) method.CustomAttributes.Add(new CustomAttribute(_module.ImportReference(constructor)));
     }
 
     /// <summary>Whether a member with this name is declared by a protocol that the struct implements.</summary>
