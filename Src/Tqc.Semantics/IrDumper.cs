@@ -571,6 +571,8 @@ public sealed class IrDumper
             case IrNew creation:
             {
                 var constructor = creation.Constructor == null ? " UNRESOLVED" : "";
+                if (creation.Allocator != null)
+                    return Typed(creation, $"{Expr(creation.Allocator)}.create{(creation.Uninitialized ? " (uninitialized)" : constructor)} {(creation.Type != null ? TypeExpr(creation.Type) : "?")}({Arguments(creation.ArgumentsList)})");
                 return Typed(creation, $"new{constructor} {(creation.Type != null ? TypeExpr(creation.Type) : "?")}({Arguments(creation.ArgumentsList)})");
             }
 

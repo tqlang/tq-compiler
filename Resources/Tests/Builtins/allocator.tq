@@ -1,0 +1,55 @@
+from Std import { Test }
+from Std.Memory import { Allocator, GcAllocator }
+
+# `allocator.create(T)` creates a `T` on the heap without running a constructor; `allocator.create(T)(...)` runs the one that the arguments choose.
+@refonly struct HeapCounter {
+    let int start = 0
+
+    @public constructor(int first) {
+        start = first + 100
+    }
+
+    @public func value() int => start
+}
+
+struct HeapMark implements Tagged {
+    let int number = 0
+
+    @public constructor(int n) {
+        number = n * 2
+    }
+
+    @public @override func tag() int => number
+}
+
+protocol Tagged {
+    func tag() int
+}
+
+func tagOf(*Tagged tagged) int => tagged.tag()
+
+@public func testAllocator() {
+    Test.newTestUnit("Builtins - allocator - a class without a constructor is zero; with one the constructor runs")
+    {
+        let gc = new GcAllocator()
+        let *Allocator allocator = &gc
+
+        let *HeapCounter bare = allocator.create(HeapCounter)
+        Test.assert(bare.value(), 0)
+
+        let *HeapCounter built = allocator.create(HeapCounter)(5)
+        Test.assert(built.value(), 105)
+    }
+
+    Test.newTestUnit("Builtins - allocator - a struct by value is created in its box")
+    {
+        let gc = new GcAllocator()
+        let *Allocator allocator = &gc
+
+        let *HeapMark bare = allocator.create(HeapMark)
+        Test.assert(tagOf(bare), 0)
+
+        let *HeapMark built = allocator.create(HeapMark)(4)
+        Test.assert(tagOf(built), 8)
+    }
+}

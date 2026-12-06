@@ -2909,8 +2909,53 @@ internal sealed partial class BodyEmitter
 
     private static CecilField OnHost(CecilField field, GenericInstanceType host) => new(field.Name, field.FieldType, host);
 
+    /// <summary>
+    /// `allocator.create(T)` and `allocator.create(T)(...)`: the allocator is only evaluated, and the object is created here. A class without a constructor is
+    /// an object with every field zero; with one, the `newobj` of it (the only way to call a constructor). A struct by value goes in its `Box`.
+    /// </summary>
+    private TypeReference? EmitAllocation(IrNew creation)
+    {
+        var allocatorType = EmitValue(creation.Allocator!, null);
+        if (allocatorType != null && allocatorType.FullName != "System.Void") _il.Emit(OpCodes.Pop);
+
+        var type = _owner.MapExpression(creation.Type!);
+
+        if (type.IsValueType && !_owner.Backend.RefBoxes.ContainsKey(ModuleEmitter.RefKey(type)))
+        {
+            Report($"'{type.Name}' is a struct by value that has no reference to be created on the heap", creation.Location);
+            return null;
+        }
+
+        if (creation.Uninitialized)
+        {
+            if (!type.IsValueType)
+            {
+                _il.Emit(OpCodes.Ldtoken, type);
+                _il.Emit(OpCodes.Call, Library("System.Type", "GetTypeFromHandle", "System.RuntimeTypeHandle"));
+                _il.Emit(OpCodes.Call, Library("System.Runtime.CompilerServices.RuntimeHelpers", "GetUninitializedObject", "System.Type"));
+                _il.Emit(OpCodes.Castclass, type);
+                return type;
+            }
+
+            var empty = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(type)];
+            var emptyBox = _owner.NestedOf(empty, type);
+            _il.Emit(OpCodes.Newobj, _owner.MemberOf(empty.Methods.First(method => method.IsConstructor && !method.HasParameters), emptyBox));
+            return _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(type)], type);
+        }
+
+        var created = EmitNew(creation with { Allocator = null });
+        if (created == null || !created.IsValueType) return created;
+
+        var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(created)];
+        var box = _owner.NestedOf(boxType, created);
+        _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && method.HasParameters), box));
+        return _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(created)], created);
+    }
+
     private TypeReference? EmitNew(IrNew creation)
     {
+        if (creation.Allocator != null) return EmitAllocation(creation);
+
         var type = _owner.MapExpression(creation.Type!);
         var arguments = creation.ArgumentsList.arguments;
 

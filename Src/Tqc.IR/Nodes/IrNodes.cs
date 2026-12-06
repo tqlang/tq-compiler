@@ -83,7 +83,12 @@ public record IrAccess(SourceLocation Location, IrExpression baseExpr, IrReferen
 public record IrCall(SourceLocation Location, IrExpression callee, IrArgumentsList ArgumentsList) : IrExpression(Location);
 /// <summary>`new T(args)`. `Constructor` is the constructor chosen by the type checker; null while it is not known.</summary>
 /// <summary>`new T(...)`. `Type` is null for `new(...)` until the type checker gives it the type that is expected.</summary>
-public record IrNew(SourceLocation Location, IrExpression? Type, IrArgumentsList ArgumentsList, IFunction? Constructor = null)
+/// <summary>
+/// `Allocator` is set for `allocator.create(T)(...)` (and `create(T)` with `Uninitialized`, which runs no constructor): the object is created on the heap
+/// and the node has the type `*T`. The allocator is already checked.
+/// </summary>
+public record IrNew(SourceLocation Location, IrExpression? Type, IrArgumentsList ArgumentsList, IFunction? Constructor = null,
+    IrExpression? Allocator = null, bool Uninitialized = false)
     : IrExpression(Location);
 public record IrConvert(SourceLocation Location, IrExpression Expression, IrExpression toType) : IrExpression(Location);
 /// <summary>`target = source`. `DestroyOld` is what the type checker sets when the target is a variable that has a destructor: the value it has is destroyed before the new one replaces it.</summary>

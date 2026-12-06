@@ -38,6 +38,7 @@ internal static partial class ReferenceBinder
                 {
                     Type = creation.Type != null ? BindExpression(ctx, creation.Type) : null,
                     ArgumentsList = BindArguments(ctx, creation.ArgumentsList),
+                    Allocator = creation.Allocator != null ? BindExpression(ctx, creation.Allocator) : null,
                 };
 
             case IrConvert conversion:

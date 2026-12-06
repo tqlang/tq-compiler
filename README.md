@@ -341,6 +341,17 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
 - Uma referência a uma struct `@refonly` (ou classe .NET) vai onde se espera uma referência a algo que ela estende;
   quanto mais degraus, maior o custo no overload. Struct por valor nunca é "cortada" para a base.
 
+### `Std.Memory.Allocator`
+
+Uma interface especial: o compilador cuida das chamadas (`Allocator` e `GcAllocator` ficam no C#, em `Std/Memory/Allocator.cs`; `create` não é membro de nada).
+
+- `allocator.create(T)`: cria um `T` no heap **sem chamar construtor**, tudo zero. Dá um `*T`.
+- `allocator.create(T)(...)`: o segundo `(...)` é a chamada de um construtor de `T`, escolhido pelos argumentos como em `new`. Vira o `newobj` do próprio .NET (a única forma de
+  chamar um construtor). Também dá um `*T`.
+- Uma struct `@refonly` ou classe .NET é o próprio objeto (`GetUninitializedObject` sem construtor); uma struct por valor com `Box` (a que implementa um protocol, ou
+  está numa hierarquia) vai dentro do `Box`. Uma struct por valor do .NET sem `Box` (como `TimeSpan`) ainda não pode ser criada no heap.
+- Serve qualquer valor cujo tipo seja `Allocator`, `*Allocator` ou algo que o implemente (`GcAllocator`); a instância só é avaliada.
+
 ## Herança, protocols e `@virtual`/`@override`
 
 `Semantics/Inheritance/InheritanceChecker.cs`, depois que `extends` está resolvido:
