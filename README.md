@@ -355,11 +355,12 @@ Uma interface especial: o compilador cuida das chamadas (`Allocator` e `GcAlloca
 
 ### Strings interpoladas para um handler
 
-Uma string interpolada passada a um parâmetro cujo tipo é uma **struct de Tq com `literal` e `value`** não vira `string`: o compilador cria a struct (o *handler*) e
+Uma string interpolada passada a um parâmetro cujo tipo é uma **struct de Tq marcada com `@interpolationHandler`** (com `literal` e `value`) não vira `string`: o compilador cria a struct (o *handler*) e
 entrega as partes, uma a uma, na ordem. Nada é concatenado e nada vai para o heap: o handler é uma variável da função, que recebe as partes pelo endereço e é passada
 por valor.
 
 ```tq
+@interpolationHandler
 struct LogHandler {
     @public constructor(int literalLength, int valueCount) { }
     @public func literal(string text) { ... }
@@ -373,6 +374,7 @@ log("x=\{x}, nome=\{nome}!")
 # => { let h = new LogHandler(10, 2); h.literal("x="); h.value(x); h.literal(", nome="); h.value(nome); h.literal("!"); log(h) }
 ```
 
+- Sem `@interpolationHandler` uma struct nunca recebe interpolações, mesmo com `literal` e `value`; com ele, a falta de uma das duas funções é erro na própria struct.
 - `literal` recebe cada trecho de texto; `value` cada valor, com o **tipo real** dele: o overload é escolhido como em qualquer chamada (ou um `value(type T, T v)` genérico).
 - Se o handler declara construtores, o primeiro recebe `(int literalLength, int valueCount)`: os caracteres dos trechos literais e o número de valores. Sem construtores,
   é criado vazio.

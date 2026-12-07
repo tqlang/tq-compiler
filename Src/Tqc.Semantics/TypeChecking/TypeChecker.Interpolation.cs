@@ -14,8 +14,16 @@ internal sealed partial class TypeChecker
 
     private CallSite? _callSite;
 
+    /// <summary>A struct marked `@interpolationHandler` has to take the parts: `literal` and `value`.</summary>
+    private void CheckInterpolationHandler(TqStruct handler)
+    {
+        foreach (var name in new[] { "literal", "value" })
+            if (handler.TryGetMember(name) is not (IFunctionGroup or TqFunction))
+                Error($"'{handler.Name}' is an interpolation handler, so it needs a function '{name}'", handler.SourceLocation);
+    }
+
     /// <summary>
-    /// An interpolated string where a `*H` is asked, `H` being a handler (a struct with `literal` and `value`): the handler is created in a
+    /// An interpolated string where a `*H` is asked, `H` being a handler (a struct marked `@interpolationHandler`, with `literal` and `value`): the handler is created in a
     /// variable of the function, and each part is given to it in order, so no string is put together:
     ///
     ///     log("x=\{x}!")   =>   { let h = new H(2, 1); h.literal("x="); h.value(x); h.literal("!"); log(&h) }

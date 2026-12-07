@@ -15,6 +15,7 @@ public class TqStruct(string name, SourceLocation location) : IStruct, ITqMember
     public bool IsAbstract => IsInterface || Has(BuiltinAttribute.Abstract);
     public bool IsFinal => Has(BuiltinAttribute.Final);
     public bool IsReference => Has(BuiltinAttribute.RefOnly);
+    public bool IsInterpolationHandler => Has(BuiltinAttribute.InterpolationHandler);
 
     private bool Has(BuiltinAttribute kind) =>
         Attributes.OfType<TqBuiltinAttribute>().Any(attribute => attribute.Kind == kind);

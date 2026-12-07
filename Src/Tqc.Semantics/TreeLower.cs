@@ -476,7 +476,7 @@ public static class TreeLower
         {
             foreach (var attribute in attributes.OfType<TqBuiltinAttribute>()
                          .Where(attribute => attribute.Kind is BuiltinAttribute.Final or BuiltinAttribute.Abstract or BuiltinAttribute.RefOnly
-                             or BuiltinAttribute.ValueOnly or BuiltinAttribute.Packed or BuiltinAttribute.Union))
+                             or BuiltinAttribute.ValueOnly or BuiltinAttribute.Packed or BuiltinAttribute.Union or BuiltinAttribute.InterpolationHandler))
                 ctx.Diagnostics.ReportError(Error($"Attribute '@{attribute.Name}' cannot be applied to the protocol '{structNode.Name.Value}'", attribute.Location));
 
             attributes = [.. attributes, new TqBuiltinAttribute(BuiltinAttribute.Interface, "protocol", [], structNode.GetLoc(ctx.SrcFile))];
