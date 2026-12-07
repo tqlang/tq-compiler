@@ -78,6 +78,7 @@ internal sealed class TqLanguageServer : LanguageServer
             HoverProvider = true,
             DefinitionProvider = true,
             DocumentSymbolProvider = true,
+            InlayHintProvider = true,
             CompletionProvider = new CompletionOptions { TriggerCharacters = ["."] },
         })
         {
@@ -154,6 +155,26 @@ internal sealed class TqLanguageServer : LanguageServer
             return new Hover(Markdown(DescribeTargets([declaration]))) { Range = declaration.NameRange };
 
         return null;
+    }
+
+    /// <summary>The types of the variables whose type is not written, and the names of the parameters before the arguments of calls.</summary>
+    protected override async Task<InlayHint[]?> InlayHintsAsync(TextDocumentIdentifier document, LspRange range)
+    {
+        if (IndexOf(await SettledPathAsync(document)) is not { } file) return null;
+
+        bool Inside(Position position) =>
+            (position.Line, position.Character).CompareTo((range.Start.Line, range.Start.Character)) >= 0
+            && (position.Line, position.Character).CompareTo((range.End.Line, range.End.Character)) <= 0;
+
+        var types = file.Declarations
+            .Where(symbol => symbol is { TypeInferred: true, Type: not null } && Inside(symbol.NameRange.End))
+            .Select(symbol => new InlayHint(symbol.NameRange.End, $": {symbol.Type}") { Kind = InlayHintKind.Type });
+
+        var parameters = file.Arguments
+            .Where(argument => Inside(argument.Position))
+            .Select(argument => new InlayHint(argument.Position, $"{argument.Parameter}:") { Kind = InlayHintKind.Parameter, PaddingRight = true });
+
+        return [..types, ..parameters];
     }
 
     protected override async Task<Location[]?> DefinitionAsync(TextDocumentIdentifier document, Position position)

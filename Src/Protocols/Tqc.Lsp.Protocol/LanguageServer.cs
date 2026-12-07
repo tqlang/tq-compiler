@@ -27,6 +27,7 @@ public abstract class LanguageServer
         _connection.OnRequest<TextDocumentPositionParams, Location[]?>("textDocument/definition", p => DefinitionAsync(p.TextDocument, p.Position));
         _connection.OnRequest<TextDocumentPositionParams, CompletionItem[]?>("textDocument/completion", p => CompletionAsync(p.TextDocument, p.Position));
         _connection.OnRequest<DocumentSymbolParams, DocumentSymbol[]?>("textDocument/documentSymbol", p => DocumentSymbolsAsync(p.TextDocument));
+        _connection.OnRequest<InlayHintParams, InlayHint[]?>("textDocument/inlayHint", p => InlayHintsAsync(p.TextDocument, p.Range));
 
         _connection.OnNotification<DidOpenTextDocumentParams>("textDocument/didOpen", p => DidOpenAsync(p.TextDocument));
         _connection.OnNotification<DidChangeTextDocumentParams>("textDocument/didChange", p => DidChangeAsync(p.TextDocument, p.ContentChanges));
@@ -52,6 +53,9 @@ public abstract class LanguageServer
     /// <summary>What can be written at the position, when the server declares a `CompletionProvider`.</summary>
     protected virtual Task<CompletionItem[]?> CompletionAsync(TextDocumentIdentifier document, Position position) => Task.FromResult<CompletionItem[]?>(null);
     protected virtual Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document) => Task.FromResult<DocumentSymbol[]?>(null);
+
+    /// <summary>The hints inside the range, when the server declares an `InlayHintProvider`.</summary>
+    protected virtual Task<InlayHint[]?> InlayHintsAsync(TextDocumentIdentifier document, Types.Range range) => Task.FromResult<InlayHint[]?>(null);
 
     protected virtual Task DidOpenAsync(TextDocumentItem document) => Task.CompletedTask;
     protected virtual Task DidChangeAsync(VersionedTextDocumentIdentifier document, TextDocumentContentChangeEvent[] changes) => Task.CompletedTask;

@@ -21,6 +21,8 @@ internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header
     /// <summary>The type of a variable or constant, written or taken from its value, as the type checker found it.</summary>
     public string? Type { get; set; }
     public bool IsConst { get; init; }
+    /// <summary>Its type is not written: the editor can show it.</summary>
+    public bool TypeInferred { get; init; }
 
     /// <summary>What the editor shows for it: a variable or constant says its type, and the rest, the declaration as it is written.</summary>
     public string Description => Type is { } type ? $"({(IsConst ? "constant" : "variable")}) {type} {name}" : header;
@@ -38,6 +40,8 @@ internal sealed class FileIndex(string file)
     public List<DeclaredSymbol> Outline { get; } = [];
     public List<DeclaredSymbol> Declarations { get; } = [];
     public List<UseSite> Uses { get; } = [];
+    /// <summary>Where an argument of a call starts, and the name of the parameter it goes to.</summary>
+    public List<(Position Position, string Parameter)> Arguments { get; } = [];
 
     public DeclaredSymbol? DeclarationAt(Position position) => Declarations.FirstOrDefault(symbol => Contains(symbol.NameRange, position));
     public UseSite? UseAt(Position position) => Uses.FirstOrDefault(use => Contains(use.Range, position));
