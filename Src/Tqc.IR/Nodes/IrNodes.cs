@@ -196,5 +196,19 @@ public sealed record IrStringConstant(SourceLocation Location, string Value) : I
 public sealed record IrCharConstant(SourceLocation Location, int CodePoint) : IrExpression(Location);
 public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location);
 
+/// <summary>
+/// An interpolated string given to a parameter that takes a handler (a `*H` where `H` has `literal` and `value`): the handler is created
+/// in a variable of the function (`Create`), each part is given to it in order (`Steps`, calls on `Slot`, the place of that variable),
+/// and the value is the handler as a `*H`. Nothing is put together as a string.
+/// </summary>
+public sealed record IrInterpolation(SourceLocation Location, IrInterpolationSlot Slot, IrExpression Create, IrExpression[] Steps) : IrExpression(Location);
+
+/// <summary>The variable that holds the handler of an <see cref="IrInterpolation"/>, as a `*H`. Each one is its own.</summary>
+public sealed record IrInterpolationSlot(SourceLocation Location) : IrExpression(Location)
+{
+    public bool Equals(IrInterpolationSlot? other) => ReferenceEquals(this, other);
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+}
+
 #endregion
 

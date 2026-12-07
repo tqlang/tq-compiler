@@ -64,6 +64,8 @@ internal static class ConversionRules
     private const int GenericParameter = 1000;
     private const int NullToNullable = 1;
     private const int Wrapping = 1;
+    /// <summary>An interpolated string fits a handler better than the `string` it would be: the handler is why it was asked for.</summary>
+    private const int InterpolationHandler = -1;
 
     public static ArgumentMatch Classify(
         ITypeRef? argument, IrExpression argumentNode, ITypeRef? parameter,
@@ -133,6 +135,23 @@ internal static class ConversionRules
         return via != null ? new ArgumentMatch(MatchKind.Convert, UserConversion, via) : ArgumentMatch.None;
     }
 
+    /// <summary>A function, or the group of the overloads of a name: a struct keeps a name that has one function as that function.</summary>
+    private static bool IsFunctionMember(IMember? member) => member is IFunctionGroup or TqFunction;
+
+    /// <summary>
+    /// A struct of Tq with `literal` and `value`, taken by value: what an interpolated string is given to, instead of becoming a `string`.
+    /// It is not a `*H`: that is a reference that can be kept, so the struct would have to be put on the heap.
+    /// </summary>
+    public static bool IsInterpolationHandler(ITypeRef? type, out TqStruct handler)
+    {
+        handler = null!;
+        if (type is not StructTypeReference { Struct: TqStruct structure }) return false;
+        if (!IsFunctionMember(structure.TryGetMember("literal")) || !IsFunctionMember(structure.TryGetMember("value"))) return false;
+
+        handler = structure;
+        return true;
+    }
+
     /// <summary>
     /// How an argument of a call fits a parameter: what `Classify` says, and besides that a slice goes where the
     /// view of one is asked (see `ClassifySliceView`). This one is only for calls: an assignment does not do it.
@@ -141,6 +160,9 @@ internal static class ConversionRules
         ITypeRef? argument, IrExpression argumentNode, ITypeRef? parameter,
         ImplicitConversions conversions, AccessContext accessor)
     {
+        // `f("a\{x}")` where `f` takes a handler: the string is not put together, the handler takes its parts.
+        if (argumentNode is IrStringConcat && IsInterpolationHandler(parameter, out _)) return Convert(InterpolationHandler);
+
         var match = Classify(argument, argumentNode, parameter, conversions, accessor);
         return match.Kind == MatchKind.None && argument != null && parameter != null ? ClassifySliceView(argument, parameter) : match;
     }

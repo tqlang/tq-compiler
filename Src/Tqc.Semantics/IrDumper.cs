@@ -667,6 +667,12 @@ public sealed class IrDumper
             case IrStringConcat concat:
                 return Typed(concat, $"concat({string.Join(", ", concat.Parts.Select(Expr))})");
 
+            case IrInterpolation interpolation:
+                return Typed(interpolation, $"interpolation({Expr(interpolation.Create)}; {string.Join("; ", interpolation.Steps.Select(Expr))})");
+
+            case IrInterpolationSlot:
+                return "handler";
+
             case IrArgumentsList list:
                 return Arguments(list);
 

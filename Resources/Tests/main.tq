@@ -27,6 +27,7 @@ from Tests import {
     Builtins.testArrayFields()
     Builtins.testProtocols()
     Builtins.testAllocator()
+    Builtins.testInterpolationHandler()
     Builtins.testInheritance()
     Builtins.testPolymorphism()
     Builtins.testReferenceConversion()
