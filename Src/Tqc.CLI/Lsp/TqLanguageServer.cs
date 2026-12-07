@@ -167,8 +167,8 @@ internal sealed class TqLanguageServer : LanguageServer
             && (position.Line, position.Character).CompareTo((range.End.Line, range.End.Character)) <= 0;
 
         var types = file.Declarations
-            .Where(symbol => symbol is { TypeInferred: true, Type: not null } && Inside(symbol.NameRange.End))
-            .Select(symbol => new InlayHint(symbol.NameRange.End, $": {symbol.Type}") { Kind = InlayHintKind.Type });
+            .Where(symbol => symbol is { TypeInferred: true, Type: not null } && Inside(symbol.NameRange.Start))
+            .Select(symbol => new InlayHint(symbol.NameRange.Start, symbol.Type!) { Kind = InlayHintKind.Type, PaddingRight = true });
 
         var parameters = file.Arguments
             .Where(argument => Inside(argument.Position))

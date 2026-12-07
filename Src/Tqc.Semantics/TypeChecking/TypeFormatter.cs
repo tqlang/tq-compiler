@@ -1,3 +1,4 @@
+using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
 using Tqc.IR.References;
@@ -75,6 +76,38 @@ internal static class TypeFormatter
         if (ConversionRules.TryNative(type, out signed)) return signed ? "iptr" : "uptr";
         if (ConversionRules.TryFloat(type, out bits)) return $"f{bits}";
 
-        return instance.Name;
+        // `*T`, `!T` and `?T` stay in their short form even when the argument is not a type that is known yet (`Ref(T)` is how
+        // the compiler keeps them, not how they are written).
+        var types = CompilerStd.Types;
+        if (instance.Arguments is [var only])
+        {
+            var argument = FormatArgument(only);
+            if (ReferenceEquals(instance.Definition, types.Ref)) return "*" + argument;
+            if (ReferenceEquals(instance.Definition, types.Failable)) return "!" + argument;
+            if (ReferenceEquals(instance.Definition, types.Nullable)) return "?" + argument;
+        }
+
+        return $"{instance.Definition.Name}({string.Join(", ", instance.Arguments.Select(FormatArgument))})";
+    }
+
+    /// <summary>An argument of a generic instance: a type is written as such, a value as its value.</summary>
+    private static string FormatArgument(IrExpression argument)
+    {
+        if (TypeExpressions.Raw(argument) is { } type) return Format(type);
+
+        return argument switch
+        {
+            IrComptimeInt integer => integer.BigInteger.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            IrComptimeBool boolean => boolean.Value ? "true" : "false",
+            IrStringConstant text => $"\"{text.Value}\"",
+            IrSliceTypeModifier slice => "[]" + FormatArgument(slice.subtype),
+            IrArrayTypeModifier array => $"[{FormatArgument(array.Length)}]{FormatArgument(array.subtype)}",
+            IrReference { Reference: UnsolvedRef { Value: var written } } => written,
+            IrReference { Reference: TypeMetaReference { Type: var referred } } => referred.Name,
+            IrReference reference => reference.Reference.ToString() ?? "?",
+            IrAccess access => FormatArgument(access.access),
+            IrCall call => $"{FormatArgument(call.callee)}({string.Join(", ", call.ArgumentsList.arguments.Select(FormatArgument))})",
+            _ => "?",
+        };
     }
 }
