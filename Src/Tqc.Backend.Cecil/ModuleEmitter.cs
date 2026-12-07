@@ -419,7 +419,7 @@ internal sealed partial class ModuleEmitter
                 if (mapped is ByReferenceType pointer)
                 {
                     // A managed pointer is not a type: it cannot be what a generic type is applied to (a list of them, a field of one).
-                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@class'. That type", location);
+                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@refonly'. That type", location);
                 }
 
                 applied.GenericArguments.Add(mapped);
@@ -440,7 +440,7 @@ internal sealed partial class ModuleEmitter
                 if (mapped is ByReferenceType pointer)
                 {
                     // A managed pointer is not a type: it cannot be what a generic type is applied to (a list of them, a field of one).
-                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@class'. That type", location);
+                    return Unsupported($"'*{pointer.ElementType.Name}' as the argument of '{definition.Name}': it is a pointer to a struct by value that is not abstract nor extended, and has no reference of its own. Make the struct '@abstract', extend it or make it a '@refonly'. That type", location);
                 }
 
                 applied.GenericArguments.Add(mapped);
@@ -549,7 +549,7 @@ internal sealed partial class ModuleEmitter
 
     /// <summary>The value of a literal as the constant of a field of this type; false if it is not one.</summary>
     /// <summary>
-    /// A struct is a class when it is `@class` or extends one: what is by reference stays by reference below it
+    /// A struct is a class when it is `@refonly` or extends one: what is by reference stays by reference below it
     /// (the same rule the type checker uses). Extending an interface does not make it one.
     /// </summary>
     internal static bool IsClass(IStruct structure) => IsClass(structure, []);

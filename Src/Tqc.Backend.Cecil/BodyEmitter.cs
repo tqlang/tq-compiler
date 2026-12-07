@@ -1779,6 +1779,12 @@ internal sealed partial class BodyEmitter
 
         if (TryNum(actual, out var from) && TryNum(expected, out var to)) ConvertNumber(from, to);
         else if ((actual.IsValueType || actual is GenericParameter) && !expected.IsValueType) _il.Emit(OpCodes.Box, actual);
+        // `&x` of a struct by value (an address) where a protocol is expected: the protocol of a copy of it.
+        else if (actual is ByReferenceType { ElementType: { IsValueType: true } valueUnder } && expected is not ByReferenceType && !expected.IsValueType)
+        {
+            _il.Emit(OpCodes.Ldobj, valueUnder);
+            _il.Emit(OpCodes.Box, valueUnder);
+        }
 
         return expected;
     }
@@ -2129,7 +2135,7 @@ internal sealed partial class BodyEmitter
         // `&x` of a variable or parameter: its address, a managed pointer. It is what a `ref` or `out` parameter of .NET takes
         // (`dictionary.TryGetValue(key, &value)`), whether the variable has a value (`i32`, a struct) or a reference (`*Object`, `string`:
         // `bag.TryGetValue(key, &object)`). An array is not that: `&array` is the slice of it.
-        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference }
+        if (addressOf.Operand is IrReference { Reference: LocalReference or ParameterReference or IrField { Field: TqField } }
             && _types.Get(addressOf.Operand) is not (ArrayTypeRef or SliceTypeRef)
             && TypeOfNode(addressOf.Operand) is { } variableType and not (ArrayType or ByReferenceType))
         {
@@ -2506,6 +2512,16 @@ internal sealed partial class BodyEmitter
             {
                 var definition = ParameterOf(parameter.Parameter);
                 _il.Emit(definition.ParameterType is ByReferenceType ? OpCodes.Ldarg : OpCodes.Ldarga, definition);
+                return;
+            }
+
+            // A field of a namespace: the address of the static field.
+            case IrReference { Reference: IrField { Field: TqField global } }
+                when _owner.Backend.Definitions.TryGetValue(global, out var globalDefinition)
+                     && globalDefinition is FieldDefinition { HasConstant: false, IsStatic: true } globalField:
+            {
+                var host = TqHost(null, globalField.DeclaringType);
+                _il.Emit(OpCodes.Ldsflda, host != null ? OnHost(_owner.Use(globalField), host) : _owner.Use(globalField));
                 return;
             }
 
@@ -2893,8 +2909,53 @@ internal sealed partial class BodyEmitter
 
     private static CecilField OnHost(CecilField field, GenericInstanceType host) => new(field.Name, field.FieldType, host);
 
+    /// <summary>
+    /// `allocator.create(T)` and `allocator.create(T)(...)`: the allocator is only evaluated, and the object is created here. A class without a constructor is
+    /// an object with every field zero; with one, the `newobj` of it (the only way to call a constructor). A struct by value goes in its `Box`.
+    /// </summary>
+    private TypeReference? EmitAllocation(IrNew creation)
+    {
+        var allocatorType = EmitValue(creation.Allocator!, null);
+        if (allocatorType != null && allocatorType.FullName != "System.Void") _il.Emit(OpCodes.Pop);
+
+        var type = _owner.MapExpression(creation.Type!);
+
+        if (type.IsValueType && !_owner.Backend.RefBoxes.ContainsKey(ModuleEmitter.RefKey(type)))
+        {
+            Report($"'{type.Name}' is a struct by value that has no reference to be created on the heap", creation.Location);
+            return null;
+        }
+
+        if (creation.Uninitialized)
+        {
+            if (!type.IsValueType)
+            {
+                _il.Emit(OpCodes.Ldtoken, type);
+                _il.Emit(OpCodes.Call, Library("System.Type", "GetTypeFromHandle", "System.RuntimeTypeHandle"));
+                _il.Emit(OpCodes.Call, Library("System.Runtime.CompilerServices.RuntimeHelpers", "GetUninitializedObject", "System.Type"));
+                _il.Emit(OpCodes.Castclass, type);
+                return type;
+            }
+
+            var empty = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(type)];
+            var emptyBox = _owner.NestedOf(empty, type);
+            _il.Emit(OpCodes.Newobj, _owner.MemberOf(empty.Methods.First(method => method.IsConstructor && !method.HasParameters), emptyBox));
+            return _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(type)], type);
+        }
+
+        var created = EmitNew(creation with { Allocator = null });
+        if (created == null || !created.IsValueType) return created;
+
+        var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(created)];
+        var box = _owner.NestedOf(boxType, created);
+        _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && method.HasParameters), box));
+        return _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(created)], created);
+    }
+
     private TypeReference? EmitNew(IrNew creation)
     {
+        if (creation.Allocator != null) return EmitAllocation(creation);
+
         var type = _owner.MapExpression(creation.Type!);
         var arguments = creation.ArgumentsList.arguments;
 

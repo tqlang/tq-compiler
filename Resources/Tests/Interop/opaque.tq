@@ -1,7 +1,7 @@
 from Std import { Test }
 from Dotnet.System import { Object }
 
-@class struct Crate {
+@refonly struct Crate {
     let i32 value = 7
 }
 

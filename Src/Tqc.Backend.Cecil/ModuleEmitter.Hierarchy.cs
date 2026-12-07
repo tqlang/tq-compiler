@@ -264,6 +264,18 @@ internal sealed partial class ModuleEmitter
                 _backend.RefMethods[function] = declared;
             }
 
+            // The protocols the struct implements: the class has a public method for each of their functions, so `*S` goes where `*Protocol` is
+            // (a reference to a protocol is the object itself).
+            if (!type.HasGenericParameters)
+            {
+                foreach (var implemented in type.Interfaces)
+                {
+                    if (reference.Interfaces.All(existing => existing.InterfaceType.FullName != implemented.InterfaceType.FullName)
+                        && Covers(reference, implemented.InterfaceType))
+                        reference.Interfaces.Add(new InterfaceImplementation(implemented.InterfaceType));
+                }
+            }
+
             // The `Box`: the struct, and the access to it.
             var value = new FieldDefinition("__value", FieldAttributes.Public, SelfOf(type));
             box.Fields.Add(value);
@@ -299,6 +311,23 @@ internal sealed partial class ModuleEmitter
             box.Methods.Add(access);
             box.Properties.Add(new PropertyDefinition("Value", PropertyAttributes.None, byReference) { GetMethod = access });
         }
+    }
+
+    /// <summary>Whether the class has a public method for each method of the interface, and of the ones it extends (what implements it by name and signature).</summary>
+    private static bool Covers(TypeDefinition reference, TypeReference interfaceType)
+    {
+        TypeDefinition? definition;
+        try { definition = interfaceType.Resolve(); }
+        catch (AssemblyResolutionException) { return false; }
+        if (definition == null) return false;
+
+        if (!definition.Methods.Where(method => method.IsAbstract).All(required => reference.Methods.Any(candidate =>
+                candidate.IsPublic && candidate.IsVirtual && candidate.Name == required.Name
+                && candidate.Parameters.Select(parameter => parameter.ParameterType.FullName)
+                    .SequenceEqual(required.Parameters.Select(parameter => parameter.ParameterType.FullName)))))
+            return false;
+
+        return definition.Interfaces.All(parent => Covers(reference, parent.InterfaceType));
     }
 
     /// <summary>The function of a struct above, with the same name and parameters, that has a method in its class.</summary>

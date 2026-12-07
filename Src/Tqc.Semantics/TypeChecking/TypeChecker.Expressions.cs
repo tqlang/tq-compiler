@@ -108,6 +108,8 @@ internal sealed partial class TypeChecker
                 var expectation = _expected;
                 _expected = null;
 
+                if (creation.Allocator != null) return VisitAllocation(creation);
+
                 if (creation.Type == null)
                 {
                     if (expectation?.Type is StructTypeReference { Struct: not null } wanted && TypeExpressions.Of(wanted, creation.Location) is { } written)
@@ -549,8 +551,10 @@ internal sealed partial class TypeChecker
                 Error("A slice already is a reference: '&' takes an array", addressOf.Location);
                 return (visited, null);
 
-            // A struct by value that is a variable: a reference to it (the backend checks that it is of a hierarchy).
-            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsHandle(referred) && operand is IrReference { Reference: LocalReference or ParameterReference }:
+            // A struct by value that is a variable, or a field of a namespace: a reference to it (the backend checks that it is of a hierarchy).
+            case StructTypeReference { Struct: var referred } structType when !StructSemantics.IsHandle(referred)
+                && (operand is IrReference { Reference: LocalReference or ParameterReference }
+                    || operand is IrReference { Reference: FieldReference { Field: var global } } && _globals.Contains(global)):
                 return (visited, CompilerStd.Types.RefOf(structType));
 
             case StructTypeReference { Struct: var referred } when StructSemantics.IsHandle(referred):
@@ -781,6 +785,8 @@ internal sealed partial class TypeChecker
 
     private (IrExpression, ITypeRef?) VisitCall(IrCall call)
     {
+        if (TryAllocation(call) is { } allocation) return allocation;
+
         // Taken before anything inside the call is visited: it is about this call only.
         var expected = _expected;
         _expected = null;
@@ -840,6 +846,65 @@ internal sealed partial class TypeChecker
         }
 
         return (visited, returnType);
+    }
+
+    /// <summary>`allocator.create(T)` and `allocator.create(T)(...)`: what the compiler does for an `Allocator`. Null if the call is not one of those.</summary>
+    private (IrExpression, ITypeRef?)? TryAllocation(IrCall call)
+    {
+        var (create, constructorArguments) = call.callee is IrCall inner && IsCreate(inner) ? (inner, call.ArgumentsList) : (call, null);
+        if (!IsCreate(create)) return null;
+
+        var allocator = Visit(((IrAccess)create.callee).baseExpr);
+        if (!IsAllocator(TypeOf(allocator))) return null;
+
+        var creation = new IrNew(call.Location, create.ArgumentsList.arguments[0], constructorArguments ?? new IrArgumentsList(call.Location, []),
+            Allocator: allocator, Uninitialized: constructorArguments == null);
+        return VisitAllocation(creation);
+    }
+
+    /// <summary>`x.create(T)`: a member named `create` that is not known (an `Allocator` has none), with one argument.</summary>
+    private static bool IsCreate(IrCall call) =>
+        call.callee is IrAccess { access.Reference: UnsolvedRef { Value: "create" } } && call.ArgumentsList.arguments.Length == 1;
+
+    private static bool IsAllocator(ITypeRef? type)
+    {
+        if (type != null && CompilerStd.Types.IsRef(type, out var referred)) type = referred;
+
+        return type switch
+        {
+            ProtocolTypeReference { Protocol: DotnetInterface @interface } =>
+                @interface.TypeReference.FullName == "Tq.Std.Memory.Allocator" || @interface.ParentInterfaces.Any(IsAllocator),
+            StructTypeReference { Struct: DotnetStruct structure } => structure.Implements.Any(IsAllocator),
+            StructTypeReference { Struct: DotnetClass @class } => @class.Implements.Any(IsAllocator),
+            _ => false,
+        };
+    }
+
+    /// <summary>The object that the allocator creates is a `*T`; the constructor is chosen as for `new`, and `create(T)` has none.</summary>
+    private (IrExpression, ITypeRef?) VisitAllocation(IrNew creation)
+    {
+        if (creation.Type is not IrReference { Reference: TypeMetaReference { Type: IStruct structure } })
+        {
+            Error("'create' takes the type to create: 'allocator.create(T)'", creation.Location);
+            return (creation, null);
+        }
+
+        var visited = creation;
+        if (!creation.Uninitialized)
+        {
+            visited = creation with { ArgumentsList = VisitArguments(creation.ArgumentsList) };
+            visited = ResolveConstructor(visited) ?? visited;
+        }
+        else if ((structure is GenericInstance instance ? instance.Definition : structure) is IObjectType { IsAbstract: true } abstractType)
+        {
+            Error($"'{structure.Name}' is {(abstractType.IsInterface ? (abstractType is TqStruct ? "a protocol" : "an interface") : "abstract")} and cannot be created",
+                creation.Location);
+        }
+
+        // A struct that is by reference already has the type `*S`.
+        var created = TypeFromExpression(creation.Type);
+        if (created != null && !CompilerStd.Types.IsRef(created, out _) && created is StructTypeReference value) created = CompilerStd.Types.RefOf(value);
+        return (visited, created);
     }
 
     /// <summary>Whether an expression names a namespace (a static class of .NET is one) or a type, rather than being a value.</summary>

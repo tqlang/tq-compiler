@@ -15,7 +15,7 @@ struct Tally {
     }
 }
 
-@class struct Handle {
+@refonly struct Handle {
     let int id = 0
 
     destructor() {
@@ -23,7 +23,7 @@ struct Tally {
     }
 }
 
-@class struct SpecialHandle extends Handle {
+@refonly struct SpecialHandle extends Handle {
     destructor() {
         destroyed = destroyed * 10 + 9
     }

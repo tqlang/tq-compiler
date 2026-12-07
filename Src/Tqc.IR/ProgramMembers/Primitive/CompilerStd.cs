@@ -50,7 +50,7 @@ public sealed class StdTypes
     /// </summary>
     public PrimitiveStruct Const { get; }
 
-    /// <summary>`Ref(T)`: a reference to a `T`. `*T` is `Ref(T)`, and so is a struct that is by reference (a `@class`, a .NET class).</summary>
+    /// <summary>`Ref(T)`: a reference to a `T`. `*T` is `Ref(T)`, and so is a struct that is by reference (a `@refonly`, a .NET class).</summary>
     public PrimitiveStruct Ref { get; }
 
     /// <summary>`Failable(T)`: a `T` or an error. `!T` is `Failable(T)`, and `!void` is a function that can fail without a result.</summary>

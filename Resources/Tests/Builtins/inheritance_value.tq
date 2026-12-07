@@ -1,6 +1,6 @@
 from Std import { Test }
 
-# structs by value: no @class. The hierarchy is kept by the backend, and the polymorphism goes through `*S`.
+# structs by value: no @refonly. The hierarchy is kept by the backend, and the polymorphism goes through `*S`.
 
 struct Vehicle {
     let int wheels = 4

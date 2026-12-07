@@ -10,7 +10,7 @@ namespace Tqc.Semantics;
 internal sealed partial class TypeChecker
 {
     /// <summary>
-    /// Semantic rule: a class (a struct marked `@class`, a .NET class or interface, or what extends one) only exists by reference,
+    /// Semantic rule: a class (a struct marked `@refonly`, a .NET class or interface, or what extends one) only exists by reference,
     /// so it is never read outside a `Ref` node. `List(i32) items` is an error, `*List(i32) items` is not.
     /// Looks through `[]T`, `[n]T`, `?T`, `!T` and the arguments of generic types; `*T` is what is asked for.
     /// An `error` is the other way around: it is by reference inside, and written as a value, like `string`.

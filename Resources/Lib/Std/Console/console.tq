@@ -1,29 +1,26 @@
-# from Std.Io import
+from Std.Io import { TextReader, TextWriter }
+from Std.Console import { StdinReader, StdoutWriter, StderrWriter }
 
-# let _in = new StdinReader();
-# @public let TextReader in => _in;
+let _in = new StdinReader()
+@public let *TextReader in => &_in
 
-# let _out = new StdoutWriter();
-# @public let TextWriter out => _in;
+let _out = new StdoutWriter()
+@public let *TextWriter out => &_out
 
-# let _err = new StderrWriter();
-# @public let TextWriter err => _err;
+let _err = new StderrWriter()
+@public let *TextWriter err => &_err
 
-# @public func write(int value) => _out.Write(value)
-# @public func write(uint value) => _out.Write(value)
-# @public func write(iptr value) => _out.Write(value)
-# @public func write(uptr value) => _out.Write(value)
-# @public func write(i128 value) => _out.Write(value)
-# @public func write(u128 value) => _out.Write(value)
-# @public func write(string value) => _out.Write(value)
-# @public func write(char value) => _out.Write(value)
+@public func write(int value) => _out.write(value as string)
+@public func write(i64 value) => _out.write(value as string)
+@public func write(u64 value) => _out.write(value as string)
+@public func write(i128 value) => _out.write(value as string)
+@public func write(u128 value) => _out.write(value as string)
+@public func write(string value) => _out.write(value)
 
-
-# @public func writeln(int value) => _out.WriteLine(value)
-# @public func writeln(uint value) => _out.WriteLine(value)
-# @public func writeln(iptr value) => _out.WriteLine(value)
-# @public func writeln(uptr value) => _out.WriteLine(value)
-# @public func writeln(i128 value) => _out.WriteLine(value)
-# @public func writeln(u128 value) => _out.WriteLine(value)
-# @public func writeln(string value) => _out.WriteLine(value)
-# @public func writeln(char value) => _out.WriteLine(value)
+@public func writeln(int value) => _out.writeLine(value as string)
+@public func writeln(i64 value) => _out.writeLine(value as string)
+@public func writeln(u64 value) => _out.writeLine(value as string)
+@public func writeln(i128 value) => _out.writeLine(value as string)
+@public func writeln(u128 value) => _out.writeLine(value as string)
+@public func writeln(string value) => _out.writeLine(value)
+@public func writeln() => _out.writeLine("")

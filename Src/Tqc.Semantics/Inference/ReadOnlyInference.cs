@@ -168,8 +168,9 @@ internal static class ReadOnlyInference
     {
         // `unwrap`, `value`, `min` and the like only read.
         IntrinsicMethod => true,
-        // The getter of a property does not change what it belongs to; what else a .NET method does is not known.
-        DotnetMethod dotnet => dotnet.Reference.Name.StartsWith("get_", StringComparison.Ordinal),
+        // A `readonly` member of a struct says so in the metadata; the getter of a property does not change what it belongs to;
+        // what else a .NET method does is not known.
+        DotnetMethod dotnet => dotnet.IsReadOnly || dotnet.Reference.Name.StartsWith("get_", StringComparison.Ordinal),
         _ => false,
     };
 

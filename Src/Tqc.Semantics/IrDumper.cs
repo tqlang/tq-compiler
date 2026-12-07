@@ -180,7 +180,7 @@ public sealed class IrDumper
     private void Struct(TqStruct structure)
     {
         var flags = new List<string>();
-        if (structure.IsReference) flags.Add("class");
+        if (structure.IsReference) flags.Add("refonly");
         if (structure.IsInterface) flags.Add("protocol");
         else if (structure.IsAbstract) flags.Add("abstract");
         if (structure.IsFinal) flags.Add("final");
@@ -571,6 +571,8 @@ public sealed class IrDumper
             case IrNew creation:
             {
                 var constructor = creation.Constructor == null ? " UNRESOLVED" : "";
+                if (creation.Allocator != null)
+                    return Typed(creation, $"{Expr(creation.Allocator)}.create{(creation.Uninitialized ? " (uninitialized)" : constructor)} {(creation.Type != null ? TypeExpr(creation.Type) : "?")}({Arguments(creation.ArgumentsList)})");
                 return Typed(creation, $"new{constructor} {(creation.Type != null ? TypeExpr(creation.Type) : "?")}({Arguments(creation.ArgumentsList)})");
             }
 

@@ -13,6 +13,12 @@ struct Person implements Named, Aged {
     @override func age() int => 30
 }
 
+let sharedPerson = new Person()
+
+func sharedNamed() *Named => &sharedPerson
+
+func nameOfRef(*Named named) string => named.name()
+
 func nameOf(Named named) string => named.name()
 
 func ageOf(Aged aged) int => aged.age()
@@ -28,5 +34,13 @@ func ageOf(Aged aged) int => aged.age()
     Test.newTestUnit("Builtins - protocols - a new value of a struct goes as a protocol")
     {
         Test.assert(nameOf(new Person()), "ana")
+    }
+
+    Test.newTestUnit("Builtins - protocols - `&` of a variable or of a field of a namespace is a reference to the protocol")
+    {
+        let Person person = new Person()
+        Test.assert(nameOfRef(&person), "ana")
+        Test.assert(nameOfRef(sharedNamed()), "ana")
+        Test.assert(sharedNamed().name(), "ana")
     }
 }

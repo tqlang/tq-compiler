@@ -13,7 +13,7 @@ namespace Tqc.Backend.Cecil;
 /// with one backend, because the assembly of a module refers to the definitions of the ones before it.
 ///
 /// What a module becomes: a namespace with members is a static class (child namespaces and the types in it are nested in
-/// it, its functions and fields are its static members); a struct is a class (`@class`) or a value type; a `typedef` is
+/// it, its functions and fields are its static members); a struct is a class (`@refonly`) or a value type; a `typedef` is
 /// an enum.
 /// What is emitted is the structure: types, fields, properties and the signatures of the functions. The code of a
 /// function is not translated yet: its body throws `NotImplementedException` (automatic properties and default
