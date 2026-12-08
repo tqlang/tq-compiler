@@ -35,9 +35,6 @@ internal sealed partial class BodyEmitter
 
     private readonly Dictionary<IrLocal, VariableDefinition> _locals = [];
 
-    /// <summary>The variable of the handler of each interpolated string that is given to one (`IrInterpolation`).</summary>
-    private readonly Dictionary<IrInterpolationSlot, VariableDefinition> _handlers = new(ReferenceEqualityComparer.Instance);
-
     // A variable that is a struct of a hierarchy lives in a `Box` (see ModuleEmitter.Hierarchy): `&x` is that same object, so what
     // is written through the reference is what the variable has. The value of the variable is `box.Value`.
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
@@ -1625,10 +1622,6 @@ internal sealed partial class BodyEmitter
             case IrArray array: return EmitArray(array);
             case IrRange range: return EmitRange(range);
             case IrAddressOf addressOf: return EmitAddressOf(addressOf);
-            case IrInterpolation interpolation: return EmitInterpolation(interpolation);
-            case IrInterpolationSlot slot:
-                _il.Emit(OpCodes.Ldloc, _handlers[slot]);
-                return _handlers[slot].VariableType;
             case IrMatch match: return EmitMatch(match, expected, discard);
             case IrTypeTest test: return EmitTypeTest(test);
             case IrCatch caught: return EmitCatch(caught, discard);
@@ -2129,25 +2122,6 @@ internal sealed partial class BodyEmitter
     }
 
     /// <summary>`&array`: the slice that refers to the array.</summary>
-    /// <summary>
-    /// The handler is created in a variable, each part is given to it in order (through its address, so that it is the variable that changes),
-    /// and what is left is the handler, which the function that takes the interpolated string receives as its argument.
-    /// </summary>
-    private TypeReference? EmitInterpolation(IrInterpolation interpolation)
-    {
-        var created = Emit(interpolation.Create, null);
-        if (created == null) return null;
-
-        var variable = NewTemp(created);
-        _il.Emit(OpCodes.Stloc, variable);
-        _handlers[interpolation.Slot] = variable;
-
-        foreach (var step in interpolation.Steps) EmitDiscard(step);
-
-        _il.Emit(OpCodes.Ldloc, variable);
-        return created;
-    }
-
     private TypeReference? EmitAddressOf(IrAddressOf addressOf)
     {
         // `&x` of a variable that is a struct of a hierarchy: the object that has it, as a reference to the struct.
@@ -2554,11 +2528,6 @@ internal sealed partial class BodyEmitter
             // The `this` of a struct is already an address.
             case IrReference { Reference: ThisReference }:
                 _il.Emit(OpCodes.Ldarg_0);
-                return;
-
-            // The handler of an interpolated string is a variable of the function.
-            case IrInterpolationSlot slot:
-                _il.Emit(_handlers[slot].VariableType.IsValueType ? OpCodes.Ldloca : OpCodes.Ldloc, _handlers[slot]);
                 return;
 
             case IrAccess { access.Reference: IrField { Field: TqField field } } access

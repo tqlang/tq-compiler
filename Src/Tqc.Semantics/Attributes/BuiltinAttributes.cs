@@ -59,7 +59,6 @@ internal static class BuiltinAttributes
         ["implicitConvert"] = new(BuiltinAttribute.ImplicitConvert, AttributeTarget.Function),
         ["explicitConvert"] = new(BuiltinAttribute.ExplicitConvert, AttributeTarget.Function),
         ["overrideOperator"] = new(BuiltinAttribute.OverrideOperator, AttributeTarget.Function, 1, 1),
-        ["interpolationArgs"] = new(BuiltinAttribute.InterpolationArgs, AttributeTarget.Function, 1, 16),
         ["defineAttribute"] = new(BuiltinAttribute.DefineAttribute, AttributeTarget.Function, 0, 1),
 
         // Linking: what happens when two members of the same name come together in a namespace

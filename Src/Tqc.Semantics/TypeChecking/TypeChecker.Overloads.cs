@@ -63,23 +63,15 @@ internal sealed partial class TypeChecker
 
         RecordArgumentNames(winner.Overload.Function, arguments);
         var function = new FunctionTypeReference(winner.Overload.Function);
-
-        // What an interpolated string given to a handler takes from the call (`@interpolationArgs`).
-        var outer = _callSite;
-        _callSite = new CallSite(winner.Overload.Function, call.callee is IrAccess { baseExpr: var receiver } && !IsTypeOrNamespace(receiver) ? receiver : null, arguments);
-        try
+        return call with
         {
-            return call with
+            callee = call.callee switch
             {
-                callee = call.callee switch
-                {
-                    IrAccess access => RecordedAccess(access, function),
-                    _ => RecordedReference(call.callee.Location, function),
-                },
-                ArgumentsList = call.ArgumentsList with { arguments = ConvertArguments(arguments, winner) },
-            };
-        }
-        finally { _callSite = outer; }
+                IrAccess access => RecordedAccess(access, function),
+                _ => RecordedReference(call.callee.Location, function),
+            },
+            ArgumentsList = call.ArgumentsList with { arguments = ConvertArguments(arguments, winner) },
+        };
     }
 
     /// <summary>What the editor shows before each argument: the name of the parameter it goes to. Not the types of a generic function, which are not arguments of a call.</summary>
@@ -327,10 +319,6 @@ internal sealed partial class TypeChecker
         if (match.Kind != MatchKind.Convert) return value;
 
         var location = value.Location;
-
-        // An interpolated string given to a handler: its parts are given one by one (see `BuildInterpolation`).
-        if (value is IrStringConcat concat && ConversionRules.IsInterpolationHandler(type, out var handler))
-            return BuildInterpolation(concat, type, handler);
 
         // `T` where `?T` or `!T` is asked: the value is brought to `T` and then wrapped.
         if (match.Wraps && (CompilerStd.Types.IsNullable(type, out var wrapped) || CompilerStd.Types.IsFailable(type, out wrapped)))

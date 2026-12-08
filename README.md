@@ -353,48 +353,6 @@ Uma interface especial: o compilador cuida das chamadas (`Allocator` e `GcAlloca
   está numa hierarquia) vai dentro do `Box`. Uma struct por valor do .NET sem `Box` (como `TimeSpan`) ainda não pode ser criada no heap.
 - Serve qualquer valor cujo tipo seja `Allocator`, `*Allocator` ou algo que o implemente (`GcAllocator`); a instância só é avaliada.
 
-### Strings interpoladas para um handler
-
-Uma string interpolada passada a um parâmetro cujo tipo é uma **struct de Tq com `literal` e `value`** não vira `string`: o compilador cria a struct (o *handler*) e
-entrega as partes, uma a uma, na ordem. Nada é concatenado e nada vai para o heap: o handler é uma variável da função, que recebe as partes pelo endereço e é passada
-por valor.
-
-```tq
-struct LogHandler {
-    @public constructor(int literalLength, int valueCount) { }
-    @public func literal(string text) { ... }
-    @public func value(i32 v) { ... }
-    @public func value(string v) { ... }
-}
-
-func log(LogHandler h) { ... }
-
-log("x=\{x}, nome=\{nome}!")
-# => { let h = new LogHandler(10, 2); h.literal("x="); h.value(x); h.literal(", nome="); h.value(nome); h.literal("!"); log(h) }
-```
-
-- `literal` recebe cada trecho de texto; `value` cada valor, com o **tipo real** dele: o overload é escolhido como em qualquer chamada (ou um `value(type T, T v)` genérico).
-- Se o handler declara construtores, o primeiro recebe `(int literalLength, int valueCount)`: os caracteres dos trechos literais e o número de valores. Sem construtores,
-  é criado vazio.
-- O handler é por valor (`H`), nunca `*H`: um `*S` de struct por valor é uma referência que pode ser guardada (fica num `Box` no heap), o contrário do que se quer aqui.
-- Só vale em argumentos de chamada. Onde um `string` também é aceito (`f(string)` e `f(H)`), o handler vence; um texto sem `\{}` é sempre `string`, e `let s = "a\{x}"` continua `string`.
-- `literal` e `value` não podem ser falíveis (`!T`): as partes são entregues em sequência, sem onde tratar o erro.
-- `@interpolationArgs(...)` na função diz o que o construtor do handler recebe **depois** das duas contagens: `"this"` é o valor em que a função é chamada, outra string é o
-  nome de um parâmetro (o argumento dado a ele), e qualquer outra coisa é uma constante avaliada no ponto da chamada. O handler pode, por exemplo, saber o nível de um `Logger`
-  e **não fazer nada** quando ele está desligado:
-
-```tq
-@interpolationArgs("this", "level")
-@public func log(Level level, LineHandler line) { line.end() }
-
-@interpolationArgs("this", Level.info)
-@public func info(LineHandler line) { line.end() }
-
-# constructor(int literalLength, int valueCount, Sink sink, Level level)
-```
-
-  O receptor e os argumentos nomeados são avaliados de novo para o handler: devem ser variáveis ou constantes.
-
 ## Herança, protocols e `@virtual`/`@override`
 
 `Semantics/Inheritance/InheritanceChecker.cs`, depois que `extends` está resolvido:
