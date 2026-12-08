@@ -1,8 +1,7 @@
 from Std import { Test }
 
-# An interpolated string given to a parameter that takes a struct marked `@interpolationHandler` is not put together: the compiler creates the
+# An interpolated string given to a parameter that takes a struct with `literal` and `value` is not put together: the compiler creates the
 # struct and gives it the parts, one by one, with the type of each value.
-@interpolationHandler
 struct InterpTrace {
     @public let string text = ""
     @public let int literalLength = 0
@@ -49,7 +48,6 @@ struct InterpSource {
     @public func shout(InterpLine line) string => line.text
 }
 
-@interpolationHandler
 struct InterpLine {
     @public let string text = ""
 

@@ -139,14 +139,13 @@ internal static class ConversionRules
     private static bool IsFunctionMember(IMember? member) => member is IFunctionGroup or TqFunction;
 
     /// <summary>
-    /// A struct of Tq marked `@interpolationHandler` (with `literal` and `value`), taken by value: what an interpolated string is given to,
-    /// instead of becoming a `string`.
+    /// A struct of Tq with `literal` and `value`, taken by value: what an interpolated string is given to, instead of becoming a `string`.
     /// It is not a `*H`: that is a reference that can be kept, so the struct would have to be put on the heap.
     /// </summary>
     public static bool IsInterpolationHandler(ITypeRef? type, out TqStruct handler)
     {
         handler = null!;
-        if (type is not StructTypeReference { Struct: TqStruct { IsInterpolationHandler: true } structure }) return false;
+        if (type is not StructTypeReference { Struct: TqStruct structure }) return false;
         if (!IsFunctionMember(structure.TryGetMember("literal")) || !IsFunctionMember(structure.TryGetMember("value"))) return false;
 
         handler = structure;

@@ -167,7 +167,6 @@ internal sealed partial class TypeChecker(
                 break;
 
             case TqStruct structure:
-                if (structure.IsInterpolationHandler) CheckInterpolationHandler(structure);
                 InsideOf(structure, () =>
                 {
                     // The fields first: one without a type has the type of its value, which the functions that use it need.
