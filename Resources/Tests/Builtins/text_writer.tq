@@ -1,0 +1,21 @@
+from Std import { Test }
+from Std.Fmt import { StringBuilder }
+
+# The numbers are written by the writer as they are, with no `string` made of them first.
+@public func testTextWriterNumbers() {
+    let sb = new StringBuilder()
+    let i32 a = -42
+    let u32 b = 7
+    let i64 c = -9000000000
+    let u64 d = 18000000000000000000
+
+    sb.write(a)
+    sb.write(" ")
+    sb.write(b as u64)
+    sb.write(" ")
+    sb.write(c)
+    sb.write(" ")
+    sb.write(d)
+
+    Test.assert(sb.toOwnedString(), "-42 7 -9000000000 18000000000000000000")
+}

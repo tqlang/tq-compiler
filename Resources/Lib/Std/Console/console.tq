@@ -2,17 +2,17 @@ from Std.Io import { TextReader, TextWriter }
 from Std.Console import { StdinReader, StdoutWriter, StderrWriter }
 
 let _in = new StdinReader()
-@public let *TextReader in => &_in
+@public let *TextReader in = &_in
 
 let _out = new StdoutWriter()
-@public let *TextWriter out => &_out
+@public let *TextWriter out = &_out
 
 let _err = new StderrWriter()
-@public let *TextWriter err => &_err
+@public let *TextWriter err = &_err
 
-@public func write(int value) => _out.write(value as string)
-@public func write(i64 value) => _out.write(value as string)
-@public func write(u64 value) => _out.write(value as string)
+@public func write(int value) => _out.write(value)
+@public func write(i64 value) => _out.write(value)
+@public func write(u64 value) => _out.write(value)
 @public func write(i128 value) => _out.write(value as string)
 @public func write(u128 value) => _out.write(value as string)
 @public func write(string value) => _out.write(value)
