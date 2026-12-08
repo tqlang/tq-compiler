@@ -26,7 +26,8 @@ internal static class MemberVisibility
 /// Cria os membros. As referências do Cecil são relativas ao <c>declaring</c> (a Reference do tipo dono,
 /// já no escopo do assembly que exporta) e usam tipos remapeados; os tipos Tq saem do tradutor.
 /// </summary>
-sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator, Func<string, bool>? isOutResult = null)
+sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator, Func<string, bool>? isOutResult = null, Func<string, SizedInteger?>? sizedOf = null)
+
 {
     /// <summary>The generic parameters as parameters of the type `type`, which is what they are in Tq.</summary>
     public static TqParameter[] TypeParametersOf(IEnumerable<GenericParameter> parameters) => TypeParametersNamed(parameters.Select(parameter => parameter.Name));
@@ -40,6 +41,13 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
             ? new GenericParameterTypeRef(typeParameters[parameter.Position])
             : null;
 
+    /// <summary>The type of a member as `[TqType]` says it is: the attribute itself, or what the manifest of the runtime kept of it (`key`).</summary>
+    private ITypeRef Sized(ITypeRef type, Mono.Cecil.ICustomAttributeProvider provider, string? key)
+    {
+        var kind = TqTypeTranslator.KindOf(provider) ?? (key != null ? sizedOf?.Invoke(key) : null);
+        return kind is { } size ? TqTypeTranslator.Sized(type, size) : type;
+    }
+
     public DotnetField Field(FieldDefinition field, TypeReference declaring, IReadOnlyList<TqParameter>? typeParameters = null)
     {
         var type = remapper.Map(field.FieldType, declaring, null);
@@ -47,7 +55,7 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
 
         return new DotnetField(
             field.Name,
-            translator.Translate(type, TypeGenerics(typeParameters)),
+            Sized(translator.Translate(type, TypeGenerics(typeParameters)), field, field.FullName),
             reference,
             isStatic: field.IsStatic,
             isConstant: field.IsLiteral,
@@ -72,6 +80,8 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
             ? new StructTypeReference(CompilerStd.Types.NoReturn)
             : translator.TranslateReturn(reference.ReturnType, Generic);
 
+        if (returns is { }) returns = Sized(returns, method.MethodReturnType, method.FullName + "#return");
+
         if (returns is { } && method.MethodReturnType.HasCustomAttributes
             && method.MethodReturnType.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Diagnostics.CodeAnalysis.MaybeNullAttribute")
             && !CompilerStd.Types.IsNullable(returns, out _) && returns is not UnsupportedTypeRef)
@@ -90,7 +100,7 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
         return new DotnetMethod(
             method.Name,
             returns,
-            parameters.Select(p => translator.Translate(p.ParameterType, Generic)).ToArray(),
+            parameters.Select((p, index) => Sized(translator.Translate(p.ParameterType, Generic), method.Parameters[index], method.FullName + "#" + index)).ToArray(),
             reference,
             methodParameters,
             isExtension: method.IsStatic && method.HasCustomAttributes
@@ -104,8 +114,8 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
 
     public DotnetProperty Property(PropertyDefinition property, TypeReference declaring, IReadOnlyList<TqParameter>? typeParameters = null) => new(
         property.Name,
-        translator.Translate(remapper.Map(property.PropertyType, declaring, null), TypeGenerics(typeParameters)),
-        property.Parameters.Select(p => translator.Translate(remapper.Map(p.ParameterType, declaring, null), TypeGenerics(typeParameters))).ToArray(),
+        Sized(translator.Translate(remapper.Map(property.PropertyType, declaring, null), TypeGenerics(typeParameters)), property, property.FullName),
+        property.Parameters.Select(p => Sized(translator.Translate(remapper.Map(p.ParameterType, declaring, null), TypeGenerics(typeParameters)), p, null)).ToArray(),
         property.GetMethod is { } get && MemberVisibility.IsVisible(get) ? MethodReference(get, declaring) : null,
         property.SetMethod is { } set && MemberVisibility.IsVisible(set) ? MethodReference(set, declaring) : null,
         property.GetMethod is { } getDefinition && MemberVisibility.IsVisible(getDefinition) ? Method(getDefinition, declaring, typeParameters) : null,

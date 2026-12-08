@@ -10,8 +10,8 @@ public struct StringBuilder() : TextWriter
     [TqFunction, TqOverride] public void write(string text) => _sb.Append(text);
     [TqFunction, TqOverride] public void writeLine(string text) => _sb.AppendLine(text);
 
-    [TqFunction, TqOverride] public void write(int value) => _sb.Append(value);
-    [TqFunction, TqOverride] public void write(uint value) => _sb.Append(value);
+    [TqFunction, TqOverride] public void write([TqType(TqTypeKind.I32)] int value) => _sb.Append(value);
+    [TqFunction, TqOverride] public void write([TqType(TqTypeKind.U32)] uint value) => _sb.Append(value);
     [TqFunction, TqOverride] public void write(long value) => _sb.Append(value);
     [TqFunction, TqOverride] public void write(ulong value) => _sb.Append(value);
     

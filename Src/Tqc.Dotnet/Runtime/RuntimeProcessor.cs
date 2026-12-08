@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ModuleBuilder;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
@@ -73,6 +74,9 @@ public static class RuntimeProcessor
         private readonly List<(string Role, IMemberDefinition Member)> _roles = [];
         private readonly List<IMemberDefinition> _weak = [];
         private readonly List<MethodDefinition> _outResults = [];
+
+        /// <summary>The members that say, with `[TqType]`, which integer they have: their key (computed when the names are final) and the kind.</summary>
+        private readonly List<(Func<string> Key, int Kind)> _sized = [];
         private readonly List<string> _erasedNames = [];
 
         public RuntimeManifest Run()
@@ -207,6 +211,8 @@ public static class RuntimeProcessor
 
                 _outResults.Add(method);
             }
+
+            CollectSized();
 
             var repeated = _roles.GroupBy(role => role.Role).FirstOrDefault(group => group.Count() > 1);
             if (repeated != null)
@@ -733,6 +739,34 @@ public static class RuntimeProcessor
             }
         }
 
+        private void CollectSized()
+        {
+            const string attribute = "Tq.TqTypeAttribute";
+
+            static int? KindOf(ICustomAttributeProvider provider) =>
+                Find(provider, attribute) is { ConstructorArguments: [{ Value: int kind }] } ? kind : null;
+
+            foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)))
+            {
+                foreach (var field in type.Fields)
+                    if (KindOf(field) is { } kind) _sized.Add((() => field.FullName, kind));
+
+                foreach (var property in type.Properties)
+                    if (KindOf(property) is { } kind) _sized.Add((() => property.FullName, kind));
+
+                foreach (var method in type.Methods)
+                {
+                    if (KindOf(method.MethodReturnType) is { } result) _sized.Add((() => method.FullName + "#return", result));
+
+                    for (var index = 0; index < method.Parameters.Count; index++)
+                    {
+                        var position = index;
+                        if (KindOf(method.Parameters[index]) is { } kind) _sized.Add((() => method.FullName + "#" + position, kind));
+                    }
+                }
+            }
+        }
+
         private void RemoveErased()
         {
             foreach (var type in _erased.Keys.ToList())
@@ -793,6 +827,7 @@ public static class RuntimeProcessor
 
             foreach (var (role, member) in _roles) manifest.Roles[role] = member.FullName;
             manifest.OutResults.AddRange(_outResults.Select(method => method.FullName).Order());
+            foreach (var (key, kind) in _sized) manifest.Sized[key()] = ((SizedInteger)kind).ToString();
             manifest.Weak.AddRange(_weak.Select(member => member.FullName).Order());
 
             foreach (var type in _module.GetTypes())

@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ModuleBuilder;
 using Mono.Cecil;
 using Tqc.Dotnet.ModuleBuilder;
 using Tqc.IR.ProgramMembers;
@@ -48,6 +49,6 @@ public static class RuntimeStd
         var assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(runtime.Assembly),
             new ReaderParameters { AssemblyResolver = resolver, InMemory = true });
 
-        return new DotnetModuleBuilder([assembly], new DotnetModuleFilter(Prefix, runtime.Manifest.IsHidden, runtime.Manifest.RoleOf("Slice"), runtime.Manifest.IsOutResult)).Build("Std");
+        return new DotnetModuleBuilder([assembly], new DotnetModuleFilter(Prefix, runtime.Manifest.IsHidden, runtime.Manifest.RoleOf("Slice"), runtime.Manifest.IsOutResult, runtime.Manifest.SizedOf)).Build("Std");
     }
 }

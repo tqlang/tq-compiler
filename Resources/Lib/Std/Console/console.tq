@@ -10,7 +10,7 @@ let _out = new StdoutWriter()
 let _err = new StderrWriter()
 @public let *TextWriter err = &_err
 
-@public func write(int value) => _out.write(value)
+@public func write(int value) => _out.write(value as i32)
 @public func write(i64 value) => _out.write(value)
 @public func write(u64 value) => _out.write(value)
 @public func write(i128 value) => _out.write(value as string)

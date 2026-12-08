@@ -18,6 +18,9 @@ public sealed record DotnetCharacterTypeRef() : Ref, ITypeRef;
 /// Único lugar que conhece o mapeamento tipo .NET -> ITypeRef do Tq.
 /// <paramref name="lookup"/> devolve o nó do builder para um tipo nomeado (ou null se não resolvível).
 /// </summary>
+/// <summary>`TqTypeKind` of `Tq.Runtime`, which this project does not reference: the numbers are the same.</summary>
+public enum SizedInteger { I32 = 0, U32 = 1 }
+
 sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, string? sliceType = null)
 {
     // Every primitive is a member of Std.Types, created by the compiler. Sizes are in bits.
@@ -56,6 +59,29 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, st
 
         // Decimal stays out: it remains a struct.
     };
+
+    /// <summary>
+    /// What `[TqType]` says about a member: the natural `int` or `uint` it is applied to is the `i32` or `u32`, also inside a reference, a slice
+    /// or a nullable. What is not a natural integer of that sign is left as it is.
+    /// </summary>
+    public static ITypeRef Sized(ITypeRef type, SizedInteger kind)
+    {
+        var signed = kind == SizedInteger.I32;
+        var natural = new StructTypeReference(Std.Natural(signed));
+
+        if (type.Equals(natural)) return new StructTypeReference(Std.IntegerOf(signed, 32));
+        if (CompilerStd.Types.IsRef(type, out var referred)) return CompilerStd.Types.RefOf(Sized(referred, kind));
+        if (CompilerStd.Types.IsNullable(type, out var value)) return CompilerStd.Types.NullableOf(Sized(value, kind));
+        if (type is SliceTypeRef slice) return new SliceTypeRef(Sized(slice.Element, kind));
+        return type;
+    }
+
+    /// <summary>The kind of a `[TqType]` of a member, if it has one. Read by name: the attribute is of `Tq.Runtime`, which the module does not reference.</summary>
+    public static SizedInteger? KindOf(Mono.Cecil.ICustomAttributeProvider? provider) =>
+        provider is { HasCustomAttributes: true }
+            && provider.CustomAttributes.FirstOrDefault(attribute => attribute.AttributeType.FullName == "Tq.TqTypeAttribute") is { ConstructorArguments: [{ Value: int kind }] }
+            ? (SizedInteger)kind
+            : null;
 
     /// <summary>Tipo de retorno: null significa void (a IR não tem referência para void).</summary>
     public ITypeRef? TranslateReturn(TypeReference type, Func<GenericParameter, ITypeRef?>? generics = null) =>

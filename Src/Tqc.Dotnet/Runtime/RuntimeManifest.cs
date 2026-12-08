@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ModuleBuilder;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -34,6 +35,14 @@ public sealed class RuntimeManifest
 
     /// <summary>The methods whose last `out` parameter is the result (`[TqReturnValue]`): in Tq it is a nullable returned by the method.</summary>
     public List<string> OutResults { get; set; } = [];
+
+    /// <summary>
+    /// What `[TqType]` said about a type of a signature (`i32`/`u32` for a `System.Int32`/`System.UInt32`): the attribute is gone from the assembly,
+    /// so it is here. The key is `Method#0` for a parameter, `Method#return` for the result, and the name of a field or a property.
+    /// </summary>
+    public Dictionary<string, string> Sized { get; set; } = [];
+
+    public SizedInteger? SizedOf(string id) => Sized.TryGetValue(id, out var kind) && Enum.TryParse<SizedInteger>(kind, out var size) ? size : null;
 
     private HashSet<string>? _weak, _hidden, _outResults;
 

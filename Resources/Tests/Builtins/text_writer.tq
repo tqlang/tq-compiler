@@ -11,7 +11,7 @@ from Std.Fmt import { StringBuilder }
 
     sb.write(a)
     sb.write(" ")
-    sb.write(b as u64)
+    sb.write(b)
     sb.write(" ")
     sb.write(c)
     sb.write(" ")

@@ -817,6 +817,13 @@ parte da std que depende de C#: `Std.Io`, `Std.Console`, `Std.Fs`, `Std.Memory`.
 (`RuntimeProcessor`, em `Tqc.Dotnet`) lê a dll, apaga o que é só andaime, resolve nomes e papéis e guarda o resultado num cache
 (`.tq-cache/inc/runtime`); só membros com atributo são visíveis ao Tq, e eles são mesclados na `Std` pelas regras de `@linkage`.
 
+**`int`/`i32` e `uint`/`u32` em C#:** `System.Int32` e `System.UInt32` chegam ao Tq como os naturais `int` e `uint`. Para dizer que um parâmetro, retorno,
+campo ou propriedade é de tamanho fixo, use `[TqType(TqTypeKind.I32)]` ou `[TqType(TqTypeKind.U32)]` (`Attributes.members.cs`). Só o *leitor* usa o atributo:
+nenhum módulo .NET que o Tq gera o carrega. Nos tipos do `Tq.Runtime` o `RuntimeProcessor` apaga o atributo, então ele o guarda antes no
+`RuntimeManifest.Sized` (chave `Metodo#0` para o parâmetro, `Metodo#return` para o retorno, ou o nome do campo/propriedade); numa dll de terceiros o leitor lê
+o atributo direto. Aplicado a um tipo que não é `Int32`/`UInt32`, o atributo é ignorado em silêncio. O `TextWriter.write(int)` e `write(uint)` agora são
+`i32` e `u32`, e `Console.write(int)` (natural) chama `write(value as i32)`.
+
 Os operadores sem instrução são métodos genéricos de `Tq.Ops` (generic math, `IBinaryInteger<T>`), escritos em C#. O backend só
 emite `a`, `b` e um `call` para `Name<T>`. A potência é por quadrados sucessivos (sem alocação e exata: `Math.Pow` é `double`, só
 tem 53 bits). Floats têm `**`, `/_` e `/^` (`Math.Pow`, `Math.Floor`, `Math.Ceiling`); saturar ou dar a volta num float é erro.

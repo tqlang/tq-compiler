@@ -69,3 +69,24 @@ public class TqFunctionAttribute(string? name = null) : TqMetaAttribute
 {
     public string? Name => name;
 }
+
+
+/// <summary>
+/// The size of an integer of the signature of a .NET member. `int` and `uint` of C# are the `int` and `uint` of Tq (the natural size),
+/// and with this attribute they are the `i32` and `u32` (the same size, but another type, which converts with `as`).
+/// </summary>
+[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.ReturnValue | AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class TqTypeAttribute(TqTypeKind kind) : TqMetaAttribute
+{
+    public TqTypeKind Kind => kind;
+}
+
+/// <summary>What a `System.Int32` or `System.UInt32` is in Tq, when it is not the natural one: where it is a `ref`, an array or a nullable, too.</summary>
+public enum TqTypeKind
+{
+    /// <summary>`i32`: a `System.Int32`.</summary>
+    I32 = 0,
+
+    /// <summary>`u32`: a `System.UInt32`.</summary>
+    U32 = 1,
+}
