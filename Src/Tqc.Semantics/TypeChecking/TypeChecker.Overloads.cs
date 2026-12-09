@@ -509,7 +509,15 @@ internal sealed partial class TypeChecker
         _ => TypeExpressions.Of(type, location),
     };
 
-    private static Overload ToOverload(TqFunction function)
+    /// <summary>
+    /// The overload of each function, made once: a call looks at every function of the group, and the signature of each (the types of its
+    /// parameters) was worked out again at every call. A function never changes its signature while the code is checked.
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IFunction, Overload> OverloadCache = new();
+
+    private static Overload ToOverload(TqFunction function) => OverloadCache.GetValue(function, _ => CreateOverload(function));
+
+    private static Overload CreateOverload(TqFunction function)
     {
         var parameters = function.Parameters;
         return new Overload(
@@ -527,13 +535,17 @@ internal sealed partial class TypeChecker
     /// </summary>
     private static bool IsCallable(DotnetMethod method) => !method.ParameterTypes.Any(type => type is UnsupportedTypeRef);
 
-    private static Overload ToOverload(IntrinsicMethod method)
+    private static Overload ToOverload(IntrinsicMethod method) => OverloadCache.GetValue(method, _ => CreateOverload(method));
+
+    private static Overload CreateOverload(IntrinsicMethod method)
     {
         var signature = FunctionSignature.Of(method)!;
         return new Overload(method, signature.Parameters, [..signature.Parameters.Select(_ => (IrExpression?)null)], signature.Parameters.Count, signature.Return);
     }
 
-    private static Overload ToOverload(DotnetMethod method)
+    private static Overload ToOverload(DotnetMethod method) => OverloadCache.GetValue(method, _ => CreateOverload(method));
+
+    private static Overload CreateOverload(DotnetMethod method)
     {
         var parameterTypes = FunctionSignature.Of(method)!.Parameters;
 

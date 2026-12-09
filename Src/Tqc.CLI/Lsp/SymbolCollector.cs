@@ -20,6 +20,12 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
     private readonly Dictionary<(string File, int Line, int Column), DeclaredSymbol> _byStart = [];
     private readonly Dictionary<string, string[]> _lines = [];
 
+    /// <summary>Where the use that starts at a range is in the list of its file, to replace it without looking at all the others.</summary>
+    private readonly Dictionary<(string File, LspRange Range), int> _useIndex = [];
+
+    /// <summary>What a replaced use leaves in its place until the list is closed up.</summary>
+    private static readonly UseSite Replaced = new(default!, [], null);
+
     /// <summary>The index of each file (by full path) of the modules, with the uses that `recorder` has.</summary>
     public Dictionary<string, FileIndex> Collect(IEnumerable<SyntaxNamespaceContainer> roots, ReferenceRecorder recorder)
     {
@@ -35,6 +41,7 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             if (_byStart.TryGetValue(key, out var declared)) declared.Type = type;
 
         foreach (var (location, reference) in recorder.References) AddUse(location, reference);
+        foreach (var file in _files.Values) file.Uses.RemoveAll(use => ReferenceEquals(use, Replaced));
 
         foreach (var ((path, line, column), parameter) in recorder.ArgumentNames)
         {
@@ -227,7 +234,9 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
 
         // The binder finds the name of a function by its group; the type checker comes later and records the overload that was chosen
         // for the same name: that is the one to say.
-        file.Uses.RemoveAll(use => use.Range == range);
+        var key = (file.File, range);
+        if (_useIndex.TryGetValue(key, out var previous)) file.Uses[previous] = Replaced;
+        _useIndex[key] = file.Uses.Count;
         file.Uses.Add(new UseSite(range, [.. targets], text));
     }
 
