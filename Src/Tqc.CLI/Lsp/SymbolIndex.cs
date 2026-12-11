@@ -25,7 +25,21 @@ internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header
     public bool TypeInferred { get; init; }
 
     /// <summary>What the editor shows for it: a variable or constant says its type, and the rest, the declaration as it is written.</summary>
-    public string Description => Type is { } type ? $"({(IsConst ? "constant" : "variable")}) {type} {name}" : header;
+    public string Description
+    {
+        get
+        {
+            var body = Type is { } type ? $"({(IsConst ? "constant" : "variable")}) {type} {name}" : header;
+            // Protection stays inline (`@public func f()`); each of the others goes in a line above.
+            var inline = string.Concat(Attributes.Where(a => a.Protection).Select(a => a.Text + " "));
+            var above = string.Concat(Attributes.Where(a => !a.Protection).Select(a => a.Text + "\n"));
+            return above + inline + body;
+        }
+    }
+    /// <summary>The declaration in a single line, with all of its attributes: what the outline shows next to the name.</summary>
+    public string Signature => string.Concat(Attributes.Select(a => a.Text + " ")) + header;
+    /// <summary>The attributes written before the declaration, in the order of the source.</summary>
+    public List<(string Text, bool Protection)> Attributes { get; } = [];
     /// <summary>The outline lists the declarations of the file and of its types; not the variables and the parameters.</summary>
     public bool InOutline { get; init; } = true;
 }

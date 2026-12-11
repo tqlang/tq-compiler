@@ -68,10 +68,19 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
 
     // ---- Declarations
 
+    private static readonly HashSet<string> ProtectionAttributes =
+        ["public", "internal", "private", "allowAccessTo", "allowAcessTo", "denyAccessTo", "denyAcessTo"];
+    private readonly List<(string Text, bool Protection)> _pendingAttributes = [];
+
     private void Walk(SyntaxNode node, FileIndex file, DeclaredSymbol? parent, DeclaredSymbol? function)
     {
         switch (node)
         {
+            // An attribute is a node of its own before the declaration it is of.
+            case AttributeNode attribute:
+                _pendingAttributes.Add((Header(file.File, attribute.Span, attribute.Span), ProtectionAttributes.Contains(attribute.Identifier.Value)));
+            return;
+
             case StructDeclarationNode @struct:
             {
                 var symbol = Declare(file, @struct, @struct.Name.Token.Span, @struct.Name.Value, SymbolKind.Struct, parent,
@@ -173,6 +182,12 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
             IsConst = isConst,
             TypeInferred = inferred,
         };
+
+        if (outline)
+        {
+            symbol.Attributes.AddRange(_pendingAttributes);
+            _pendingAttributes.Clear();
+        }
 
         file.Declarations.Add(symbol);
         if (outline) (parent?.Children ?? file.Outline).Add(symbol);

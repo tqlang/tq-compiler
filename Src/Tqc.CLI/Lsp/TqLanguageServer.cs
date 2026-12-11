@@ -240,7 +240,7 @@ internal sealed class TqLanguageServer : LanguageServer
     private static DocumentSymbol ToDocumentSymbol(DeclaredSymbol symbol) =>
         new(symbol.Name, symbol.Kind, symbol.Range, symbol.NameRange)
         {
-            Detail = symbol.Header,
+            Detail = symbol.Signature,
             Children = symbol.Children.Count == 0 ? null : [.. symbol.Children.Select(ToDocumentSymbol)],
         };
 
