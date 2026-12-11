@@ -45,7 +45,7 @@ internal sealed class DeclaredSymbol(string name, SymbolKind kind, string header
 }
 
 /// <summary>The use of a name: where it is, and what it leads to. `Text` is what to say about it when there is no declaration in the source (a .NET member, a namespace).</summary>
-internal sealed record UseSite(LspRange Range, DeclaredSymbol[] Targets, string? Text);
+internal sealed record UseSite(LspRange Range, DeclaredSymbol[] Targets, string? Text, string? Constructor = null);
 
 /// <summary>What the editor asks about a file: its outline, the declarations and the uses of names, by position.</summary>
 internal sealed class FileIndex(string file)

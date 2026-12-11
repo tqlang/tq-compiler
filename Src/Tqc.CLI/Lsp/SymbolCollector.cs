@@ -40,8 +40,18 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
         foreach (var (key, type) in recorder.DeclaredTypes)
             if (_byStart.TryGetValue(key, out var declared)) declared.Type = type;
 
+        _signatures = recorder.Signatures;
         foreach (var (location, reference) in recorder.References) AddUse(location, reference);
         foreach (var file in _files.Values) file.Uses.RemoveAll(use => ReferenceEquals(use, Replaced));
+
+        // A `new` says the constructor it chose on the name of the type.
+        foreach (var ((path, line, column), constructor) in recorder.Constructors)
+        {
+            if (!_files.TryGetValue(path, out var file)) continue;
+            var at = file.Uses.FindIndex(use => use.Range.Start.Line == line && use.Range.Start.Character >= column
+                && (use.Targets.Any(target => target.Kind is SymbolKind.Struct or SymbolKind.Enum) || use.Text?.StartsWith("(struct)") == true));
+            if (at >= 0) file.Uses[at] = file.Uses[at] with { Constructor = constructor };
+        }
 
         foreach (var ((path, line, column), parameter) in recorder.ArgumentNames)
         {
@@ -70,6 +80,7 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
 
     private static readonly HashSet<string> ProtectionAttributes =
         ["public", "internal", "private", "allowAccessTo", "allowAcessTo", "denyAccessTo", "denyAcessTo"];
+    private IReadOnlyDictionary<(string File, int Line, int Column), string> _signatures = new Dictionary<(string, int, int), string>();
     private readonly List<(string Text, bool Protection)> _pendingAttributes = [];
 
     private void Walk(SyntaxNode node, FileIndex file, DeclaredSymbol? parent, DeclaredSymbol? function)
@@ -245,6 +256,8 @@ internal sealed class SymbolCollector(Func<string, string> readFile)
         {
             if (SemanticTokenCollector.Classify(reference) is not { } kind) return;
             text = $"({SemanticTokenCollector.TokenTypes[kind]}) {reference}";
+            // A .NET method says its parameters and what it returns, when a call chose it.
+            if (reference is FunctionTypeReference && _signatures.TryGetValue((file.File, span.LineStart, span.ColStart), out var signature)) text = signature;
         }
 
         // The binder finds the name of a function by its group; the type checker comes later and records the overload that was chosen

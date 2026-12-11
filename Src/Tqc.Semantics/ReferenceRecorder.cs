@@ -25,6 +25,27 @@ public sealed class ReferenceRecorder
     /// <summary>The name of the parameter that each argument of a call or of a `new` is passed to, by where the argument starts (the file, as a full path, and the line and column).</summary>
     public Dictionary<(string File, int Line, int Column), string> ArgumentNames { get; } = [];
 
+    /// <summary>
+    /// How to write a function that has no declaration in the source (a .NET method, an intrinsic), by where its name starts (the file, as a
+    /// full path, and the line and column). Only the ones that were chosen by a call.
+    /// </summary>
+    public Dictionary<(string File, int Line, int Column), string> Signatures { get; } = [];
+
+    /// <summary>The constructor that a `new` chose, written as `constructor(i32 value)`, by where the name of the type starts.</summary>
+    public Dictionary<(string File, int Line, int Column), string> Constructors { get; } = [];
+
+    internal static void RecordSignature(SourceLocation name, string signature)
+    {
+        if (Current == null || string.IsNullOrEmpty(name.filePath)) return;
+        Current.Signatures[(Path.GetFullPath(name.filePath), name.span.LineStart, name.span.ColStart)] = signature;
+    }
+
+    internal static void RecordConstructor(SourceLocation type, string signature)
+    {
+        if (Current == null || string.IsNullOrEmpty(type.filePath)) return;
+        Current.Constructors[(Path.GetFullPath(type.filePath), type.span.LineStart, type.span.ColStart)] = signature;
+    }
+
     internal static void RecordArgumentName(SourceLocation argument, string parameter)
     {
         if (Current == null || string.IsNullOrEmpty(argument.filePath)) return;

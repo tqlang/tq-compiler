@@ -98,7 +98,9 @@ internal sealed partial class TypeChecker
     /// <summary>The name of a call, now the overload that was chosen: what the editor shows for it, instead of all of them.</summary>
     private static IrReference RecordedReference(SourceLocation location, FunctionTypeReference function)
     {
-        ReferenceRecorder.Record(NameOf(location, function), function);
+        var name = NameOf(location, function);
+        ReferenceRecorder.Record(name, function);
+        RecordSignature(name, function.Function);
         return new IrReference(location, function);
     }
 
@@ -115,9 +117,42 @@ internal sealed partial class TypeChecker
             : location;
     }
 
+    /// <summary>What the editor says of a function that is not written in the source: `(method) static name(string value) i32`.</summary>
+    private static void RecordSignature(SourceLocation name, IFunction function)
+    {
+        if (ReferenceRecorder.Current == null || function is TqFunction || DescribeFunction(function) is not { } text) return;
+        ReferenceRecorder.RecordSignature(name, text);
+    }
+
+    private static string? DescribeFunction(IFunction function)
+    {
+        var signature = FunctionSignature.Of(function);
+        if (signature == null) return null;
+
+        IReadOnlyList<string> names = function switch
+        {
+            TqFunction tq => [..tq.Parameters.Select(parameter => parameter.Name)],
+            DotnetMethod dotnet => [..dotnet.TypeParameters.Select(parameter => parameter.Name), ..dotnet.Reference.Parameters.Select(parameter => parameter.Name)],
+            _ => [],
+        };
+
+        var parameters = string.Join(", ", signature.Parameters.Select((type, i) =>
+            i < names.Count && names[i].Length > 0 ? $"{TypeFormatter.Format(type)} {names[i]}" : TypeFormatter.Format(type)));
+        var name = function is DotnetMethod { IsConstructor: true } or TqConstructor ? "constructor" : function.Name;
+        var isConstructor = function is DotnetMethod { IsConstructor: true } or TqConstructor;
+        var kind = isConstructor ? "" : function is IMethod ? "(method) " : "(function) ";
+        var returns = function is DotnetMethod { IsConstructor: true } or TqConstructor || signature.Return == null || IsVoid(signature.Return)
+            ? "" : " " + TypeFormatter.Format(signature.Return);
+        var modifier = function is DotnetMethod { IsStatic: true, IsConstructor: false } ? "static " : "";
+        return $"{kind}{modifier}{name}({parameters}){returns}";
+    }
+
+    private static bool IsVoid(ITypeRef type) => TypeFormatter.Format(type) == "void";
+
     private static IrAccess RecordedAccess(IrAccess access, FunctionTypeReference function)
     {
         ReferenceRecorder.Record(access.access.Location, function);
+        RecordSignature(access.access.Location, function.Function);
         return access with { access = new IrReference(access.access.Location, function) };
     }
 
@@ -173,6 +208,8 @@ internal sealed partial class TypeChecker
         if (winner == null) return null;
 
         RecordArgumentNames(winner.Overload.Function, arguments);
+        if (ReferenceRecorder.Current != null && DescribeFunction(winner.Overload.Function) is { } description)
+            ReferenceRecorder.RecordConstructor(creation.Type!.Location, description);
         return creation with
         {
             Constructor = winner.Overload.Function,

@@ -149,7 +149,11 @@ internal sealed class TqLanguageServer : LanguageServer
         if (IndexOf(await SettledPathAsync(document)) is not { } file) return null;
 
         if (file.UseAt(position) is { } use)
-            return new Hover(Markdown(use.Targets.Length > 0 ? DescribeTargets(use.Targets) : $"```\n{use.Text}\n```")) { Range = use.Range };
+        {
+            var text = use.Targets.Length > 0 ? DescribeTargets(use.Targets) : $"```tq\n{use.Text}\n```";
+            if (use.Constructor != null) text += $"\n\n```tq\n{use.Constructor}\n```";
+            return new Hover(Markdown(text)) { Range = use.Range };
+        }
 
         if (file.DeclarationAt(position) is { } declaration)
             return new Hover(Markdown(DescribeTargets([declaration]))) { Range = declaration.NameRange };
