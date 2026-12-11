@@ -98,8 +98,21 @@ internal sealed partial class TypeChecker
     /// <summary>The name of a call, now the overload that was chosen: what the editor shows for it, instead of all of them.</summary>
     private static IrReference RecordedReference(SourceLocation location, FunctionTypeReference function)
     {
-        ReferenceRecorder.Record(location, function);
+        ReferenceRecorder.Record(NameOf(location, function), function);
         return new IrReference(location, function);
+    }
+
+    /// <summary>
+    /// The place of the name alone. A call through a namespace (`Test.assert(..)`) has the whole `Test.assert` as its callee, but what the
+    /// binder recorded for the group is the name: the choice must be recorded at the same place to replace it.
+    /// </summary>
+    private static SourceLocation NameOf(SourceLocation location, FunctionTypeReference function)
+    {
+        var span = location.span;
+        var length = function.Function.Name.Length;
+        return span.LineStart == span.LineEnd && length > 0 && span.ColEnd - span.ColStart > length
+            ? location with { span = span with { ColStart = span.ColEnd - length } }
+            : location;
     }
 
     private static IrAccess RecordedAccess(IrAccess access, FunctionTypeReference function)
