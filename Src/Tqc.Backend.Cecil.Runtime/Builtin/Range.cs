@@ -6,12 +6,29 @@ using System.Numerics;
 namespace Tq.Builtin;
 
 /// <summary>
+/// What a function of the runtime that takes a range of any integer type needs of it (`Std.Types.String.slice`): the bounds, as a number that
+/// holds them all.
+/// </summary>
+public interface IRangeBounds
+{
+    Int128 First { get; }
+    Int128 Last { get; }
+    bool HasEnd { get; }
+    int Step { get; }
+}
+
+/// <summary>
 /// What `start..end:step` is: `Start`, then `Step` more each time, while `End` is not reached (it is not part of the
 /// range). A negative step goes down. Without an end it goes on up to the last value that `T` has in its direction.
 /// </summary>
 [TqRole(TqRoleKind.Range)]
-public readonly struct Range<T> : IEnumerable<T> where T : IBinaryInteger<T>, IMinMaxValue<T>
+public readonly struct Range<T> : IEnumerable<T>, IRangeBounds where T : IBinaryInteger<T>, IMinMaxValue<T>
 {
+    Int128 IRangeBounds.First => Int128.CreateChecked(Start);
+    Int128 IRangeBounds.Last => Int128.CreateChecked(End);
+    bool IRangeBounds.HasEnd => HasEnd;
+    int IRangeBounds.Step => Step;
+
     public readonly T Start;
 
     /// <summary>The end, if <see cref="HasEnd"/>.</summary>

@@ -1,31 +1,35 @@
 using System;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Tq.Builtin;
 
 namespace Tq.Std.Types;
 
 /// <summary>
-/// What a string is to Tq: a sequence of Unicode codepoints (<c>char</c>), not of the UTF-16 units .NET stores it in. The string itself is a
-/// `System.String`; this class gives the operations that Tq has on it (`s.len`, `s[i]`, `s[begin..end]`), all counted in codepoints.
-/// It is where `Std.Types.String` is, and the compiler finds it by its role.
+/// The functions of `string`, which is where `Std.Types.String` is, as for `char`: the ones of the type are called on it (`string.x(..)`) and
+/// the ones of a value are extension methods (`text.len`, `text[i]`, `text[begin..end]`). A string is a sequence of Unicode codepoints
+/// (<c>char</c>), not of the UTF-16 units that .NET stores it in, so all of them count in codepoints. It is merged into the `string` that the
+/// compiler declares (see StdMerger).
 /// </summary>
-[TqRole(TqRoleKind.Strings)]
+[TqNamespace("String")]
 public static class String
 {
     /// <summary>The `end` of a slice with no end (`text[2..*]`): up to the last codepoint.</summary>
     public const int ToEnd = int.MaxValue;
 
-    /// <summary>The number of codepoints of the string (`s.len`).</summary>
-    public static int RuneCount(string text)
+    /// <summary>The number of codepoints of the string: `text.len`.</summary>
+    [TqFunction, TqGetter]
+    public static int len(this string text)
     {
         var count = 0;
         foreach (var _ in text.EnumerateRunes()) count++;
         return count;
     }
 
-    /// <summary>The codepoint at the position (counted in codepoints). A position out of the string is an error.</summary>
-    public static Rune RuneAt(string text, int index)
+    /// <summary>The codepoint at the position (counted in codepoints): `text[index]`. A position out of the string is an error.</summary>
+    [TqFunction, TqIndexer]
+    public static Rune runeAt(this string text, int index)
     {
         if (index < 0) throw new IndexOutOfRangeException($"The index {index} is out of the string");
 
@@ -41,10 +45,10 @@ public static class String
 
     /// <summary>
     /// `text[begin..end]`: the codepoints from `begin` up to, but without, `end` (<see cref="ToEnd"/> goes up to the last one). It is the
-    /// one used for any range written between the brackets.
+    /// one used for any range that is written between the brackets.
     /// </summary>
-    [TqSliceOverload]
-    public static string Slice(string text, int begin, int end)
+    [TqFunction, TqSliceOverload]
+    public static string slice(this string text, int begin, int end)
     {
         if (begin < 0) throw new ArgumentOutOfRangeException(nameof(begin), $"The part starts at {begin}, before the string");
         if (end != ToEnd && end < begin) throw new ArgumentOutOfRangeException(nameof(end), $"The part ends at {end}, before it starts at {begin}");
@@ -73,14 +77,17 @@ public static class String
         return text.Substring(from, to - from);
     }
 
-    /// <summary>`text[range]` where the range is a value, not written between the brackets: what it has can only be seen when running.</summary>
-    [TqSliceOverload]
-    public static string Slice<TIndex>(string text, Range<TIndex> range) where TIndex : IBinaryInteger<TIndex>, IMinMaxValue<TIndex>
+    /// <summary>
+    /// `text[range]` where the range is a value, not written between the brackets: what it has can only be seen when running. `TRange` is the
+    /// type of the range (`Range(i32)`, `Range(u8)`...).
+    /// </summary>
+    [TqFunction, TqSliceOverload]
+    public static string slice<TRange>(this string text, TRange range) where TRange : IRangeBounds
     {
         if (range.Step != 1) throw new ArgumentException("A string is taken with a range without a step", nameof(range));
 
-        var begin = int.CreateChecked(range.Start);
-        var end = range.HasEnd ? int.CreateChecked(range.End) : ToEnd;
-        return Slice(text, begin, end);
+        var begin = int.CreateChecked(range.First);
+        var end = range.HasEnd ? int.CreateChecked(range.Last) : ToEnd;
+        return slice(text, begin, end);
     }
 }

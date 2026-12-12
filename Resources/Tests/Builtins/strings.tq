@@ -94,4 +94,20 @@ from Std.Types import { Range }
         let Range(u8) tail = 7..*
         Test.assert(text[tail], " mundo")
     }
+
+    Test.newTestUnit("Builtins - strings - the functions are extension methods and functions of the type")
+    {
+        let string text = "héllo 😀"
+        Test.assert(text.len as i32, 7)
+        Test.assert(string.len(text) as i32, 7)
+        Test.assert(text.runeAt(1) as string, "é")
+        Test.assert(string.runeAt(text, 6) as string, "😀")
+        Test.assert(text.slice(1, 3), "él")
+        Test.assert(string.slice(text, 6, 7), "😀")
+
+        # Any integer is a position, as for an array.
+        let u8 position = 1
+        Test.assert(text[position] as string, "é")
+        Test.assert(text[position..position + 2], "él")
+    }
 }

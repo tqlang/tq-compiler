@@ -72,12 +72,20 @@ public class TqFunctionAttribute(string? name = null) : TqMetaAttribute
 
 
 /// <summary>
-/// The method is how `value[begin..end]` takes a part of the value whose type hosts it (the string: see `Tq.Std.Types.String`). Which one is
-/// called depends on the signature: a method of two `int` (`begin`, `end`) is used for any range that is written between the brackets,
-/// and a method of a `Range&lt;T&gt;` only for a range that is a value, which cannot be checked while compiling.
+/// The extension method is how `value[begin..end]` takes a part of the value whose type hosts it (the string: see `Tq.Std.Types.String`).
+/// Which one is called depends on the signature: a method of two `int` (`begin`, `end`) is used for any range that is written between the
+/// brackets, and a method of a `Range&lt;T&gt;` only for a range that is a value, which cannot be checked while compiling.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class TqSliceOverloadAttribute : TqMetaAttribute;
+
+/// <summary>The extension method is what `value.name` is, written without parentheses, for the type that hosts it (`text.len`).</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class TqGetterAttribute : TqMetaAttribute;
+
+/// <summary>The extension method is what `value[index]` is, for the type that hosts it (`text[3]`): the element at the position.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class TqIndexerAttribute : TqMetaAttribute;
 
 /// <summary>
 /// The size of an integer of the signature of a .NET member. `int` and `uint` of C# are the `int` and `uint` of Tq (the natural size),

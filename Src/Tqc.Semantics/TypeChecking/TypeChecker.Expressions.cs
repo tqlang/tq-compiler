@@ -605,7 +605,7 @@ internal sealed partial class TypeChecker
         if (name.Value == "len" && ConversionRules.IsStruct(TypeOf(baseExpr), CompilerStd.Types.String))
         {
             if (asTarget) Error("The length of a string cannot be assigned", access.access.Location);
-            return (visited, new StructTypeReference(CompilerStd.Types.Natural(true)));
+            return HostedCall(TypeOf(baseExpr), MethodRole.Getter, baseExpr, [], [], access.Location) ?? (visited, new StructTypeReference(CompilerStd.Types.Natural(true)));
         }
 
         // `u8.max` and `i32.min`: the bounds of an integer type. They are constants of that type (not literals: they

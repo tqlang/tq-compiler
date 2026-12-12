@@ -29,6 +29,18 @@ internal static class StdMerger
     // The members that link weakly and carry no attribute (the ones that come from the runtime), by their path.
     [ThreadStatic] private static ISet<string> _weakPaths = new HashSet<string>();
 
+    /// <summary>
+    /// What the runtime declares for a type of the compiler: the functions are called on the type (`char.isDigit(c)`), and the extension methods
+    /// are also methods of the values of the type (`text.runeAt(1)`), as the ones of .NET are of the type they extend.
+    /// </summary>
+    private static IMember ForValuesOfTheType(IMember member) => member is Tqc.Dotnet.ProgramMembers.DotnetMethodGroup group
+        ? new Tqc.Dotnet.ProgramMembers.DotnetMethodGroup(group.Name)
+        {
+            Methods = group.Methods,
+            Extensions = [..group.Methods.Where(method => method.IsExtension)],
+        }
+        : member;
+
     private static INamespace MergeNamespaces(
         INamespace compiler, INamespace user, string path, DiagnosticBag diagnostics)
     {
@@ -52,7 +64,7 @@ internal static class StdMerger
             // What the runtime declares in a namespace that is the name of a type of the compiler (`Std.Types.Char`) is a function of that type.
             if (existing is PrimitiveStruct primitive && member is INamespace hosted)
             {
-                primitive.Hosted = [..hosted.GetAllMembers()];
+                primitive.Hosted = [..hosted.GetAllMembers().Select(ForValuesOfTheType)];
                 continue;
             }
 

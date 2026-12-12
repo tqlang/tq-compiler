@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ProgramMembers;
 using Tqc.Dotnet.ModuleBuilder;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -48,6 +49,8 @@ public static class RuntimeProcessor
     private const string ReturnValue = "Tq.TqReturnValueAttribute";
     private const string Inline = "Tq.TqInlineAttribute";
     private const string SliceOverload = "Tq.TqSliceOverloadAttribute";
+    private const string Getter = "Tq.TqGetterAttribute";
+    private const string Indexer = "Tq.TqIndexerAttribute";
     private const string Namespace = "Tq.TqNamespaceAttribute";
     private const string Struct = "Tq.TqStructAttribute";
     private const string Typedef = "Tq.TqTypedefAttribute";
@@ -74,7 +77,7 @@ public static class RuntimeProcessor
 
         private readonly List<(string Role, IMemberDefinition Member)> _roles = [];
         private readonly List<IMemberDefinition> _weak = [];
-        private readonly List<IMemberDefinition> _sliceOverloads = [];
+        private readonly List<(IMemberDefinition Member, MethodRole Role)> _operators = [];
         private readonly List<MethodDefinition> _outResults = [];
 
         /// <summary>The members that say, with `[TqType]`, which integer they have: their key (computed when the names are final) and the kind.</summary>
@@ -193,7 +196,9 @@ public static class RuntimeProcessor
                     if (Find((ICustomAttributeProvider)member, Role) is { } role)
                         _roles.Add((EnumName(role.ConstructorArguments[0]), member));
 
-                    if (Find((ICustomAttributeProvider)member, SliceOverload) != null) _sliceOverloads.Add(member);
+                    if (Find((ICustomAttributeProvider)member, SliceOverload) != null) _operators.Add((member, MethodRole.Slice));
+                    if (Find((ICustomAttributeProvider)member, Getter) != null) _operators.Add((member, MethodRole.Getter));
+                    if (Find((ICustomAttributeProvider)member, Indexer) != null) _operators.Add((member, MethodRole.Indexer));
 
                     // The default of the attribute is strong, which the manifest does not list.
                     if (Find((ICustomAttributeProvider)member, Linkage) is { } linkage
@@ -833,7 +838,7 @@ public static class RuntimeProcessor
             manifest.OutResults.AddRange(_outResults.Select(method => method.FullName).Order());
             foreach (var (key, kind) in _sized) manifest.Sized[key()] = ((SizedInteger)kind).ToString();
             manifest.Weak.AddRange(_weak.Select(member => member.FullName).Order());
-            manifest.SliceOverloads.AddRange(_sliceOverloads.Select(member => member.FullName).Order());
+            foreach (var (member, role) in _operators) manifest.Operators[member.FullName] = role.ToString();
 
             foreach (var type in _module.GetTypes())
             {

@@ -5,6 +5,9 @@ using Tqc.IR.References;
 
 namespace Tqc.Dotnet.ProgramMembers;
 
+/// <summary>What a method of the runtime that extends a type is for: the operators that the language writes on the value of that type.</summary>
+public enum MethodRole { None, Getter, Indexer, Slice }
+
 public class DotnetMethod(
     string name, ITypeRef? returnType, IReadOnlyList<ITypeRef> parameterTypes, MethodReference reference,
     IReadOnlyList<TqParameter>? typeParameters = null, bool isExtension = false)
@@ -29,6 +32,9 @@ public class DotnetMethod(
     /// the parameter is not there and the result is a nullable (`bool TryGet(key, out value)` is `get(key) ?value`).
     /// </summary>
     public bool ResultThroughOut { get; init; }
+
+    /// <summary>What the method is for the operators of the language, when the runtime says it is (`text.len`, `text[i]`, `text[a..b]`).</summary>
+    public MethodRole Role { get; init; }
     public bool IsStatic => !reference.HasThis;
     public bool IsConstructor => name == ".ctor";
 

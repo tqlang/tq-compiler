@@ -1,3 +1,4 @@
+using Tqc.Dotnet.ProgramMembers;
 using Tqc.Dotnet.ModuleBuilder;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,8 +15,13 @@ public sealed class RuntimeManifest
     /// <summary>The role (`Tq.TqRoleKind`) of a type or a method, by the name of the member.</summary>
     public Dictionary<string, string> Roles { get; set; } = [];
 
-    /// <summary>The methods that `value[begin..end]` calls (`[TqSliceOverload]`), by the name of the member.</summary>
-    public List<string> SliceOverloads { get; set; } = [];
+    /// <summary>
+    /// What the extension methods of a hosted type are for the operators of the language (`[TqGetter]`, `[TqIndexer]`, `[TqSliceOverload]`):
+    /// `Getter`, `Indexer` or `Slice`, by the name of the method.
+    /// </summary>
+    public Dictionary<string, string> Operators { get; set; } = [];
+
+    public MethodRole OperatorOf(string id) => Operators.TryGetValue(id, out var role) && Enum.TryParse<MethodRole>(role, out var parsed) ? parsed : MethodRole.None;
 
     /// <summary>The members with weak linkage; any other one links strongly.</summary>
     public List<string> Weak { get; set; } = [];

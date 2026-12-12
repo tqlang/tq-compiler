@@ -26,7 +26,7 @@ internal static class MemberVisibility
 /// Cria os membros. As referências do Cecil são relativas ao <c>declaring</c> (a Reference do tipo dono,
 /// já no escopo do assembly que exporta) e usam tipos remapeados; os tipos Tq saem do tradutor.
 /// </summary>
-sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator, Func<string, bool>? isOutResult = null, Func<string, SizedInteger?>? sizedOf = null)
+sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeTranslator translator, Func<string, bool>? isOutResult = null, Func<string, SizedInteger?>? sizedOf = null, Func<string, MethodRole>? operatorOf = null)
 
 {
     /// <summary>The generic parameters as parameters of the type `type`, which is what they are in Tq.</summary>
@@ -109,6 +109,7 @@ sealed internal class MemberReferenceFactory(SignatureRemapper remapper, TqTypeT
             // From the definition that is at hand: an assembly that is only in memory (the runtime) cannot be opened again to ask.
             Traits = new MethodTraits(method.IsAbstract, method.IsVirtual && !method.IsFinal, DotnetMetadata.IsReadOnly(method)),
             ResultThroughOut = throughOut,
+            Role = operatorOf?.Invoke(method.FullName) ?? MethodRole.None,
         };
     }
 

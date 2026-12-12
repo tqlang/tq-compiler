@@ -35,15 +35,6 @@ internal sealed class TqRuntimeAssembly
     /// <summary>`Tq.Range&lt;T&gt;`: what `Range(T)` is.</summary>
     public TypeDefinition Range { get; }
 
-    /// <summary>`Tq.Std.Types.String`: a string seen as codepoints (`s[i]`, the length, `s[begin..end]`).</summary>
-    public TypeDefinition Strings { get; }
-
-    /// <summary>The `[TqSliceOverload]` of the strings that takes `begin` and `end`: what any range written between the brackets uses.</summary>
-    public MethodDefinition StringSliceByPositions { get; }
-
-    /// <summary>The `[TqSliceOverload]` of the strings that takes a `Range&lt;T&gt;`: what a range that is a value uses.</summary>
-    public MethodDefinition StringSliceByRange { get; }
-
     /// <summary>`Tq.UnsafeOps`: what `Std.Memory.Unsafe` needs more than instructions (`sliceFromPtr`, `alignOf`).</summary>
     public TypeDefinition Unsafe { get; }
 
@@ -75,15 +66,6 @@ internal sealed class TqRuntimeAssembly
         Slice      = RoleType(TqRoleName.Slice);
         Range      = RoleType(TqRoleName.Range);
         Ops        = RoleType(TqRoleName.Ops);
-        Strings    = RoleType(TqRoleName.Strings);
-
-        var slices = Manifest.SliceOverloads
-            .Select(name => Strings.Methods.FirstOrDefault(method => method.FullName == name))
-            .OfType<MethodDefinition>().ToList();
-        StringSliceByPositions = slices.FirstOrDefault(method => method.Parameters.Count == 3)
-            ?? throw new BackendError($"No '[TqSliceOverload]' of '{Strings.FullName}' takes the begin and the end");
-        StringSliceByRange = slices.FirstOrDefault(method => method.Parameters.Count == 2)
-            ?? throw new BackendError($"No '[TqSliceOverload]' of '{Strings.FullName}' takes a range");
 
         UnsafeAt = RoleMethod(TqRoleName.ElementAt);
         Unsafe = UnsafeAt.DeclaringType;
@@ -133,5 +115,5 @@ internal static class TqRoleName
     public const string Failable = nameof(Failable), FailableOf = nameof(FailableOf), Error = nameof(Error), Slice = nameof(Slice),
         Range = nameof(Range), Ops = nameof(Ops), Formatter = nameof(Formatter), FormatObject = nameof(FormatObject),
         FormatBool = nameof(FormatBool), FormatNullableBool = nameof(FormatNullableBool), FormatArray = nameof(FormatArray),
-        FormatValue = nameof(FormatValue), ElementAt = nameof(ElementAt), Strings = nameof(Strings);
+        FormatValue = nameof(FormatValue), ElementAt = nameof(ElementAt);
 }

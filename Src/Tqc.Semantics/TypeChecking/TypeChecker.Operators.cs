@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Tqc.Core;
 using Tqc.Dotnet.ProgramMembers;
 using Tqc.IR;
@@ -389,6 +390,72 @@ internal sealed partial class TypeChecker
     // ---- Indexers
 
     /// <summary>
+    /// `text[begin..end]`: a range that is written between the brackets is `begin` and `end` for the method of the two positions (what is missing is
+    /// the start of the string and `ToEnd`), where an error in them is told while compiling; only a range that is a value is given whole, since
+    /// what it has is not known until running.
+    /// </summary>
+    private (IrExpression, ITypeRef?) StringPart(IrIndex visited, IrExpression text, IrExpression range)
+    {
+        var location = visited.Location;
+
+        if (range is IrRange written)
+        {
+            if (written.Step is { } step)
+            {
+                Error("A string is taken with a range without a step: its codepoints are next to each other", step.Location);
+                return (visited, StringType());
+            }
+
+            var begin = written.From is { } from ? AsPosition(from) : Visit(new IrComptimeInt(location, 0));
+            var end = written.To is { } to ? AsPosition(to) : Visit(new IrComptimeInt(location, int.MaxValue));
+            return HostedCall(TypeOf(text), MethodRole.Slice, text, [], [begin, end], location, parameters: 3) ?? (visited, StringType());
+        }
+
+        // `TRange` is the type of the range itself.
+        var typeArguments = TypeOf(range) is { } rangeType && TypeExpressionOf(rangeType, location) is { } rangeTypeExpression
+            ? new[] { Visit(rangeTypeExpression) } : [];
+        return HostedCall(TypeOf(text), MethodRole.Slice, text, typeArguments, [range], location, parameters: 2) ?? (visited, StringType());
+    }
+
+    /// <summary>
+    /// A position in a string, which is any integer (as for an array): taken to the `int` of the method, since it does not convert by itself.
+    /// A literal is left as it is, and takes the size where it is passed.
+    /// </summary>
+    private IrExpression AsPosition(IrExpression position)
+    {
+        var natural = new StructTypeReference(CompilerStd.Types.Natural(true));
+        var type = TypeOf(position);
+        if (type == null || type is ComptimeIntegerTypeRef || type.Equals(natural) || !ConversionRules.IsInteger(type)) return position;
+        if (TypeExpressionOf(natural, position.Location) is not { } typeExpression) return position;
+
+        var converted = new IrConvert(position.Location, position, typeExpression);
+        types.Set(converted, natural);
+        return converted;
+    }
+
+    /// <summary>
+    /// The operator of a type of the compiler that the runtime declares as an extension method of it (`text.len` is `len(text)`): called with the value
+    /// first, after the type arguments of the method if it has them. Null if the runtime has none, or the type has no functions of the runtime.
+    /// </summary>
+    private (IrExpression, ITypeRef?)? HostedCall(
+        ITypeRef? valueType, MethodRole role, IrExpression value, IrExpression[] typeArguments, IrExpression[] rest, SourceLocation location, int? parameters = null)
+    {
+        if (valueType == null || ContainerOf(valueType) is not PrimitiveStruct { Hosted: var hosted }) return null;
+
+        var methods = hosted.OfType<DotnetMethodGroup>().SelectMany(group => group.Methods)
+            .Where(method => method.Role == role && method.IsExtension && (parameters == null || method.ParameterTypes.Count == parameters))
+            .ToImmutableArray();
+        if (methods.IsEmpty) return null;
+
+        var group = new DotnetMethodGroup(methods[0].Name) { Methods = methods };
+        var call = new IrCall(location, new IrReference(location, new FunctionGroupTypeReference(group)),
+            new IrArgumentsList(location, [..typeArguments, value, ..rest]));
+
+        var resolved = ResolveOverload(call, group.Name, OverloadsOf(group, viaValue: false), null);
+        return resolved == null ? (call, null) : (resolved, ReturnTypeOf(resolved.callee, resolved.ArgumentsList.arguments));
+    }
+
+    /// <summary>
     /// `a[i]`: slices and strings are indexed by an integer (a string gives a char); any other type needs a
     /// function marked `@indexerGet`.
     /// </summary>
@@ -418,16 +485,12 @@ internal sealed partial class TypeChecker
 
         if (ConversionRules.IsStruct(targetType, CompilerStd.Types.String))
         {
-            // `text[begin..end]`: a string of those codepoints.
-            if (indices is [var part] && IsRangeIndex(part))
-            {
-                if (part is IrRange { Step: { } step })
-                    Error("A string is taken with a range without a step: its codepoints are next to each other", step.Location);
-                return (visited, StringType());
-            }
+            // `text[begin..end]` and `text[i]` are the extension methods that the runtime declares for them (`[TqSliceOverload]`, `[TqIndexer]`).
+            if (indices is [var part] && IsRangeIndex(part)) return StringPart(visited, target, part);
 
             CheckPositionIndices(indices);
-            return (visited, new StructTypeReference(CompilerStd.Types.Char));
+            var rune = HostedCall(targetType, MethodRole.Indexer, target, [], [..indices.Select(AsPosition)], index.Location);
+            return rune ?? (visited, new StructTypeReference(CompilerStd.Types.Char));
         }
 
         var container = ContainerOf(targetType);
