@@ -39,4 +39,28 @@ from Std import { Test }
         Test.assert(text[2], ''')
         Test.assert(text, "it's")
     }
+
+    Test.newTestUnit("Builtins - char - classification functions of the type")
+    {
+        Test.assert(char.isDigit('7'), true)
+        Test.assert(char.isDigit('a'), false)
+        Test.assert(char.isLetter('λ'), true)
+        Test.assert(char.isLetterOrDigit('_'), false)
+        Test.assert(char.isWhiteSpace(' '), true)
+        Test.assert(char.isUpper('A'), true)
+        Test.assert(char.isLower('A'), false)
+        Test.assert(char.isPunctuation('!'), true)
+        Test.assert(char.isControl('\n'), true)
+    }
+
+    Test.newTestUnit("Builtins - char - case and size of the type")
+    {
+        Test.assert(char.toUpper('a'), 'A')
+        Test.assert(char.toLower('Ç'), 'ç')
+        Test.assert(char.toUpper('1'), '1')
+        Test.assert(char.utf8Length('a') as i32, 1)
+        Test.assert(char.utf8Length('😀') as i32, 4)
+        Test.assert(char.utf16Length('a') as i32, 1)
+        Test.assert(char.utf16Length('😀') as i32, 2)
+    }
 }

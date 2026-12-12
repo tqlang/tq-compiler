@@ -49,6 +49,13 @@ internal static class StdMerger
                 continue;
             }
 
+            // What the runtime declares in a namespace that is the name of a type of the compiler (`Std.Types.Char`) is a function of that type.
+            if (existing is PrimitiveStruct primitive && member is INamespace hosted)
+            {
+                primitive.Hosted = [..hosted.GetAllMembers()];
+                continue;
+            }
+
             // Two members of one name: the strong one is the member, and the weak one is the default it replaces.
             var (existingWeak, memberWeak) = (IsWeak(existing, qualifiedName), IsWeak(member, qualifiedName));
             if (existingWeak != memberWeak)
