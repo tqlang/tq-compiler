@@ -14,6 +14,9 @@ public sealed class RuntimeManifest
     /// <summary>The role (`Tq.TqRoleKind`) of a type or a method, by the name of the member.</summary>
     public Dictionary<string, string> Roles { get; set; } = [];
 
+    /// <summary>The methods that `value[begin..end]` calls (`[TqSliceOverload]`), by the name of the member.</summary>
+    public List<string> SliceOverloads { get; set; } = [];
+
     /// <summary>The members with weak linkage; any other one links strongly.</summary>
     public List<string> Weak { get; set; } = [];
 

@@ -1,4 +1,5 @@
 from Std import { Test }
+from Std.Types import { Range }
 
 @public func testStrings() {
     let int number = 5
@@ -56,5 +57,41 @@ from Std import { Test }
         # In an argument too; a comma separates.
         Test.assert("p"
             "q", "p\nq")
+    }
+
+    Test.newTestUnit("Builtins - strings - length and index count codepoints")
+    {
+        let string text = "héllo 😀"
+        Test.assert(text.len as i32, 7)
+        Test.assert(text[1] as string, "é")
+        Test.assert(text[6] as string, "😀")
+        Test.assert("".len as i32, 0)
+    }
+
+    Test.newTestUnit("Builtins - strings - slice with a range written between the brackets")
+    {
+        let string text = "héllo 😀 mundo"
+        Test.assert(text[1..4], "éll")
+        Test.assert(text[6..7], "😀")
+        Test.assert(text[8..*], "mundo")
+        Test.assert(text[..5], "héllo")
+        Test.assert(text[0..0], "")
+        Test.assert(text[text.len..text.len], "")
+
+        # Variables are begin and end too, as an expression.
+        let i32 begin = 2
+        let i32 end = 6
+        Test.assert(text[begin..end], "llo ")
+        Test.assert(text[begin + 1..end - 1], "lo")
+    }
+
+    Test.newTestUnit("Builtins - strings - slice with a range that is a value")
+    {
+        let string text = "héllo 😀 mundo"
+        let Range(i32) middle = 1..3
+        Test.assert(text[middle], "él")
+
+        let Range(u8) tail = 7..*
+        Test.assert(text[tail], " mundo")
     }
 }

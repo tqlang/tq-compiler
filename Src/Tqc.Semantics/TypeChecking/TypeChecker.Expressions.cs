@@ -601,6 +601,13 @@ internal sealed partial class TypeChecker
             return (visited, new StructTypeReference(CompilerStd.Types.Natural(true)));
         }
 
+        // The length of a string is its codepoints; as for a slice, the backend knows it by the type of the value.
+        if (name.Value == "len" && ConversionRules.IsStruct(TypeOf(baseExpr), CompilerStd.Types.String))
+        {
+            if (asTarget) Error("The length of a string cannot be assigned", access.access.Location);
+            return (visited, new StructTypeReference(CompilerStd.Types.Natural(true)));
+        }
+
         // `u8.max` and `i32.min`: the bounds of an integer type. They are constants of that type (not literals: they
         // have a size), so `u8.max + 1` is a `u8` and overflows.
         if (IsTypeOrNamespace(baseExpr) && TypeFromExpression(baseExpr) is { } denoted

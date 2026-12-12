@@ -418,10 +418,12 @@ internal sealed partial class TypeChecker
 
         if (ConversionRules.IsStruct(targetType, CompilerStd.Types.String))
         {
+            // `text[begin..end]`: a string of those codepoints.
             if (indices is [var part] && IsRangeIndex(part))
             {
-                Error("A string cannot be sliced yet", index.Location);
-                return (visited, null);
+                if (part is IrRange { Step: { } step })
+                    Error("A string is taken with a range without a step: its codepoints are next to each other", step.Location);
+                return (visited, StringType());
             }
 
             CheckPositionIndices(indices);

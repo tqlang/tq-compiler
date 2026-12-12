@@ -634,6 +634,38 @@ internal sealed partial class BodyEmitter
         return slice;
     }
 
+    private bool IsRangeValue(IrExpression index) => index is IrRange || CompilerStd.Types.IsRange(_types.Get(index), out _);
+
+    /// <summary>
+    /// `text[range]` with the string on the stack. A range written between the brackets gives its `begin` and `end` (what is missing is the
+    /// start of the string and <c>ToEnd</c>); only a range that is a value is passed whole, since what it has is not known while compiling.
+    /// </summary>
+    private TypeReference EmitStringPart(IrExpression range)
+    {
+        var runtime = _owner.Backend.Runtime;
+        var int32 = Core("System.Int32");
+
+        if (range is IrRange written)
+        {
+            if (written.From != null) EmitValue(written.From, int32);
+            else _il.Emit(OpCodes.Ldc_I4_0);
+
+            if (written.To != null) EmitValue(written.To, int32);
+            else _il.Emit(OpCodes.Ldc_I4, int.MaxValue);
+
+            _il.Emit(OpCodes.Call, _owner.Use(runtime.StringSliceByPositions));
+        }
+        else if (Emit(range, null) is GenericInstanceType { ElementType.FullName: var rangeName } counted && rangeName == runtime.RangeName)
+        {
+            var part = new GenericInstanceMethod(_owner.Use(runtime.StringSliceByRange));
+            part.GenericArguments.Add(counted.GenericArguments[0]);
+            _il.Emit(OpCodes.Call, part);
+        }
+        else Report("A string is taken with a range", range.Location);
+
+        return Core("System.String");
+    }
+
     /// <summary>Whether an index takes a part of its target (`a[range]`) and not one of its elements.</summary>
     private bool IsSlicing(IrIndex index) =>
         index.Indices is [var only]
@@ -2245,6 +2277,9 @@ internal sealed partial class BodyEmitter
         if (target != null && IsSlicing(index))
             return EmitSliceOf(target, index.Indices[0]);
 
+        if (target?.FullName == "System.String" && index.Indices is [var part] && IsRangeValue(part))
+            return EmitStringPart(part);
+
         if (target is ArrayType array)
         {
             EmitValue(index.Indices[0], Core("System.Int32"));
@@ -2340,6 +2375,12 @@ internal sealed partial class BodyEmitter
 
             case BackingFieldReference backing:
                 return LoadField(backing.Property, null, access.Location);
+
+            // `text.len`: the codepoints of the string.
+            case UnsolvedRef { Value: "len" } when _types.Get(access.baseExpr) is StructTypeReference { Struct: var lengthOfString } && ReferenceEquals(lengthOfString, CompilerStd.Types.String):
+                EmitValue(access.baseExpr, Core("System.String"));
+                _il.Emit(OpCodes.Call, _owner.Use(_owner.Backend.Runtime.Strings.Methods.First(method => method.Name == "RuneCount")));
+                return Core("System.Int32");
 
             // `slice.len`: the length of the array, as an `int`.
             case UnsolvedRef { Value: "len" } when _types.Get(access.baseExpr) is SliceTypeRef or ArrayTypeRef:
