@@ -21,7 +21,7 @@ public sealed record DotnetCharacterTypeRef() : Ref, ITypeRef;
 /// <summary>`TqTypeKind` of `Tq.Runtime`, which this project does not reference: the numbers are the same.</summary>
 public enum SizedInteger { I32 = 0, U32 = 1 }
 
-sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, string? sliceType = null)
+sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, string? sliceType = null, string? rangeType = null)
 {
     // Every primitive is a member of Std.Types, created by the compiler. Sizes are in bits.
     private static readonly StdTypes Std = CompilerStd.Types;
@@ -138,6 +138,13 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, st
         {
             var element = Translate(instance.GenericArguments[0], generics);
             return element is UnsupportedTypeRef ? Unsupported(instance) : new SliceTypeRef(element);
+        }
+
+        // The type that has the role of the range is `Range(T)`, which is what `a..b` is.
+        if (rangeType != null && instance.ElementType.FullName == rangeType && instance.GenericArguments.Count == 1)
+        {
+            var element = Translate(instance.GenericArguments[0], generics);
+            return element is UnsupportedTypeRef ? Unsupported(instance) : CompilerStd.Types.RangeOf(element);
         }
 
         // `Nullable<T>` is `?T`.

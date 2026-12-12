@@ -411,9 +411,10 @@ internal sealed partial class TypeChecker
             return HostedCall(TypeOf(text), MethodRole.Slice, text, [], [begin, end], location, parameters: 3) ?? (visited, StringType());
         }
 
-        // `TRange` is the type of the range itself.
-        var typeArguments = TypeOf(range) is { } rangeType && TypeExpressionOf(rangeType, location) is { } rangeTypeExpression
-            ? new[] { Visit(rangeTypeExpression) } : [];
+        // `TIndex` is the integer type of the range.
+        CompilerStd.Types.IsRange(TypeOf(range), out var element);
+        var typeArguments = element != null && TypeExpressionOf(element, location) is { } elementExpression
+            ? new[] { Visit(elementExpression) } : [];
         return HostedCall(TypeOf(text), MethodRole.Slice, text, typeArguments, [range], location, parameters: 2) ?? (visited, StringType());
     }
 

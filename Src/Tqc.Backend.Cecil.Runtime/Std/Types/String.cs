@@ -77,17 +77,14 @@ public static class String
         return text.Substring(from, to - from);
     }
 
-    /// <summary>
-    /// `text[range]` where the range is a value, not written between the brackets: what it has can only be seen when running. `TRange` is the
-    /// type of the range (`Range(i32)`, `Range(u8)`...).
-    /// </summary>
+    /// <summary>`text[range]` where the range is a value, not written between the brackets: what it has can only be seen when running.</summary>
     [TqFunction, TqSliceOverload]
-    public static string slice<TRange>(this string text, TRange range) where TRange : IRangeBounds
+    public static string slice<TIndex>(this string text, Range<TIndex> range) where TIndex : IBinaryInteger<TIndex>, IMinMaxValue<TIndex>
     {
         if (range.Step != 1) throw new ArgumentException("A string is taken with a range without a step", nameof(range));
 
-        var begin = int.CreateChecked(range.First);
-        var end = range.HasEnd ? int.CreateChecked(range.Last) : ToEnd;
+        var begin = int.CreateChecked(range.Start);
+        var end = range.HasEnd ? int.CreateChecked(range.End) : ToEnd;
         return slice(text, begin, end);
     }
 }

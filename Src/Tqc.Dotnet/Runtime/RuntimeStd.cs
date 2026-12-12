@@ -49,6 +49,6 @@ public static class RuntimeStd
         var assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(runtime.Assembly),
             new ReaderParameters { AssemblyResolver = resolver, InMemory = true });
 
-        return new DotnetModuleBuilder([assembly], new DotnetModuleFilter(Prefix, runtime.Manifest.IsHidden, runtime.Manifest.RoleOf("Slice"), runtime.Manifest.IsOutResult, runtime.Manifest.SizedOf, runtime.Manifest.OperatorOf)).Build("Std");
+        return new DotnetModuleBuilder([assembly], new DotnetModuleFilter(Prefix, runtime.Manifest.IsHidden, runtime.Manifest.RoleOf("Slice"), runtime.Manifest.IsOutResult, runtime.Manifest.SizedOf, runtime.Manifest.OperatorOf, runtime.Manifest.RoleOf("Range"))).Build("Std");
     }
 }
