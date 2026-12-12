@@ -35,6 +35,7 @@ internal sealed partial class BodyEmitter
         var turn = _il.Create(OpCodes.Nop);
         var test = _il.Create(OpCodes.Nop);
         var end = _il.Create(OpCodes.Nop);
+        var next = _il.Create(OpCodes.Nop);
 
         _il.Emit(OpCodes.Br, test);
         _il.Append(turn);
@@ -60,10 +61,12 @@ internal sealed partial class BodyEmitter
 
         if (!EmitForIndex(loop, position)) return;
 
-        PushLoop(end);
+        PushLoop(end, next);
         EmitStatement(loop.Body);
         _breakTargets.Pop();
+        _continueTargets.Pop();
 
+        AppendJoin(next);
         _il.Emit(OpCodes.Ldloc, position);
         _il.Emit(OpCodes.Ldc_I4_1);
         _il.Emit(OpCodes.Add);

@@ -26,6 +26,8 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
 
     /// <summary>For each loop around the place, what its `break`s leave without a value.</summary>
     private readonly Stack<List<State>> _breaks = new();
+    /// <summary>The states of the `continue`s of each loop, which go on where the body ends.</summary>
+    private readonly Stack<List<State>> _continues = new();
 
     /// <summary>For each `catch` around the place, what its `break value`s leave without a value.</summary>
     private readonly Stack<List<State>> _given = new();
@@ -110,6 +112,11 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
 
             case IrBreak:
                 if (_breaks.Count > 0) _breaks.Peek().Add(Copy(state)!);
+                state = null;
+                return;
+
+            case IrContinue:
+                if (_continues.Count > 0) _continues.Peek().Add(Copy(state)!);
                 state = null;
                 return;
 
@@ -251,13 +258,15 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
         if (state == null) return;
 
         _breaks.Push([]);
+        _continues.Push([]);
         Visit(loop.Condition, ref state);
 
         // `while true` only ends at a `break`.
         var exit = loop.Condition is IrComptimeBool { Value: true } ? null : Copy(state);
 
         Visit(loop.Body, ref state);
-        if (loop.Step != null) Visit(loop.Step, ref state);
+        foreach (var next in _continues.Pop()) state = Join(state, next);
+        if (state != null && loop.Step != null) Visit(loop.Step, ref state);
 
         foreach (var @break in _breaks.Pop()) exit = Join(exit, @break);
         state = exit;
@@ -270,8 +279,10 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
         if (state == null) return;
 
         _breaks.Push([]);
+        _continues.Push([]);
         var body = Copy(state);
         Visit(loop.Body, ref body);
+        foreach (var next in _continues.Pop()) body = Join(body, next);
 
         var exit = Join(state, body);
         foreach (var @break in _breaks.Pop()) exit = Join(exit, @break);

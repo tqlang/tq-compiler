@@ -708,6 +708,7 @@ public class Parser(DiagnosticBag diagnostics)
         else if (CheckKeyword("while")) statement = ParseWhileStatement();
         else if (CheckKeyword("for")) statement = ParseForStatement();
         else if (CheckKeyword("break")) statement = ParseBreakStatement();
+        else if (CheckKeyword("continue")) statement = ParseContinueStatement();
         
         // Misc
         else if (CheckKeyword("return")) statement =  ParseReturnStatement();
@@ -892,6 +893,12 @@ public class Parser(DiagnosticBag diagnostics)
             : ParseExpression();
 
         return new BreakStatementNode(keyword, value, ConsumeStatementLeadingTrivia());
+    }
+
+    private ContinueStatementNode ParseContinueStatement()
+    {
+        var keyword = ExpectNode("continue", "'continue' keyword");
+        return new ContinueStatementNode(keyword, ConsumeStatementLeadingTrivia());
     }
     #endregion
 

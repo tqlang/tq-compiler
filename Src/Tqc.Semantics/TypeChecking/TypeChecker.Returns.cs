@@ -42,7 +42,7 @@ internal sealed partial class TypeChecker
 
         switch (node)
         {
-            case IrReturnStatement or IrSizeChoiceStatement:
+            case IrReturnStatement or IrSizeChoiceStatement or IrContinue:
                 return false;
 
             case IrBreak breakStatement:

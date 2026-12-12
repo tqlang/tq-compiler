@@ -60,6 +60,9 @@ public record IrFor(
 /// <summary>`break`: leaves the closest loop. With a `Value`, it gives it to the closest `catch` and leaves its block.</summary>
 public record IrBreak(SourceLocation Location, IrStatement[]? Cleanup = null, IrExpression? Value = null) : IrStatement(Location);
 
+/// <summary>`continue`: goes to the next turn of the closest loop (after its step, if it has one).</summary>
+public record IrContinue(SourceLocation Location, IrStatement[]? Cleanup = null) : IrStatement(Location);
+
 /// <summary>
 /// The destruction of a variable that the type checker adds where the variable goes out of scope (the end of its block, `return`, `break`):
 /// what `destroy` does, but only if the variable was not deleted already.

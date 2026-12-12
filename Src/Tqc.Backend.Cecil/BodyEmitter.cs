@@ -40,6 +40,9 @@ internal sealed partial class BodyEmitter
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
     private readonly Stack<Instruction> _breakTargets = new();
 
+    /// <summary>Where a `continue` of each loop goes: the end of its body, where the step and the next turn are.</summary>
+    private readonly Stack<Instruction> _continueTargets = new();
+
     /// <summary>
     /// Where each path that leaves from the middle of an expression begins (a `try`, or a `return` and the `break` of a loop inside a
     /// `catch`), with the mark of the place it goes to, whose values stay on the stack; none for what returns.
@@ -54,9 +57,10 @@ internal sealed partial class BodyEmitter
 
     private sealed record CatchTarget(Instruction Done, VariableDefinition? Result, int Loops, int Protected);
 
-    /// <summary>A `break` of this loop is about to be emitted from here.</summary>
-    private void PushLoop(Instruction end)
+    /// <summary>A `break` of this loop is about to be emitted from here; a `continue` goes to `next`.</summary>
+    private void PushLoop(Instruction end, Instruction next)
     {
+        _continueTargets.Push(next);
         var mark = _il.Create(OpCodes.Nop);
         _il.Append(mark);
         _loopMarks[end] = mark;
@@ -1146,7 +1150,7 @@ internal sealed partial class BodyEmitter
     /// <summary>Whether the end of the block is a place to stop: it has a `}` of the source, and it is not left before by `return` or `break`.</summary>
     private bool CanStopAtEnd(IrBody body, int cleanup) =>
         body.EndLocation != null && !ReferenceEquals(body, _bracedElsewhere)
-        && !(cleanup > 0 && body.Children[cleanup - 1] is IrReturnStatement or IrBreak);
+        && !(cleanup > 0 && body.Children[cleanup - 1] is IrReturnStatement or IrBreak or IrContinue);
 
     private void EndOfBlock(IrBody body, int cleanup)
     {
@@ -1197,6 +1201,21 @@ internal sealed partial class BodyEmitter
                 if (_catches.TryPeek(out var inside) && _breakTargets.Count == inside.Loops) MarkEarlyLeave(_loopMarks[loopEnd]);
                 if (@break.Cleanup != null) foreach (var cleanup in @break.Cleanup) EmitStatement(cleanup);
                 _il.Emit(_leftByBreak.Contains(loopEnd) ? OpCodes.Leave : OpCodes.Br, loopEnd);
+            break;
+
+            case IrContinue @continue:
+                if (_continueTargets.Count == 0)
+                {
+                    Report("'continue' outside of a loop", @continue.Location);
+                    break;
+                }
+
+                var loopNext = _continueTargets.Peek();
+                var loopOut = _breakTargets.Peek();
+                // The loop is around a `catch` that may be in the middle of an expression: what that one computed stays behind.
+                if (_catches.TryPeek(out var around) && _breakTargets.Count == around.Loops) MarkEarlyLeave(_loopMarks[loopOut]);
+                if (@continue.Cleanup != null) foreach (var cleanup in @continue.Cleanup) EmitStatement(cleanup);
+                _il.Emit(OpCodes.Br, loopNext);
             break;
 
             case IrDefer defer:
@@ -1250,6 +1269,7 @@ internal sealed partial class BodyEmitter
     {
         var start = _il.Create(OpCodes.Nop);
         var end = _il.Create(OpCodes.Nop);
+        var next = _il.Create(OpCodes.Nop);
 
         if (loop.Declaration != null) EmitDiscard(loop.Declaration);
 
@@ -1258,10 +1278,12 @@ internal sealed partial class BodyEmitter
         EmitValue(loop.Condition, Core("System.Boolean"));
         _il.Emit(OpCodes.Brfalse, end);
 
-        PushLoop(end);
+        PushLoop(end, next);
         EmitStatement(loop.Body);
         _breakTargets.Pop();
+        _continueTargets.Pop();
 
+        AppendJoin(next);
         if (loop.Step != null) EmitDiscard(loop.Step);
         _il.Emit(OpCodes.Br, start);
         AppendJoin(end);

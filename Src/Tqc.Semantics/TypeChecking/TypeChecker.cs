@@ -423,6 +423,10 @@ internal sealed partial class TypeChecker(
                 if (_loopDepth == 0) Error("'break' can only be used inside a loop", breakStatement.Location);
                 return breakStatement;
 
+            case IrContinue continueStatement:
+                if (_loopDepth == 0) Error("'continue' can only be used inside a loop", continueStatement.Location);
+                return continueStatement;
+
             case IrBody nested:
                 CheckBody(nested);
                 return nested;

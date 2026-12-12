@@ -27,6 +27,8 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
     private readonly HashSet<(string, SourceLocation)> _reported = [];
     private readonly Stack<List<State>> _breaks = new();
+    /// <summary>The states of the `continue`s of each loop, which go on where the body ends.</summary>
+    private readonly Stack<List<State>> _continues = new();
     private readonly Stack<List<State>> _given = new();
     private readonly Dictionary<object, string> _names = [];
 
@@ -129,6 +131,11 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
             case IrBreak:
                 if (_breaks.Count > 0) _breaks.Peek().Add(Copy(state)!);
+                state = null;
+                return;
+
+            case IrContinue:
+                if (_continues.Count > 0) _continues.Peek().Add(Copy(state)!);
                 state = null;
                 return;
 
@@ -249,11 +256,13 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
         {
             var current = Copy(head);
             _breaks.Push([]);
+            _continues.Push([]);
 
             VisitNode(loop.Condition, ref current);
             exit = Copy(current);
             VisitNode(loop.Body, ref current);
-            if (loop.Step != null) VisitNode(loop.Step, ref current);
+            foreach (var skipped in _continues.Pop()) current = Join(current, skipped);
+            if (current != null && loop.Step != null) VisitNode(loop.Step, ref current);
 
             var breaks = _breaks.Pop();
             foreach (var @break in breaks) exit = Join(exit, @break);
@@ -279,8 +288,10 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
         {
             var current = Copy(head);
             _breaks.Push([]);
+            _continues.Push([]);
             VisitNode(loop.Body, ref current);
             breaks = _breaks.Pop();
+            foreach (var skipped in _continues.Pop()) current = Join(current, skipped);
 
             var next = Join(head, current)!;
             if (next.SameAs(head)) break;

@@ -1,0 +1,70 @@
+from Std import { Test }
+from Dotnet.System.Collections.Generic import { List }
+
+@public func testContinue() {
+    Test.newTestUnit("continue - while runs the step before the next turn")
+    {
+        let i32 total = 0
+        while let i32 i = 0 : i < 6 : i++ {
+            if i % 2 == 0 { continue }
+            total = total + i
+        }
+        Test.assert(total, 9)
+    }
+
+    Test.newTestUnit("continue - for over an array and a slice")
+    {
+        let [5]i32 numbers = [1, 2, 3, 4, 5]
+        let i32 total = 0
+        for item in numbers {
+            if item == 3 { continue }
+            total = total + item
+        }
+        Test.assert(total, 12)
+
+        let i32 count = 0
+        for item, index in &numbers {
+            if index < 2 { continue }
+            count = count + 1
+        }
+        Test.assert(count, 3)
+    }
+
+    Test.newTestUnit("continue - for over an enumerable, with break")
+    {
+        let list = new List(i32)()
+        list.Add(1)
+        list.Add(2)
+        list.Add(3)
+        list.Add(4)
+        list.Add(5)
+
+        let i32 total = 0
+        for item in list {
+            if item == 2 { continue }
+            if item == 5 { break }
+            total = total + item
+        }
+        Test.assert(total, 8)
+
+        # The enumerator is disposed after a `continue` too: the list can be changed and iterated again.
+        list.Add(6)
+        let i32 sum = 0
+        for item in list sum = sum + item
+        Test.assert(sum, 21)
+    }
+
+    Test.newTestUnit("continue - only leaves the closest loop")
+    {
+        let i32 total = 0
+        for outer in 0..3 {
+            for inner in 0..3 {
+                if inner == 1 { continue }
+                total = total + 1
+            }
+            if outer == 0 { continue }
+            total = total + 10
+        }
+        Test.assert(total, 26)
+    }
+}

@@ -113,7 +113,7 @@ internal sealed partial class TypeChecker
             for (var index = 0; index < body.Children.Count; index++) body.Children[index] = Statement(body.Children[index]);
 
             _scopes.RemoveAt(_scopes.Count - 1);
-            if (body.Children.Count == 0 || body.Children[^1] is not (IrReturnStatement or IrBreak))
+            if (body.Children.Count == 0 || body.Children[^1] is not (IrReturnStatement or IrBreak or IrContinue))
                 body.Children.AddRange(Destroys(scope.Variables));
         }
 
@@ -141,7 +141,7 @@ internal sealed partial class TypeChecker
 
             var block = new IrBody(statement.Location);
             block.Children.Add(rewritten);
-            if (rewritten is not (IrReturnStatement or IrBreak)) block.Children.AddRange(Destroys(scope.Variables));
+            if (rewritten is not (IrReturnStatement or IrBreak or IrContinue)) block.Children.AddRange(Destroys(scope.Variables));
             return block;
         }
 
@@ -193,6 +193,20 @@ internal sealed partial class TypeChecker
 
                     var cleanup = Destroys(leaving).ToArray();
                     return cleanup.Length == 0 ? @break : @break with { Cleanup = cleanup };
+                }
+
+                case IrContinue @continue:
+                {
+                    // The scopes of the turn: the ones inside the loop, down to its own.
+                    var leaving = new List<Owned>();
+                    for (var index = _scopes.Count - 1; index >= 0; index--)
+                    {
+                        leaving.InsertRange(0, _scopes[index].Variables);
+                        if (_scopes[index].IsLoop) break;
+                    }
+
+                    var cleanup = Destroys(leaving).ToArray();
+                    return cleanup.Length == 0 ? @continue : @continue with { Cleanup = cleanup };
                 }
 
                 case IrSizeChoiceStatement choice:
