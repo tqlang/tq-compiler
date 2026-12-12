@@ -1737,6 +1737,16 @@ internal sealed partial class BodyEmitter
         // The array, the `Span<T>` and the `Memory<T>` of .NET (what it gives and takes) are handled as the slice of Tq.
         if (IsSlice(expected, out var wrapper) && EmitSliceFromView(actual, wrapper)) return expected;
 
+        // A part of a string where .NET asks for the `ReadOnlySpan<char>` of its memory.
+        if (actual is { Name: "StringSlice", IsValueType: true } && expected is GenericInstanceType { ElementType.FullName: "System.ReadOnlySpan`1" })
+        {
+            var held = NewTemp(actual);
+            _il.Emit(OpCodes.Stloc, held);
+            _il.Emit(OpCodes.Ldloca, held);
+            _il.Emit(OpCodes.Call, new MethodReference("get_Span", expected, actual) { HasThis = true });
+            return expected;
+        }
+
         // A slice where .NET asks for a view of one: `Span<T>`, `ReadOnlySpan<T>`, `Memory<T>` or `ReadOnlyMemory<T>`.
         if (IsSlice(actual, out var sliced) && EmitSliceView(sliced, expected)) return expected;
 

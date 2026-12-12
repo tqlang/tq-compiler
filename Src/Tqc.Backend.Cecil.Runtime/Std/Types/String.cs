@@ -44,42 +44,15 @@ public static class String
     }
 
     /// <summary>
-    /// `text[begin..end]`: the codepoints from `begin` up to, but without, `end` (<see cref="ToEnd"/> goes up to the last one). It is the
-    /// one used for any range that is written between the brackets.
+    /// `text[begin..end]`: the codepoints from `begin` up to, but without, `end` (<see cref="ToEnd"/> goes up to the last one), as a view of the
+    /// same memory. It is the one used for any range that is written between the brackets.
     /// </summary>
     [TqFunction, TqSliceOverload]
-    public static string slice(this string text, int begin, int end)
-    {
-        if (begin < 0) throw new ArgumentOutOfRangeException(nameof(begin), $"The part starts at {begin}, before the string");
-        if (end != ToEnd && end < begin) throw new ArgumentOutOfRangeException(nameof(end), $"The part ends at {end}, before it starts at {begin}");
-
-        var position = 0;
-        var from = -1;
-        var to = -1;
-        var offset = 0;
-
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (position == begin) from = offset;
-            if (position == end) { to = offset; break; }
-
-            offset += rune.Utf16SequenceLength;
-            position++;
-        }
-
-        // The end of the string is a place too: after its last codepoint.
-        if (from < 0 && position == begin) from = offset;
-        if (to < 0 && (end == ToEnd || position == end)) to = offset;
-
-        if (from < 0) throw new ArgumentOutOfRangeException(nameof(begin), $"The part starts at {begin}, out of the string (it has {position} characters)");
-        if (to < 0) throw new ArgumentOutOfRangeException(nameof(end), $"The part ends at {end}, out of the string (it has {position} characters)");
-
-        return text.Substring(from, to - from);
-    }
+    public static StringSlice slice(this string text, int begin, int end) => StringSlice.Part(text, 0, text.Length, begin, end);
 
     /// <summary>`text[range]` where the range is a value, not written between the brackets: what it has can only be seen when running.</summary>
     [TqFunction, TqSliceOverload]
-    public static string slice<TIndex>(this string text, Range<TIndex> range) where TIndex : IBinaryInteger<TIndex>, IMinMaxValue<TIndex>
+    public static StringSlice slice<TIndex>(this string text, Range<TIndex> range) where TIndex : IBinaryInteger<TIndex>, IMinMaxValue<TIndex>
     {
         if (range.Step != 1) throw new ArgumentException("A string is taken with a range without a step", nameof(range));
 

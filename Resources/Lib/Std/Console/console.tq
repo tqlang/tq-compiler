@@ -1,4 +1,5 @@
 from Std.Io import { TextReader, TextWriter }
+from Std.Types import { StringSlice }
 from Std.Console import { StdinReader, StdoutWriter, StderrWriter }
 
 let _in = new StdinReader()
@@ -16,6 +17,7 @@ let _err = new StderrWriter()
 @public func write(i128 value) => _out.write(value as string)
 @public func write(u128 value) => _out.write(value as string)
 @public func write(string value) => _out.write(value)
+@public func write(StringSlice value) => _out.write(value.toOwnedString())
 
 @public func writeln(int value) => _out.writeLine(value as string)
 @public func writeln(i64 value) => _out.writeLine(value as string)
@@ -23,4 +25,5 @@ let _err = new StderrWriter()
 @public func writeln(i128 value) => _out.writeLine(value as string)
 @public func writeln(u128 value) => _out.writeLine(value as string)
 @public func writeln(string value) => _out.writeLine(value)
+@public func writeln(StringSlice value) => _out.writeLine(value.toOwnedString())
 @public func writeln() => _out.writeLine("")

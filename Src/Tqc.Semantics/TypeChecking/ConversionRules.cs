@@ -1,5 +1,6 @@
 using System.Numerics;
 using Tqc.Dotnet.ProgramMembers;
+using Tqc.Dotnet.ModuleBuilder;
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
@@ -151,6 +152,12 @@ internal static class ConversionRules
     /// </summary>
     private static ArgumentMatch ClassifySliceView(ITypeRef argument, ITypeRef parameter)
     {
+        // A part of a string (`StringSlice`) goes where a `ReadOnlySpan(char16)` is asked: its memory is the UTF-16 units of the string.
+        if (argument is StructTypeReference { Struct: DotnetStruct { Name: "StringSlice" } }
+            && parameter is StructTypeReference { Struct: GenericInstance { Definition: DotnetStruct { TypeReference.FullName: "System.ReadOnlySpan`1" }, Arguments: [var units] } }
+            && units is IrReference { Reference: DotnetCharacterTypeRef })
+            return Convert(SliceView);
+
         if (argument is not SliceTypeRef { Element: var element }) return ArgumentMatch.None;
         if (parameter is not StructTypeReference { Struct: GenericInstance { Definition: DotnetStruct definition, Arguments: [var written] } }) return ArgumentMatch.None;
         if (definition.TypeReference.FullName is not ("System.Span`1" or "System.ReadOnlySpan`1" or "System.Memory`1" or "System.ReadOnlyMemory`1"))

@@ -31,6 +31,8 @@ public static class TypeExpressions
         IrReference { Reference: TypeMetaReference { Type: IStruct structure } } => new StructTypeReference(structure),
         IrReference { Reference: TypeMetaReference { Type: TqTypedef typedef } } => new TypedefTypeReference(typedef),
         IrReference { Reference: ProtocolTypeReference protocol } => protocol,
+        // The `char16` of .NET: a type that is its own reference.
+        IrReference { Reference: ITypeRef direct and not TypeMetaReference } => direct,
         IrReference when GenericParameterTypeRef.Of(expression) is { } generic => generic,
         IrSliceTypeModifier slice => Raw(slice.subtype) is { } element ? new SliceTypeRef(element) : null,
         IrArrayTypeModifier { Length: IrComptimeInt { BigInteger: var length } } array when length >= 0 && length <= int.MaxValue =>
