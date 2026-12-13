@@ -60,4 +60,12 @@ from Dotnet.System.IO import { Path }
         let dirs = "usr/lib"
         Test.assert(Path.Join(dirs[0..3], dirs[4..*]).len, 7)
     }
+
+    Test.newTestUnit("Builtins - string slice - goes where .NET asks for a string")
+    {
+        # Path.GetFullPath(string) has no overload for spans: the part is made a string for the call
+        let file = "/usr/lib/x"
+        Test.assert(Path.GetFullPath(file[0..8]), "/usr/lib")
+        Test.assert(Path.GetFullPath(file[0..*]), "/usr/lib/x")
+    }
 }

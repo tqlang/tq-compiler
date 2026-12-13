@@ -333,7 +333,8 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
   (fatia de fatia continua sendo visão). `StringSlice.of(s)` é a visão da string toda; uma `string` vale onde se espera um
   `StringSlice` (`@implicitConvert`), o contrário é explícito: `v.toOwnedString()` copia (também `v as string` e a interpolação).
   `==`, `!=`, `<`, `>`, `<=`, `>=` entre `StringSlice` e `string` comparam por codepoints (`@overrideOperator` em `Lib/Std/Types`),
-  `write`/`writeln` aceitam `StringSlice`, e uma fatia vai onde o .NET pede `ReadOnlySpan(char16)`.
+  `write`/`writeln` aceitam `StringSlice`, e uma fatia vai onde o .NET pede `ReadOnlySpan(char16)` (preferido) ou `string`: onde a API do .NET só tem `string`, a
+  fatia é convertida na chamada (`toOwnedString`, que devolve a própria string se a fatia cobre tudo e só copia se for uma parte). No código Tq a conversão continua explícita.
 - `a[i]`: slices e strings aceitam qualquer inteiro (string é indexada por codepoint e dá `char`; custa O(n)); outros tipos usam funções `@indexerGet`
   (leitura) e `@indexerSet` (`a[i] = v`, os índices primeiro e o valor por último), que também são resolvidas como
   overloads e viram chamadas. Índices de tipos .NET ainda não são lidos.

@@ -74,9 +74,9 @@ public readonly struct StringSlice
         return slice(int.CreateChecked(range.Start), range.HasEnd ? int.CreateChecked(range.End) : String.ToEnd);
     }
 
-    /// <summary>A copy of the part as a `string`: the only place where the slice allocates.</summary>
+    /// <summary>The part as a `string`: the only place where the slice allocates, and not even there when the part is all of the string.</summary>
     [TqFunction]
-    public string toOwnedString() => new(Span);
+    public string toOwnedString() => _text == null ? "" : _start == 0 && _length == _text.Length ? _text : new string(Span);
 
     /// <summary>What a string interpolation and `as string` give: the codepoints of the part.</summary>
     public override string ToString() => toOwnedString();

@@ -245,7 +245,7 @@ internal sealed partial class TypeChecker
         {
             var matches = arguments
                 .Select((argument, i) => ConversionRules.ClassifyArgument(
-                    argumentTypes[i], argument, overload.ParameterTypes[i], conversions, _accessor))
+                    argumentTypes[i], argument, overload.ParameterTypes[i], conversions, _accessor, overload.Function is DotnetMethod))
                 .ToArray();
 
             if (matches.All(match => match.Kind != MatchKind.None)) candidates.Add(new Candidate(overload, matches));
