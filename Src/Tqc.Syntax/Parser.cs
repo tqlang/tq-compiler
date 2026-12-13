@@ -1475,12 +1475,12 @@ public class Parser(DiagnosticBag diagnostics)
     }
 
     /// <summary>
-    /// `[5]?T`: a `?` right after the bracket, with a type right after it. A `?` alone after `]` is the one of a conditional (`[a] ? b : c`), which
-    /// has a space before it, or something that is not a type after it.
+    /// `[5]?T` and `[5]!T`: a `?` or `!` right after the bracket, with a type right after it. A `?` alone after `]` is the one of a conditional
+    /// (`[a] ? b : c`), which has a space before it, or something that is not a type after it.
     /// </summary>
     private bool NullableTypeFollows()
     {
-        if (AtEnd() || PeekKind() != TokenKind.QuestionMark) return false;
+        if (AtEnd() || PeekKind() is not (TokenKind.QuestionMark or TokenKind.Bang)) return false;
 
         var cp = SaveCheckpoint();
         try
