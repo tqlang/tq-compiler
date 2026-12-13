@@ -1,0 +1,15 @@
+from Std import { Test }
+
+func firstOf([2]?i32 values) ?i32 => values[0]
+
+@public func testArrayOfNullable() {
+    Test.newTestUnit("Builtins - array of nullable - `[N]?T` is a type")
+    {
+        let ?i32 none = null
+        let ?i32 one = 5
+        let [2]?i32 values = [one, none]
+
+        Test.assert(firstOf(values) ?? 0, 5)
+        Test.assert(values[1] ?? 9, 9)
+    }
+}

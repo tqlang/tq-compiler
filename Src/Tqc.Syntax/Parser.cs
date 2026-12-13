@@ -1445,7 +1445,8 @@ public class Parser(DiagnosticBag diagnostics)
                     // `[5]int`: one element, no comma, and a type right after the bracket (with no space: `[a] * b` is a product).
                     if (elements is [{ Item2: null } size]
                         && (!AtEnd() && PeekKind() is TokenKind.LeftBracket or TokenKind.Star
-                            || (Peek() is { kind: TokenKind.Identifier } word && !_notATypeAfterBracket.Contains(word.value))))
+                            || (Peek() is { kind: TokenKind.Identifier } word && !_notATypeAfterBracket.Contains(word.value))
+                            || NullableTypeFollows()))
                         return new ArrayTypeModifierNode(leftBracket, size.Item1, close, ParsePrefix());
 
                     return new ArrayLiteralExpressionNode(leftBracket, [..elements], close);
@@ -1471,6 +1472,24 @@ public class Parser(DiagnosticBag diagnostics)
         }
         
         return ParsePostfix();
+    }
+
+    /// <summary>
+    /// `[5]?T`: a `?` right after the bracket, with a type right after it. A `?` alone after `]` is the one of a conditional (`[a] ? b : c`), which
+    /// has a space before it, or something that is not a type after it.
+    /// </summary>
+    private bool NullableTypeFollows()
+    {
+        if (AtEnd() || PeekKind() != TokenKind.QuestionMark) return false;
+
+        var cp = SaveCheckpoint();
+        try
+        {
+            AdvanceNode();
+            return !AtEnd() && (PeekKind() is TokenKind.LeftBracket or TokenKind.Star or TokenKind.QuestionMark or TokenKind.Bang
+                                || (Peek() is { kind: TokenKind.Identifier } word && !_notATypeAfterBracket.Contains(word.value)));
+        }
+        finally { Rollback(cp); }
     }
 
     private ExpressionNode ParsePostfix()
