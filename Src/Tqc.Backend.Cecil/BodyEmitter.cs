@@ -35,9 +35,12 @@ internal sealed partial class BodyEmitter
 
     private readonly Dictionary<IrLocal, VariableDefinition> _locals = [];
 
-    // A variable that is a struct of a hierarchy lives in a `Box` (see ModuleEmitter.Hierarchy): `&x` is that same object, so what
-    // is written through the reference is what the variable has. The value of the variable is `box.Value`.
+    // A variable that is a struct of a hierarchy and whose reference is taken (`&x`) lives in a `Box` (see ModuleEmitter.Hierarchy): `&x` is
+    // that same object, so what is written through the reference is what the variable has. The value of the variable is `box.Value`.
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
+
+    /// <summary>The variables whose reference is taken: only they live in a `Box`. The others are locals of the method.</summary>
+    private HashSet<IrLocal>? _referenced;
     private readonly Stack<Instruction> _breakTargets = new();
 
     /// <summary>Where a `continue` of each loop goes: the end of its body, where the step and the next turn are.</summary>
@@ -866,7 +869,8 @@ internal sealed partial class BodyEmitter
         _locals[local] = variable;
         NameVariable(variable, local.name);
 
-        if (type.IsValueType && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(type), out var boxType))
+        _referenced ??= IrScan.VariablesWithReference(_function.Body);
+        if (type.IsValueType && _referenced.Contains(local) && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(type), out var boxType))
             _boxedLocals[local] = NewTemp(_owner.NestedOf(boxType, type));
 
         return variable;

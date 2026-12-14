@@ -34,6 +34,7 @@ from Tests import {
     Builtins.testPolymorphism()
     Builtins.testReferenceConversion()
     Builtins.testValueInheritance()
+    Builtins.testLocalsWithoutBox()
     Builtins.testValuePolymorphism()
 
     Builtins.testArraysAndSlices()

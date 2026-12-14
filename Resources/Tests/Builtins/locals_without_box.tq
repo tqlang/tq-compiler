@@ -1,0 +1,55 @@
+from Std import { Test }
+
+# A struct by value only has a `Box` (the object `&x` is) when its reference is taken; otherwise it is a local of the method.
+
+struct Pet {
+    let int legs = 4
+    @virtual func sound() string => "..."
+    func legCount() int => legs
+}
+
+struct Hound extends Pet {
+    @override func sound() string => "woof"
+}
+
+func legsOfPet(*Pet animal) int => animal.legs
+
+@public func testLocalsWithoutBox() {
+    Test.newTestUnit("Builtins - locals without box - an inherited function and an override on a local")
+    {
+        let dog = new Hound()
+        dog.legs = 3
+        Test.assert(dog.legCount(), 3)
+        Test.assert(dog.sound(), "woof")
+    }
+
+    Test.newTestUnit("Builtins - locals without box - a copy is not the same variable")
+    {
+        let first = new Hound()
+        let second = first
+        second.legs = 2
+        Test.assert(first.legs, 4)
+        Test.assert(second.legs, 2)
+    }
+
+    Test.newTestUnit("Builtins - locals without box - the reference of a variable sees what is assigned to it later")
+    {
+        let dog = new Hound()
+        let reference = &dog
+        dog.legs = 7
+        Test.assert(legsOfPet(reference), 7)
+    }
+
+    Test.newTestUnit("Builtins - locals without box - a variable of a loop with and without reference")
+    {
+        let int total = 0
+        for (i in 0..3) {
+            let plain = new Hound()
+            plain.legs = i
+            let taken = new Hound()
+            taken.legs = i + 1
+            total += plain.legCount() + legsOfPet(&taken)
+        }
+        Test.assert(total, 9)
+    }
+}
