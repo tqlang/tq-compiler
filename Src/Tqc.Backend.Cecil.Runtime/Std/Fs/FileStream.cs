@@ -5,8 +5,8 @@ namespace Tq.Std.Fs;
 [TqStruct(typeof(Stream))]
 public struct FileStream : TextWriter, TextReader, BinaryWriter
 {
-    [TqFunction, TqOverride] public void write(string value) { }
-    [TqFunction, TqOverride] public void writeLine(string value) { }
+    [TqFunction, TqOverride] public TextWriter write(string value) => this;
+    [TqFunction, TqOverride] public TextWriter writeLine(string value) => this;
     [TqFunction, TqOverride] public void write([TqType(TqTypeKind.I32)] int value) { }
     [TqFunction, TqOverride] public void write([TqType(TqTypeKind.U32)] uint value) { }
     [TqFunction, TqOverride] public void write(long value) { }

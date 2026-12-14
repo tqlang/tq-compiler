@@ -5,8 +5,11 @@ using Tqc.IR.References;
 
 namespace Tqc.Dotnet.ProgramMembers;
 
-/// <summary>What a method of the runtime that extends a type is for: the operators that the language writes on the value of that type.</summary>
-public enum MethodRole { None, Getter, Indexer, Slice }
+/// <summary>
+/// What a method of the runtime is for: the operators that the language writes on the value of the type it extends, or, for
+/// `ReturnsSelf` (`[TqReturnsSelf]` of a protocol and of what implements it), the method that gives back the reference it was called on.
+/// </summary>
+public enum MethodRole { None, Getter, Indexer, Slice, ReturnsSelf }
 
 public class DotnetMethod(
     string name, ITypeRef? returnType, IReadOnlyList<ITypeRef> parameterTypes, MethodReference reference,

@@ -1630,7 +1630,7 @@ internal sealed partial class BodyEmitter
             case IrStringConcat concat: return EmitConcat(concat);
             case IrReference reference: return EmitReference(reference);
             case IrAccess access: return EmitAccess(access);
-            case IrCall call: return EmitCall(call);
+            case IrCall call: return EmitCall(call, discard);
             case IrNew creation: return EmitNew(creation);
             case IrConvert conversion: return EmitConvert(conversion);
             case IrAssign assign: return EmitAssign(assign, discard);
@@ -2511,6 +2511,47 @@ internal sealed partial class BodyEmitter
         if (actual != null) EmitBasePath(actual, declaring);
     }
 
+    /// <summary>
+    /// The receiver of a call that gives back the reference it was made on (`[TqReturnsSelf]`): as <see cref="EmitFieldReceiver"/> leaves it
+    /// on the stack, and the local that holds the reference that the call gives (the `Box` of a variable, the reference it was called through,
+    /// or the class). Null if the receiver cannot be kept: it was reported.
+    /// </summary>
+    private (VariableDefinition Held, TypeReference Type)? EmitSelfReceiver(IrExpression receiver, TypeReference declaring, SourceLocation location)
+    {
+        var actual = TypeOfNode(receiver);
+
+        if (declaring.IsValueType)
+        {
+            // A struct of a hierarchy is a reference (`Ref`) that is not an address: it is kept as it is, and its value is read from it.
+            if (IsRefInterface(actual) && _owner.Backend.RefGetters.TryGetValue(ModuleEmitter.RefKey(declaring), out var getter))
+            {
+                var held = NewTemp(actual!);
+                EmitValue(receiver, null);
+                _il.Emit(OpCodes.Dup);
+                _il.Emit(OpCodes.Stloc, held);
+                _il.Emit(OpCodes.Callvirt, _owner.MemberOf(getter, _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(declaring)], declaring)));
+                return (held, actual!);
+            }
+
+            // A variable that is a struct has its `Box`, which is what `&x` is: the reference that the call gives back.
+            if (receiver is IrReference { Reference: LocalReference local } && BoxOf(local.Local) is { } box)
+            {
+                EmitFieldReceiver(receiver, declaring);
+                return (box, _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(declaring)], declaring));
+            }
+
+            Report($"A method that returns its own reference cannot be called on this '{declaring.Name}': call it on a variable or through a reference", location);
+            EmitFieldReceiver(receiver, declaring);
+            return null;
+        }
+
+        EmitFieldReceiver(receiver, declaring);
+        var reference = NewTemp(declaring);
+        _il.Emit(OpCodes.Dup);
+        _il.Emit(OpCodes.Stloc, reference);
+        return (reference, declaring);
+    }
+
     /// <summary>The address of a value, for what takes a `this` that is a struct. Whatever has none is copied first.</summary>
     private void EmitAddress(IrExpression expression)
     {
@@ -2601,7 +2642,7 @@ internal sealed partial class BodyEmitter
 
     // ---- Calls
 
-    private TypeReference? EmitCall(IrCall call)
+    private TypeReference? EmitCall(IrCall call, bool discard = false)
     {
         var reference = call.callee switch
         {
@@ -2683,7 +2724,13 @@ internal sealed partial class BodyEmitter
                 if (host != null) method = OnHost(method, host);
                 var hostArguments = host?.GenericArguments;
 
-                if (method.HasThis) EmitFieldReceiver(receiver, method.DeclaringType);
+                // `[TqReturnsSelf]`: the reference the call is made on is what the call gives, so it is kept before the receiver is used.
+                (VariableDefinition Held, TypeReference Type)? self = null;
+                if (method.HasThis)
+                {
+                    if (dotnet.Role == MethodRole.ReturnsSelf && receiver != null && !discard) self = EmitSelfReceiver(receiver, method.DeclaringType, call.Location);
+                    else EmitFieldReceiver(receiver, method.DeclaringType);
+                }
 
                 // The generic parameters of the method come first in the call, then its own parameters.
                 TqParameter[]? declared = null;
@@ -2721,6 +2768,13 @@ internal sealed partial class BodyEmitter
                 }
 
                 _il.Emit(method.HasThis && !method.DeclaringType.IsValueType ? OpCodes.Callvirt : OpCodes.Call, dotnetTarget);
+                if (self != null)
+                {
+                    // What the method returns is the protocol; what the call gives is the reference it was made on.
+                    if (!IsVoid(dotnetReturned)) _il.Emit(OpCodes.Pop);
+                    _il.Emit(OpCodes.Ldloc, self.Value.Held);
+                    return self.Value.Type;
+                }
                 if (through != null) return EmitResultThroughOut(through);
                 return IsVoid(dotnetReturned) ? null : dotnetReturned;
             }

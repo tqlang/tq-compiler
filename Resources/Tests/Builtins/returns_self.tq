@@ -1,0 +1,32 @@
+from Std import { Test }
+from Std.Console import
+from Std.Io import { TextWriter }
+from Std.Fmt import { StringBuilder }
+
+# `write` and `writeLine` are `[TqReturnsSelf]` in `TextWriter`: what they give back is the type they were called on.
+
+@public func testReturnsSelf() {
+    Test.newTestUnit("Builtins - returns self - the call on a `StringBuilder` is a `*StringBuilder`")
+    {
+        let sb = new StringBuilder()
+
+        # `toOwnedString` is a function of the `StringBuilder`, not of the `TextWriter`.
+        let text = sb.write("x").write("y").write("z").toOwnedString()
+        Test.assert(text, "xyz")
+    }
+
+    Test.newTestUnit("Builtins - returns self - through a `*TextWriter` it stays a `*TextWriter`")
+    {
+        let *TextWriter again = out.write("").write("").writeLine("")
+        again.write("")
+        Test.assert(true, true)
+    }
+
+    Test.newTestUnit("Builtins - returns self - as a statement, on a variable")
+    {
+        let sb = new StringBuilder()
+        sb.write("a")
+        sb.writeLine("b")
+        Test.assert(sb.toOwnedString().len > 2, true)
+    }
+}

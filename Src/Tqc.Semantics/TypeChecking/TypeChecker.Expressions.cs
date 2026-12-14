@@ -838,6 +838,11 @@ internal sealed partial class TypeChecker
 
         var returnType = ReturnTypeOf(visited.callee, visited.ArgumentsList.arguments);
 
+        // `[TqReturnsSelf]`: what is returned is the reference the call was made on, not the protocol the method says.
+        if (returnType != null && viaValue && CalleeReference(visited.callee) is FunctionTypeReference { Function: DotnetMethod { Role: MethodRole.ReturnsSelf, IsStatic: false } }
+            && visited.callee is IrAccess { baseExpr: var selfReceiver } && TypeOf(selfReceiver) is { } selfType)
+            returnType = ReferenceToSelf(selfType);
+
         // A function that was chosen but whose `T` could not be replaced: say which, instead of leaving a call without a type.
         if (returnType == null
             && CalleeReference(visited.callee) is FunctionTypeReference { Function: var chosen }
@@ -854,6 +859,15 @@ internal sealed partial class TypeChecker
 
         return (visited, returnType);
     }
+
+    /// <summary>
+    /// What a `[TqReturnsSelf]` method gives: the same reference when it was called on one, and a reference to the value otherwise
+    /// (a class or an interface of .NET already is one).
+    /// </summary>
+    private static ITypeRef ReferenceToSelf(ITypeRef receiver) =>
+        CompilerStd.Types.IsRef(receiver, out _) || ConversionRules.DefinitionOf(receiver) is DotnetClass or DotnetInterface
+            ? receiver
+            : CompilerStd.Types.RefOf(receiver);
 
     /// <summary>`allocator.create(T)` and `allocator.create(T)(...)`: what the compiler does for an `Allocator`. Null if the call is not one of those.</summary>
     private (IrExpression, ITypeRef?)? TryAllocation(IrCall call)

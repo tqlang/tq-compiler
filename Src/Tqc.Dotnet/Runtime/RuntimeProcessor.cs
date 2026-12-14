@@ -51,6 +51,7 @@ public static class RuntimeProcessor
     private const string SliceOverload = "Tq.TqSliceOverloadAttribute";
     private const string Getter = "Tq.TqGetterAttribute";
     private const string Indexer = "Tq.TqIndexerAttribute";
+    private const string ReturnsSelf = "Tq.TqReturnsSelfAttribute";
     private const string Namespace = "Tq.TqNamespaceAttribute";
     private const string Struct = "Tq.TqStructAttribute";
     private const string Typedef = "Tq.TqTypedefAttribute";
@@ -91,6 +92,7 @@ public static class RuntimeProcessor
             CollectRolesAndLinkage();
 
             ResolveInheritance();
+            CollectReturnsSelf();
 
             var visible = FindVisible();
             ResolveNames();
@@ -230,6 +232,49 @@ public static class RuntimeProcessor
         }
 
         /// <summary>The type, and what it has that an attribute can be on.</summary>
+        /// <summary>
+        /// `[TqReturnsSelf]`: a method of a protocol that returns the protocol itself, and what implements it (the same name and parameters), are
+        /// the methods that give back the reference they were called on.
+        /// </summary>
+        private void CollectReturnsSelf()
+        {
+            foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)).ToList())
+            {
+                if (type.IsInterface)
+                {
+                    foreach (var method in type.Methods.Where(method => Find(method, ReturnsSelf) != null))
+                    {
+                        if (method.IsStatic || method.ReturnType.FullName != type.FullName)
+                            throw new RuntimeProcessingException(
+                                $"'{method.FullName}' is '[TqReturnsSelf]', but it is not a method that returns '{type.FullName}', the protocol it is in");
+                        _operators.Add((method, MethodRole.ReturnsSelf));
+                    }
+                    continue;
+                }
+
+                var marked = new List<MethodDefinition>();
+                var seen = new HashSet<TypeDefinition>();
+                Collect(type);
+                if (marked.Count == 0) continue;
+
+                foreach (var method in type.Methods.Where(method => !method.IsStatic && !method.IsConstructor))
+                {
+                    if (marked.Any(candidate => candidate.Name == method.Name && ParametersOf(candidate) == ParametersOf(method)))
+                        _operators.Add((method, MethodRole.ReturnsSelf));
+                }
+
+                void Collect(TypeDefinition current)
+                {
+                    foreach (var implementation in current.Interfaces)
+                    {
+                        if (implementation.InterfaceType is not TypeDefinition definition || !seen.Add(definition)) continue;
+                        marked.AddRange(definition.Methods.Where(method => Find(method, ReturnsSelf) != null));
+                        Collect(definition);
+                    }
+                }
+            }
+        }
+
         private static IEnumerable<IMemberDefinition> Members(TypeDefinition type)
         {
             yield return type;
