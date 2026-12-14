@@ -111,7 +111,7 @@ internal sealed partial class BodyEmitter
     {
         foreach (var key in _function.DeletedVariables)
         {
-            var flag = NewTemp(Core("System.Boolean"));
+            var flag = NewVariable(Core("System.Boolean"));
             _aliveFlags[key] = flag;
 
             // A parameter has its value from the start.
@@ -295,11 +295,75 @@ internal sealed partial class BodyEmitter
         return parts;
     }
 
-    private VariableDefinition NewTemp(TypeReference type)
+    /// <summary>A local of the method that is not given back: a variable of the program, or what lives from one statement to another.</summary>
+    private VariableDefinition NewVariable(TypeReference type)
     {
         var variable = new VariableDefinition(type);
         _method.Body.Variables.Add(variable);
         return variable;
+    }
+
+    /// <summary>The temporaries that the statements being emitted have taken, the innermost statement last.</summary>
+    private readonly Stack<List<VariableDefinition>> _tempScopes = new();
+
+    /// <summary>The temporaries that no statement has now, by type: the next one that asks for that type takes them before a new one is made.</summary>
+    private readonly Dictionary<string, Stack<VariableDefinition>> _freeTemps = [];
+
+    /// <summary>
+    /// A temporary that is used in the statement that is being emitted and nowhere else: when the statement ends it is given back, and
+    /// the next statement that needs a temporary of that type takes it instead of a new local. A temporary that is asked for outside of a
+    /// statement is a local of the method (<see cref="NewVariable"/>).
+    /// </summary>
+    private VariableDefinition NewTemp(TypeReference type)
+    {
+        if (_tempScopes.Count == 0) return NewVariable(type);
+
+        // A type is the same by its name: the types of the method that are written in two ways are two types that share what they are.
+        var key = type.FullName;
+        VariableDefinition variable;
+        if (_freeTemps.TryGetValue(key, out var free) && free.Count > 0)
+        {
+            // A new local is zero (the method has `InitLocals`) and what was emitted counts on it (`ldloca; stfld Error` of a result that
+            // has the rest of it as it is): a temporary that is taken again is as empty as that.
+            variable = free.Pop();
+            EmitZero(variable);
+        }
+        else variable = NewVariable(type);
+
+        _tempScopes.Peek().Add(variable);
+        return variable;
+    }
+
+    private void EmitZero(VariableDefinition variable)
+    {
+        switch (variable.VariableType)
+        {
+            // What is a managed pointer or an address is always stored before it is read.
+            case ByReferenceType or PointerType:
+                return;
+
+            case var type when type.IsValueType || type is GenericParameter:
+                _il.Emit(OpCodes.Ldloca, variable);
+                _il.Emit(OpCodes.Initobj, type);
+                return;
+
+            default:
+                _il.Emit(OpCodes.Ldnull);
+                _il.Emit(OpCodes.Stloc, variable);
+                return;
+        }
+    }
+
+    private void BeginTemps() => _tempScopes.Push([]);
+
+    private void EndTemps()
+    {
+        foreach (var variable in _tempScopes.Pop())
+        {
+            var key = variable.VariableType.FullName;
+            if (!_freeTemps.TryGetValue(key, out var free)) _freeTemps[key] = free = new Stack<VariableDefinition>();
+            free.Push(variable);
+        }
     }
 
     /// <summary>An expression for the messages: what it is and the type the type checker gave it (`?` if none).</summary>
@@ -680,7 +744,7 @@ internal sealed partial class BodyEmitter
         if (_parameterBlocks.TryGetValue(definition, out var known)) return known;
         if (!_owner.Backend.InlineArrayInfo.TryGetValue(definition.ParameterType.FullName, out var info)) return null;
 
-        var block = (NewTemp(new PointerType(info.Element)), info.Element, info.Length);
+        var block = (NewVariable(new PointerType(info.Element)), info.Element, info.Length);
         _parameterBlocks[definition] = block;
         return block;
     }
@@ -852,7 +916,7 @@ internal sealed partial class BodyEmitter
         // A read-only variable has the value it is given as it is: it has no memory of its own.
         if (!local.IsReadOnly && type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
         {
-            var pointer = NewTemp(new PointerType(storage.ElementType));
+            var pointer = NewVariable(new PointerType(storage.ElementType));
             _locals[local] = pointer;
             _stackLocals[local] = (pointer, storage.ElementType, blockLength);
 
@@ -860,7 +924,7 @@ internal sealed partial class BodyEmitter
             // only); the pointer itself is left without a name, so it is not listed.
             if (_owner.Backend.Debuggable)
             {
-                var view = NewTemp(_owner.SliceOf(storage.ElementType));
+                var view = NewVariable(_owner.SliceOf(storage.ElementType));
                 NameVariable(view, local.name);
                 _debugViews[local] = view;
             }
@@ -868,13 +932,13 @@ internal sealed partial class BodyEmitter
             return pointer;
         }
 
-        var variable = NewTemp(type);
+        var variable = NewVariable(type);
         _locals[local] = variable;
         NameVariable(variable, local.name);
 
         _referenced ??= IrScan.VariablesWithReference(_function.Body);
         if (type.IsValueType && _referenced.Contains(local) && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(type), out var boxType))
-            _boxedLocals[local] = NewTemp(_owner.NestedOf(boxType, type));
+            _boxedLocals[local] = NewVariable(_owner.NestedOf(boxType, type));
 
         return variable;
     }
@@ -1097,7 +1161,9 @@ internal sealed partial class BodyEmitter
         var start = _il.Body.Instructions.Count;
         var outerBlock = _embeddedBlock;
         _embeddedBlock = null;
+        BeginTemps();
         EmitStatementCode(node);
+        EndTemps();
         var embeddedBlock = _embeddedBlock;
         _embeddedBlock = outerBlock;
 
@@ -1358,14 +1424,14 @@ internal sealed partial class BodyEmitter
         var returned = ReturnType;
         if (!IsVoid(returned))
         {
-            _exitValue ??= NewTemp(returned);
+            _exitValue ??= NewVariable(returned);
             _il.Emit(OpCodes.Stloc, _exitValue);
         }
 
         // The `errdefer` of the exit run only if the function leaves by an error: `throw` and `try` do, and a `return` does if the `!T` it gives has one.
         if (cleanup.Any(action => action is IrDefer { OnlyOnError: true }))
         {
-            _failing ??= NewTemp(Core("System.Boolean"));
+            _failing ??= NewVariable(Core("System.Boolean"));
             if (isError)
             {
                 _il.Emit(OpCodes.Ldc_I4_1);
@@ -1543,7 +1609,7 @@ internal sealed partial class BodyEmitter
             var returned = ReturnType;
             if (!IsVoid(returned))
             {
-                _exitValue ??= NewTemp(returned);
+                _exitValue ??= NewVariable(returned);
                 _il.Emit(OpCodes.Stloc, _exitValue);
             }
 

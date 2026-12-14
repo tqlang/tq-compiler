@@ -1,0 +1,42 @@
+from Std import { Test }
+
+# The temporaries of the compiler are given back at the end of each statement and taken by the next ones: a statement that needs
+# several of the same type, one inside another, must not share them.
+
+func halfOrNothing(i32 n) ?i32 {
+    if (n % 2 == 0) return n / 2
+    return null
+}
+
+@public func testReusedTemporaries() {
+    Test.newTestUnit("Builtins - reused temporaries - one statement after another, and one inside another")
+    {
+        let [4]i32 values = [10, 20, 30, 40]
+        let i32 total = 0
+
+        for (i in 0..4) {
+            let a = values[i]++
+            let b = values[i]++
+            let ?i32 first = halfOrNothing(a)
+            let ?i32 second = halfOrNothing(a + 1)
+            if (first) total += first
+            if (second) total += 1000
+            total += "\{a}-\{b}".len as i32
+        }
+
+        Test.assert(values[0], 12)
+        Test.assert(values[3], 42)
+        Test.assert(total >= 50, true)
+    }
+
+    Test.newTestUnit("Builtins - reused temporaries - the same type in two operands of one expression")
+    {
+        let ?i32 x = halfOrNothing(8)
+        let ?i32 y = halfOrNothing(6)
+        let ?i32 z = halfOrNothing(5)
+        if (x) Test.assert(x, 4)
+        if (y) Test.assert(y, 3)
+        Test.assert(z != null, false)
+        Test.assert(y != null, true)
+    }
+}
