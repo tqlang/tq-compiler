@@ -1,0 +1,25 @@
+from Std.Types import { StringSlice }
+from Std.Math import { Operator }
+
+# A `string` goes where a `StringSlice` is expected: the view of all of it, without copying.
+@public @implicitConvert func asSlice(string text) StringSlice => StringSlice.of(text)
+
+# Comparing a part of a string with a string, or with another part, by codepoints.
+@public @overrideOperator(Operator.Equal) func sliceEqual(StringSlice a, string b) bool => a.equals(b)
+@public @overrideOperator(Operator.Equal) func sliceEqual(string a, StringSlice b) bool => b.equals(a)
+@public @overrideOperator(Operator.Equal) func sliceEqual(StringSlice a, StringSlice b) bool => a.equals(b)
+@public @overrideOperator(Operator.NotEqual) func sliceNotEqual(StringSlice a, string b) bool => !a.equals(b)
+@public @overrideOperator(Operator.NotEqual) func sliceNotEqual(string a, StringSlice b) bool => !b.equals(a)
+@public @overrideOperator(Operator.NotEqual) func sliceNotEqual(StringSlice a, StringSlice b) bool => !a.equals(b)
+@public @overrideOperator(Operator.Less) func sliceLess(StringSlice a, StringSlice b) bool => a.compare(b) < 0
+@public @overrideOperator(Operator.Less) func sliceLess(StringSlice a, string b) bool => a.compare(b) < 0
+@public @overrideOperator(Operator.Less) func sliceLess(string a, StringSlice b) bool => b.compare(a) > 0
+@public @overrideOperator(Operator.Greater) func sliceGreater(StringSlice a, StringSlice b) bool => a.compare(b) > 0
+@public @overrideOperator(Operator.Greater) func sliceGreater(StringSlice a, string b) bool => a.compare(b) > 0
+@public @overrideOperator(Operator.Greater) func sliceGreater(string a, StringSlice b) bool => b.compare(a) < 0
+@public @overrideOperator(Operator.LessEqual) func sliceLessEqual(StringSlice a, StringSlice b) bool => a.compare(b) <= 0
+@public @overrideOperator(Operator.LessEqual) func sliceLessEqual(StringSlice a, string b) bool => a.compare(b) <= 0
+@public @overrideOperator(Operator.LessEqual) func sliceLessEqual(string a, StringSlice b) bool => b.compare(a) >= 0
+@public @overrideOperator(Operator.GreaterEqual) func sliceGreaterEqual(StringSlice a, StringSlice b) bool => a.compare(b) >= 0
+@public @overrideOperator(Operator.GreaterEqual) func sliceGreaterEqual(StringSlice a, string b) bool => a.compare(b) >= 0
+@public @overrideOperator(Operator.GreaterEqual) func sliceGreaterEqual(string a, StringSlice b) bool => b.compare(a) <= 0

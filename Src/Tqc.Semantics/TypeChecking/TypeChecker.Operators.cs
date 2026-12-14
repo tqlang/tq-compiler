@@ -441,7 +441,25 @@ internal sealed partial class TypeChecker
     private (IrExpression, ITypeRef?)? HostedCall(
         ITypeRef? valueType, MethodRole role, IrExpression value, IrExpression[] typeArguments, IrExpression[] rest, SourceLocation location, int? parameters = null)
     {
-        if (valueType == null || ContainerOf(valueType) is not PrimitiveStruct { Hosted: var hosted }) return null;
+        if (valueType == null) return null;
+
+        // A struct of the runtime (`StringSlice`) has them as its own methods: the value is the receiver, not the first argument.
+        if (ContainerOf(valueType) is DotnetStruct { Members: { } members })
+        {
+            var own = members.Values.OfType<DotnetMethodGroup>().SelectMany(group => group.Methods)
+                .Where(method => method.Role == role && !method.IsStatic && (parameters == null || method.ParameterTypes.Count == parameters - 1))
+                .ToImmutableArray();
+            if (own.IsEmpty) return null;
+
+            var ownGroup = new DotnetMethodGroup(own[0].Name) { Methods = own };
+            var ownCall = new IrCall(location, new IrAccess(location, value, new IrReference(location, new FunctionGroupTypeReference(ownGroup))),
+                new IrArgumentsList(location, [..typeArguments, ..rest]));
+
+            var ownResolved = ResolveOverload(ownCall, ownGroup.Name, OverloadsOf(ownGroup, viaValue: true), null);
+            return ownResolved == null ? (ownCall, null) : (ownResolved, ReturnTypeOf(ownResolved.callee, ownResolved.ArgumentsList.arguments));
+        }
+
+        if (ContainerOf(valueType) is not PrimitiveStruct { Hosted: var hosted }) return null;
 
         var methods = hosted.OfType<DotnetMethodGroup>().SelectMany(group => group.Methods)
             .Where(method => method.Role == role && method.IsExtension && (parameters == null || method.ParameterTypes.Count == parameters))
@@ -493,6 +511,10 @@ internal sealed partial class TypeChecker
             var rune = HostedCall(targetType, MethodRole.Indexer, target, [], [..indices.Select(AsPosition)], index.Location);
             return rune ?? (visited, new StructTypeReference(CompilerStd.Types.Char));
         }
+
+        // A slice of a string (`StringSlice`) is cut like the string: it has the same methods, but as its own.
+        if (indices is [var piece] && IsRangeIndex(piece) && ContainerOf(targetType) is DotnetStruct { Name: "StringSlice" })
+            return StringPart(visited, target, piece);
 
         var container = ContainerOf(targetType);
         if (!HasIndexers(container))

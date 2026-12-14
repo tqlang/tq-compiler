@@ -1,0 +1,71 @@
+from Std import { Test }
+from Std.Types import { StringSlice }
+from Dotnet.System.IO import { Path }
+
+@public func testStringSlice() {
+    let string text = "héllo 😀 mundo"
+
+    Test.newTestUnit("Builtins - string slice - a slice of a string is a view")
+    {
+        let part = text[1..4]
+        Test.assert(part.len, 3)
+        Test.assert(part[0], 'é')
+        Test.assert(part[2], 'l')
+        Test.assert(part.toOwnedString(), "éll")
+    }
+
+    Test.newTestUnit("Builtins - string slice - the slice of a slice")
+    {
+        let part = text[1..8]
+        let inner = part[1..*]
+        Test.assert(part.len, 7)
+        Test.assert(inner.len, 6)
+        Test.assert(inner[0], 'l')
+        Test.assert(part[5..6].toOwnedString(), "😀")
+        Test.assert(part[..2].toOwnedString(), "él")
+    }
+
+    Test.newTestUnit("Builtins - string slice - equality and comparison with a string")
+    {
+        let part = text[0..5]
+        Test.assertTrue(part == "héllo")
+        Test.assertTrue("héllo" == part)
+        Test.assertTrue(part != "hello")
+        Test.assertTrue(part == text[0..5])
+        Test.assertTrue(part < "hí")
+        Test.assertTrue(part > "ha")
+        Test.assertTrue("ha" < part)
+        Test.assertTrue(part <= text[0..5])
+        Test.assertTrue(part >= "héllo")
+    }
+
+    Test.newTestUnit("Builtins - string slice - used where a string is expected")
+    {
+        Test.assert(text[1..4], "éll")
+        let StringSlice whole = text
+        Test.assert(whole.len, 13)
+        Test.assert(StringSlice.of(text)[6..7].toOwnedString(), "😀")
+    }
+
+    Test.newTestUnit("Builtins - string slice - interpolation and conversion to a string")
+    {
+        let part = text[1..4]
+        Test.assert("[\{part}]", "[éll]")
+        Test.assert(part as string, "éll")
+    }
+
+    Test.newTestUnit("Builtins - string slice - goes where .NET asks for a ReadOnlySpan(char16)")
+    {
+        # Path.Join(ReadOnlySpan(char16), ReadOnlySpan(char16)) string
+        let dirs = "usr/lib"
+        Test.assert(Path.Join(dirs[0..3], dirs[4..*]).len, 7)
+    }
+
+    Test.newTestUnit("Builtins - string slice - goes where .NET asks for a string")
+    {
+        # Path.GetFullPath(string) has no overload for spans: the part is made a string for the call
+        let file = "/usr/lib/x"
+        Test.assert(Path.GetFullPath(file[0..8]), "/usr/lib")
+        Test.assert(Path.GetFullPath(file[0..*]), "/usr/lib/x")
+    }
+}
