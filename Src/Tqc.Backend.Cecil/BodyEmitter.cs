@@ -2504,6 +2504,25 @@ internal sealed partial class BodyEmitter
 
     private bool IsRefInterface(TypeReference? type) => type != null && _owner.Backend.RefInterfaceNames.Contains(ModuleEmitter.RefKey(type));
 
+    /// <summary>
+    /// The variable (a struct by value) that a chain of `[TqReturnsSelf]` calls is made on, if the expression is such a chain
+    /// (`x.write("a").write("b")` is the chain `x.write("a")` on `x`); null for anything else.
+    /// </summary>
+    private IrExpression? SelfChainRoot(IrExpression? expression)
+    {
+        var peeled = false;
+        while (expression is IrCall { callee: IrAccess { baseExpr: var inner, access.Reference: FunctionTypeReference { Function: DotnetMethod { Role: MethodRole.ReturnsSelf, IsStatic: false } } } })
+        {
+            expression = inner;
+            peeled = true;
+        }
+
+        return peeled && expression is IrReference { Reference: LocalReference local }
+               && GetLocal(local.Local).VariableType is { IsValueType: true } and not ByReferenceType
+            ? expression
+            : null;
+    }
+
     /// <summary>A value type is called and read through its address; a class through the reference.</summary>
     private void EmitReceiver(IrExpression receiver, TypeReference declaring)
     {
@@ -2512,6 +2531,16 @@ internal sealed partial class BodyEmitter
             // A value that calls what it inherits from `System.Object` or `ValueType` is boxed first.
             var received = EmitValue(receiver, null);
             if (received.IsValueType || received is GenericParameter) _il.Emit(OpCodes.Box, received);
+            return;
+        }
+
+        // `x.write("a").write("b")` on a variable: the calls of the chain are made on the variable itself, so what the previous one gives
+        // back is not needed as a reference (it would need the `Box` of the variable).
+        if (SelfChainRoot(receiver) is { } root)
+        {
+            EmitDiscard(receiver);
+            EmitAddress(root);
+            if (TypeOfNode(root) is { } rootType) EmitBasePath(rootType, declaring);
             return;
         }
 
@@ -2536,6 +2565,13 @@ internal sealed partial class BodyEmitter
     /// </summary>
     private (VariableDefinition Held, TypeReference Type)? EmitSelfReceiver(IrExpression receiver, TypeReference declaring, SourceLocation location)
     {
+        // The calls before are made on the variable; what is kept is its reference.
+        if (SelfChainRoot(receiver) is { } chainRoot)
+        {
+            EmitDiscard(receiver);
+            receiver = chainRoot;
+        }
+
         var actual = TypeOfNode(receiver);
 
         if (declaring.IsValueType)
@@ -2694,7 +2730,7 @@ internal sealed partial class BodyEmitter
             case TqFunction tq when _owner.Backend.Definitions.TryGetValue(tq, out var definition) && definition is MethodDefinition method:
             {
                 // Through a reference to a struct of a hierarchy the call goes to the interface, so that the most derived function runs.
-                if (!method.IsStatic && receiver != null && method.DeclaringType.IsValueType && IsRefInterface(TypeOfNode(receiver))
+                if (!method.IsStatic && receiver != null && method.DeclaringType.IsValueType && IsRefInterface(TypeOfNode(receiver)) && SelfChainRoot(receiver) == null
                     && _owner.Backend.RefMethods.TryGetValue(tq, out var interfaceMethod))
                 {
                     EmitValue(receiver, null);

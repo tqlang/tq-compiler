@@ -29,4 +29,12 @@ from Std.Fmt import { StringBuilder }
         sb.writeLine("b")
         Test.assert(sb.toOwnedString().len > 2, true)
     }
+
+    Test.newTestUnit("Builtins - returns self - the reference that a call gives can be kept")
+    {
+        let sb = new StringBuilder()
+        let *StringBuilder kept = sb.write("a").write("b")
+        kept.write("c")
+        Test.assert(sb.toOwnedString(), "abc")
+    }
 }

@@ -20,8 +20,13 @@ internal static class IrScan
 
         var nodes = Descendants(body).ToList();
 
-        // What is a statement by itself does not use what it returns.
-        var discarded = new HashSet<IrNode>(nodes.OfType<IrExpressionStatement>().Select(statement => (IrNode)statement.Expression), ReferenceEqualityComparer.Instance);
+        // What is a statement by itself does not use what it returns, and nor does a call that is made on it (`x.write("a").write("b")`:
+        // the second call is made on `x`, not on what the first one gives).
+        var unused = new HashSet<IrNode>(nodes.OfType<IrExpressionStatement>().Select(statement => (IrNode)statement.Expression), ReferenceEqualityComparer.Instance);
+        foreach (var call in nodes.OfType<IrCall>())
+        {
+            if (call.callee is IrAccess { baseExpr: IrCall chained }) unused.Add(chained);
+        }
 
         foreach (var node in nodes)
         {
@@ -32,16 +37,22 @@ internal static class IrScan
                     needed.Add(local.Local);
                     break;
 
-                // `x.write("a").write("b")`: what a `[TqReturnsSelf]` call gives is the reference it was made on.
-                case IrCall { callee: IrAccess { baseExpr: IrReference { Reference: LocalReference receiver }, access.Reference: FunctionTypeReference { Function: DotnetMethod { Role: MethodRole.ReturnsSelf } } } } call
-                    when !discarded.Contains(call):
-                    needed.Add(receiver.Local);
+                // A `[TqReturnsSelf]` call whose result is used: what it gives is the reference of the variable it was made on.
+                case IrCall call when !unused.Contains(call) && ReturnsSelf(call):
+                {
+                    IrExpression receiver = call;
+                    while (receiver is IrCall inner && ReturnsSelf(inner)) receiver = ((IrAccess)inner.callee).baseExpr;
+                    if (receiver is IrReference { Reference: LocalReference root }) needed.Add(root.Local);
                     break;
+                }
             }
         }
 
         return needed;
     }
+
+    private static bool ReturnsSelf(IrCall call) =>
+        call.callee is IrAccess { access.Reference: FunctionTypeReference { Function: DotnetMethod { Role: MethodRole.ReturnsSelf, IsStatic: false } } };
 
     private static IEnumerable<IrNode> Descendants(IrNode node)
     {
