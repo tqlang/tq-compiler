@@ -39,6 +39,7 @@ internal sealed partial class TypeChecker(
 
         InheritanceChecker.Check(module.RootNamespace, diagnostics);
         DuplicateFunctionChecker.Check(module.RootNamespace, diagnostics);
+        TypedefCaseAccessChecker.Check(module.RootNamespace, diagnostics);
 
         var checker = new TypeChecker(module.Types, diagnostics, conversions, operators) { _targetAbi = abi };
         checker._globals = ReadOnlyInference.GlobalsOf(roots);
