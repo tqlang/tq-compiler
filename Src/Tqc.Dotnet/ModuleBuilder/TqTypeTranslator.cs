@@ -163,9 +163,7 @@ sealed internal class TqTypeTranslator(Func<TypeReference, TypeNode?> lookup, st
         foreach (var argument in instance.GenericArguments)
         {
             var translated = Translate(argument, generics);
-            // The `char` of .NET (`ReadOnlySpan<char>`) is written as the `char16` keyword is: a reference to the type itself.
-            var written = translated is DotnetCharacterTypeRef character ? new IrReference(default, character) : TypeExpressions.Of(translated, default);
-            if (translated is UnsupportedTypeRef || written is not { } expression)
+            if (translated is UnsupportedTypeRef || TypeExpressions.Of(translated, default) is not { } expression)
                 return Unsupported(instance);
 
             arguments.Add(expression);

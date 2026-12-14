@@ -1,6 +1,5 @@
 ###    TQ STANDARD LIBRARY SCRIPT    ###
 from Std import { Memory, Console, Log, Process }
-from Std.Types import { StringSlice }
 
 let uint testCount = 0
 const logger = new Log.Logger("Test")
@@ -32,8 +31,6 @@ const logger = new Log.Logger("Test")
 @public func assert(bool value, bool reference) => __assert__impl__(value == reference, value as string, reference as string)
 @public func assert(char value, char reference) => __assert__impl__(value == reference, value as string, reference as string)
 @public func assert(string value, string reference) => __assert__impl__(value == reference, value as string, reference as string)
-
-@public func assert(StringSlice value, string reference) => __assert__impl__(value == reference, value.toOwnedString(), reference)
 
 @public func assertTrue(bool value) => __assert__impl__(value, value as string, "true")
 @public func assertFalse(bool value) => __assert__impl__(!value, value as string, "false")

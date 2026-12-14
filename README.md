@@ -328,13 +328,6 @@ Acesso (`Semantics/Access/`), verificado ao resolver nomes e `a.b`, e ao escolhe
 - `char` é um codepoint Unicode (`System.Text.Rune`). Literais: `'a'`, `'\n'`, `'\''` ou `'''`, `'\u{1F600}'` (um codepoint só). Só converte para/de inteiros com `as`
   (`c as u32`, `n as char`; um valor que não é codepoint válido lança exceção) e compara com `== != < > <= >=`. O `char` do .NET
   (`System.Char`, unidade UTF-16) é o tipo `char16`. Um `'` dentro de uma string de aspas duplas não precisa de escape (`"it's"`).
-- `s[a..b]` (e `s[range]`) de uma `string` devolve um `StringSlice` (`Std.Types.StringSlice`): uma visão sem cópia de parte da
-  string (string + posição + tamanho em unidades UTF-16), que conta e indexa em codepoints como a `string`: `v.len`, `v[i]`, `v[a..b]`
-  (fatia de fatia continua sendo visão). `StringSlice.of(s)` é a visão da string toda; uma `string` vale onde se espera um
-  `StringSlice` (`@implicitConvert`), o contrário é explícito: `v.toOwnedString()` copia (também `v as string` e a interpolação).
-  `==`, `!=`, `<`, `>`, `<=`, `>=` entre `StringSlice` e `string` comparam por codepoints (`@overrideOperator` em `Lib/Std/Types`),
-  `write`/`writeln` aceitam `StringSlice`, e uma fatia vai onde o .NET pede `ReadOnlySpan(char16)` (preferido) ou `string`: onde a API do .NET só tem `string`, a
-  fatia é convertida na chamada (`toOwnedString`, que devolve a própria string se a fatia cobre tudo e só copia se for uma parte). No código Tq a conversão continua explícita.
 - `a[i]`: slices e strings aceitam qualquer inteiro (string é indexada por codepoint e dá `char`; custa O(n)); outros tipos usam funções `@indexerGet`
   (leitura) e `@indexerSet` (`a[i] = v`, os índices primeiro e o valor por último), que também são resolvidas como
   overloads e viram chamadas. Índices de tipos .NET ainda não são lidos.

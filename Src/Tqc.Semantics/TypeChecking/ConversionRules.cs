@@ -1,6 +1,5 @@
 using System.Numerics;
 using Tqc.Dotnet.ProgramMembers;
-using Tqc.Dotnet.ModuleBuilder;
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
 using Tqc.IR.ProgramMembers.Primitive;
@@ -140,30 +139,18 @@ internal static class ConversionRules
     /// </summary>
     public static ArgumentMatch ClassifyArgument(
         ITypeRef? argument, IrExpression argumentNode, ITypeRef? parameter,
-        ImplicitConversions conversions, AccessContext accessor, bool toDotnet = false)
+        ImplicitConversions conversions, AccessContext accessor)
     {
         var match = Classify(argument, argumentNode, parameter, conversions, accessor);
-        return match.Kind == MatchKind.None && argument != null && parameter != null ? ClassifySliceView(argument, parameter, toDotnet) : match;
+        return match.Kind == MatchKind.None && argument != null && parameter != null ? ClassifySliceView(argument, parameter) : match;
     }
 
     /// <summary>
     /// A `[]T` goes where `Span(T)`, `ReadOnlySpan(T)`, `Memory(T)` or `ReadOnlyMemory(T)` of .NET is asked (the slice is a
     /// `Memory(T)` in the backend). An array `[N]T` does not: it is a buffer of the stack.
     /// </summary>
-    private static ArgumentMatch ClassifySliceView(ITypeRef argument, ITypeRef parameter, bool toDotnet)
+    private static ArgumentMatch ClassifySliceView(ITypeRef argument, ITypeRef parameter)
     {
-        // A part of a string where a .NET function asks for a `string`: it is made then, and only a part that is not all of the string is copied.
-        // After the `ReadOnlySpan(char16)` of the same function, which does not need it.
-        if (toDotnet && argument is StructTypeReference { Struct: DotnetStruct { Name: "StringSlice" } }
-            && parameter is StructTypeReference { Struct: var asked } && ReferenceEquals(asked, CompilerStd.Types.String))
-            return Convert(SliceView + 10);
-
-        // A part of a string (`StringSlice`) goes where a `ReadOnlySpan(char16)` is asked: its memory is the UTF-16 units of the string.
-        if (argument is StructTypeReference { Struct: DotnetStruct { Name: "StringSlice" } }
-            && parameter is StructTypeReference { Struct: GenericInstance { Definition: DotnetStruct { TypeReference.FullName: "System.ReadOnlySpan`1" }, Arguments: [var units] } }
-            && units is IrReference { Reference: DotnetCharacterTypeRef })
-            return Convert(SliceView);
-
         if (argument is not SliceTypeRef { Element: var element }) return ArgumentMatch.None;
         if (parameter is not StructTypeReference { Struct: GenericInstance { Definition: DotnetStruct definition, Arguments: [var written] } }) return ArgumentMatch.None;
         if (definition.TypeReference.FullName is not ("System.Span`1" or "System.ReadOnlySpan`1" or "System.Memory`1" or "System.ReadOnlyMemory`1"))
