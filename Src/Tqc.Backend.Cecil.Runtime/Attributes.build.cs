@@ -50,6 +50,8 @@ public enum TqRoleKind
     FormatArray,
     /// <summary>`FormatValue&lt;T&gt;(T)` of the formatter.</summary>
     FormatValue,
+    /// <summary>`Format(Formattable)` of the formatter: what writes a value of a type that implements `Formattable`.</summary>
+    FormatFormattable,
     /// <summary>The element of memory whose length is known, by reference: `ref T At&lt;T&gt;(T*, int, int)`.</summary>
     ElementAt,
 }

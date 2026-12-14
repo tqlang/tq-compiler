@@ -1,0 +1,26 @@
+from Std import { Test }
+from Std.Io import { TextWriter }
+from Std.Fmt import { Formattable, FormatSpec }
+
+# What implements `Formattable` is written by its `format` inside `"\{...}"`, not by the name of its type.
+struct Dot implements Formattable {
+    @public let i32 x = 0
+    @public let i32 y = 0
+
+    @public constructor(i32 px, i32 py) {
+        x = px
+        y = py
+    }
+
+    @public @override func format(*TextWriter writer, FormatSpec spec) {
+        writer.write("(x)")
+    }
+}
+
+@public func testFormattableInterpolation() {
+    Test.newTestUnit("Builtins - formattable interpolation - a struct goes through its format")
+    {
+        let p = new Dot(1, 2)
+        Test.assert("p: \{p}", "p: (x)")
+    }
+}

@@ -92,7 +92,7 @@ public readonly unsafe struct Slice<T>
         return Part(start, end - start);
     }
 
-    public Slice<T> Part(int start) => Part(start, length: - start);
+    public Slice<T> Part(int start) => Part(start, Length - start);
     
     /// <summary>`length` elements from `start`.</summary>
     public Slice<T> Part(int start, int length)

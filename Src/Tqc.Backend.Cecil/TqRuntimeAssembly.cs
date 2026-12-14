@@ -47,6 +47,7 @@ internal sealed class TqRuntimeAssembly
     public MethodDefinition FormatterFormatNullableBool { get; }
     public MethodDefinition FormatterFormatArray { get; }
     public MethodDefinition FormatterFormatValue { get; }
+    public MethodDefinition FormatterFormatFormattable { get; }
 
     /// <summary>`Format&lt;T&gt;` of the slices, by the generic type it takes (`System.Memory`1`...).</summary>
     public Dictionary<string, MethodDefinition> FormatterMethods { get; } = [];
@@ -76,6 +77,7 @@ internal sealed class TqRuntimeAssembly
         FormatterFormatNullableBool = RoleMethod(TqRoleName.FormatNullableBool);
         FormatterFormatArray = RoleMethod(TqRoleName.FormatArray);
         FormatterFormatValue = RoleMethod(TqRoleName.FormatValue);
+        FormatterFormatFormattable = RoleMethod(TqRoleName.FormatFormattable);
 
         foreach (var method in formatter.Methods)
         {
@@ -115,5 +117,5 @@ internal static class TqRoleName
     public const string Failable = nameof(Failable), FailableOf = nameof(FailableOf), Error = nameof(Error), Slice = nameof(Slice),
         Range = nameof(Range), Ops = nameof(Ops), Formatter = nameof(Formatter), FormatObject = nameof(FormatObject),
         FormatBool = nameof(FormatBool), FormatNullableBool = nameof(FormatNullableBool), FormatArray = nameof(FormatArray),
-        FormatValue = nameof(FormatValue), ElementAt = nameof(ElementAt);
+        FormatValue = nameof(FormatValue), FormatFormattable = nameof(FormatFormattable), ElementAt = nameof(ElementAt);
 }
