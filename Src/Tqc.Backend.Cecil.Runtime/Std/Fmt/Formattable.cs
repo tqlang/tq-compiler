@@ -4,8 +4,7 @@ using TextWriter = Tq.Std.Io.TextWriter;
 namespace Tq.Std.Fmt;
 
 [TqProtocol]
-public interface Formattable<in T>
+public interface Formattable
 {
-    [TqFunction("format")]
-    public void Format(Ref<TextWriter> writer, FormatSpec spec);
+    public void format(Ref<TextWriter> writer, FormatSpec spec);
 }

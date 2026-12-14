@@ -92,6 +92,8 @@ public readonly unsafe struct Slice<T>
         return Part(start, end - start);
     }
 
+    public Slice<T> Part(int start) => Part(start, length: - start);
+    
     /// <summary>`length` elements from `start`.</summary>
     public Slice<T> Part(int start, int length)
     {
@@ -99,7 +101,7 @@ public readonly unsafe struct Slice<T>
             throw new ArgumentOutOfRangeException(nameof(start), "The part is not inside the slice");
 
         if (!IsUnmanaged) return new Slice<T>(_memory.Slice(start, length));
-        return new Slice<T>(System.Runtime.CompilerServices.Unsafe.AsPointer(ref Unsafe.Add(ref Unsafe.AsRef<T>(_pointer), start)), length);
+        return new Slice<T>(Unsafe.AsPointer(ref Unsafe.Add(ref Unsafe.AsRef<T>(_pointer), start)), length);
     }
 
     /// <summary>

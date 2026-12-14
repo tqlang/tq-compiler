@@ -1,14 +1,20 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Tq.Builtin;
 
 namespace Tq.Std.Collections;
 
 [TqStruct]
-public struct DynamicArray<T>()
+public readonly struct DynamicArray<T>()
 {
-    private readonly List<T> _list = new();
+    private readonly List<T> _list = [];
 
     [TqField] public int len => _list.Count;
+    [TqField] public Slice<T> items => RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+        ? GetListItems(_list).AsMemory()
+        : CollectionsMarshal.AsSpan(_list);
 
     [TqField] public T this[int index]
     {
@@ -35,4 +41,8 @@ public struct DynamicArray<T>()
         
         return destinationArray;
     }
+    
+    
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_items")]
+    private static extern ref T[] GetListItems(List<T> list);
 }

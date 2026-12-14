@@ -1,19 +1,85 @@
-using Tq.Std.Io;
+using System;
+using System.IO;
+using System.Text;
+using Tq.Std.Types;
+using Stream = Tq.Std.Io.Stream;
+using CsFileStream = System.IO.FileStream;
+using BinaryWriter = Tq.Std.Io.BinaryWriter;
+using TextReader = Tq.Std.Io.TextReader;
+using TextWriter = Tq.Std.Io.TextWriter;
 
 namespace Tq.Std.Fs;
 
 [TqStruct(typeof(Stream))]
-public struct FileStream : TextWriter, TextReader, BinaryWriter
+public struct FileStream : TextWriter, TextReader, BinaryWriter, IDisposable
 {
-    [TqFunction, TqOverride] public TextWriter write(string value) => this;
-    [TqFunction, TqOverride] public TextWriter writeLine(string value) => this;
-    [TqFunction, TqOverride] public void write([TqType(TqTypeKind.I32)] int value) { }
-    [TqFunction, TqOverride] public void write([TqType(TqTypeKind.U32)] uint value) { }
-    [TqFunction, TqOverride] public void write(long value) { }
-    [TqFunction, TqOverride] public void write(ulong value) { }
-    [TqFunction, TqOverride] public string readLine() => "TODO";
-    [TqFunction, TqOverride] public string readAll() => "TODO";
+    private bool disposed = false;
+    private readonly CsFileStream _stream;
+    private readonly Encoding _encoding;
+    private readonly StreamWriter _writer;
+    private readonly StreamReader _reader;
+
+    public FileStream(CsFileStream fileStream, Encoding encoding)
+    {
+        _stream = fileStream;
+        _encoding = encoding;
+        
+        _writer = new StreamWriter(_stream, _encoding) { AutoFlush =  true };
+        _reader = new StreamReader(_stream, _encoding);
+    }
     
-    [TqFunction, TqOverride] public void flush() { }
-    [TqFunction, TqOverride] public void close() { }
+    #region TextWriter
+
+    [TqOverride] public TextWriter write(string value)
+    {
+        _writer.Write(value);
+        return this;
+    }
+    [TqOverride] public TextWriter writeLine(string value)
+    {
+        _writer.WriteLine(value);
+        return this;
+    }
+    
+    #endregion
+
+    #region TextReader
+
+    [TqOverride] public string readLine() => _reader.ReadLine() ?? string.Empty;
+    [TqOverride] public string readAll() => _reader.ReadToEnd();
+
+    #endregion
+
+    #region BinaryWriter
+
+    
+
+    #endregion
+
+    #region BinaryReader
+
+    
+
+    #endregion
+
+    [TqFunction, TqOverride] public void flush()
+    {
+        _writer.Flush();
+        _stream.Flush();
+    }
+    [TqFunction, TqOverride] public void close()
+    {
+        _writer.Close();
+        _reader.Close();
+        _stream.Close();
+        disposed = true;
+    }
+    
+    public void Dispose()
+    {
+        if (disposed) return;
+        _stream.Dispose();
+        _writer.Dispose();
+        _reader.Dispose();
+    }
 }

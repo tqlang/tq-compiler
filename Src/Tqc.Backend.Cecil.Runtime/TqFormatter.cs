@@ -45,11 +45,11 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
     public static string Format<T>(Slice<T> slice) => FormatSpan(slice.Span);
     public static string Format<T>(ReadOnlySpan<T> span) => FormatSpan(span);
     public static string Format<T>(ReadOnlyMemory<T> mem) => FormatSpan(mem.Span);
-    public static string Format<T>(Formattable<T> formattable) => Format(formattable, default);
-    public static string Format<T>(Formattable<T> formattable, FormatSpec formatSpec)
+    public static string Format(Formattable formattable) => Format(formattable, default);
+    public static string Format(Formattable formattable, FormatSpec formatSpec)
     {
         var builder = new TqStringBuilder();
-        formattable.Format(builder.AsRef<TextWriter>(), formatSpec);
+        formattable.format(builder.AsRef<TextWriter>(), formatSpec);
         return builder.toOwnedString();
     }
     
