@@ -5,6 +5,12 @@ from Std.Fmt import { StringBuilder }
 
 # `write` and `writeLine` are `[TqReturnsSelf]` in `TextWriter`: what they give back is the type they were called on.
 
+struct Printer {
+    @public let StringBuilder out = new StringBuilder()
+}
+
+func makeBuilder() StringBuilder => new StringBuilder()
+
 @public func testReturnsSelf() {
     Test.newTestUnit("Builtins - returns self - the call on a `StringBuilder` is a `*StringBuilder`")
     {
@@ -36,5 +42,15 @@ from Std.Fmt import { StringBuilder }
         let *StringBuilder kept = sb.write("a").write("b")
         kept.write("c")
         Test.assert(sb.toOwnedString(), "abc")
+    }
+
+    Test.newTestUnit("Builtins - returns self - a chain on a field and on a value that a call gave")
+    {
+        let printer = new Printer()
+        printer.out.write("a").write("b").writeLine("c")
+        printer.out.write("d")
+        Test.assert(printer.out.toOwnedString(), "abc" + "\n" + "d")
+
+        makeBuilder().write("x").write("y")
     }
 }

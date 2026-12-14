@@ -39,6 +39,9 @@ internal sealed partial class BodyEmitter
     // that same object, so what is written through the reference is what the variable has. The value of the variable is `box.Value`.
     private readonly Dictionary<IrLocal, VariableDefinition> _boxedLocals = [];
 
+    /// <summary>The address that a chain of `[TqReturnsSelf]` calls is made on, kept while the chain is emitted (see `SelfChainRoot`).</summary>
+    private readonly Dictionary<IrExpression, VariableDefinition> _pinnedAddresses = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The variables whose reference is taken: only they live in a `Box`. The others are locals of the method.</summary>
     private HashSet<IrLocal>? _referenced;
     private readonly Stack<Instruction> _breakTargets = new();
@@ -2506,7 +2509,7 @@ internal sealed partial class BodyEmitter
 
     /// <summary>
     /// The variable (a struct by value) that a chain of `[TqReturnsSelf]` calls is made on, if the expression is such a chain
-    /// (`x.write("a").write("b")` is the chain `x.write("a")` on `x`); null for anything else.
+    /// (`x.write("a").write("b")` is the chain `x.write("a")` on `x`); null for anything else. `x` may be any place or value.
     /// </summary>
     private IrExpression? SelfChainRoot(IrExpression? expression)
     {
@@ -2517,8 +2520,8 @@ internal sealed partial class BodyEmitter
             peeled = true;
         }
 
-        return peeled && expression is IrReference { Reference: LocalReference local }
-               && GetLocal(local.Local).VariableType is { IsValueType: true } and not ByReferenceType
+        // A struct by value, whatever it is in: a variable, a field, an element, a value that a call gave.
+        return peeled && expression != null && TypeOfNode(expression) is { IsValueType: true } and not ByReferenceType and not GenericParameter && !IsRefInterface(TypeOfNode(expression))
             ? expression
             : null;
     }
@@ -2538,9 +2541,21 @@ internal sealed partial class BodyEmitter
         // back is not needed as a reference (it would need the `Box` of the variable).
         if (SelfChainRoot(receiver) is { } root)
         {
+            // What the chain is made on is evaluated once (a field of something that is a call, an element): its address is kept, and
+            // every call of the chain takes it from there. A variable is the same wherever it is read.
+            VariableDefinition? pinned = null;
+            if (root is not IrReference { Reference: LocalReference or ParameterReference or ThisReference } && !_pinnedAddresses.ContainsKey(root))
+            {
+                EmitAddress(root);
+                pinned = NewTemp(new ByReferenceType(TypeOfNode(root)!));
+                _il.Emit(OpCodes.Stloc, pinned);
+                _pinnedAddresses[root] = pinned;
+            }
+
             EmitDiscard(receiver);
             EmitAddress(root);
             if (TypeOfNode(root) is { } rootType) EmitBasePath(rootType, declaring);
+            if (pinned != null) _pinnedAddresses.Remove(root);
             return;
         }
 
@@ -2609,6 +2624,12 @@ internal sealed partial class BodyEmitter
     /// <summary>The address of a value, for what takes a `this` that is a struct. Whatever has none is copied first.</summary>
     private void EmitAddress(IrExpression expression)
     {
+        if (_pinnedAddresses.TryGetValue(expression, out var pinned))
+        {
+            _il.Emit(OpCodes.Ldloc, pinned);
+            return;
+        }
+
         switch (expression)
         {
             case IrReference { Reference: LocalReference local }:
