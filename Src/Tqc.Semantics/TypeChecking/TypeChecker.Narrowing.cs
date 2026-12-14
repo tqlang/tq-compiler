@@ -279,6 +279,26 @@ internal sealed partial class TypeChecker
                 return (node, type, operand.Flow.Swapped);
             }
 
+            // `x != null` and `x == null` (and `null != x`, `null == x`) say the same as `x` and `!x`.
+            case IrBinary { Operator: BinaryOperator.Equal or BinaryOperator.NotEqual } comparison
+                when comparison.Left is IrNull != comparison.Right is IrNull:
+            {
+                var node = Visit(comparison);
+                var flow = Flow.None;
+                var operand = (node as IrBinary) is { } checkedComparison
+                    ? (checkedComparison.Left is IrNull ? checkedComparison.Right : checkedComparison.Left)
+                    : null;
+
+                if (operand != null && TypeOf(operand) is { } operandType && CompilerStd.Types.IsNullable(operandType, out var present)
+                    && KeyOf(operand) is { } place)
+                {
+                    if (comparison.Operator == BinaryOperator.NotEqual) flow.WhenTrue[place] = present;
+                    else flow.WhenFalse[place] = present;
+                }
+
+                return (node, TypeOf(node), flow);
+            }
+
             default:
             {
                 var value = Visit(condition);

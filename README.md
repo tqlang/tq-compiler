@@ -657,7 +657,7 @@ cada aplicação é uma `GenericInstance` da tabela compartilhada; não há nó 
   `a` é null), `x.unwrap()` e `x.value` (o `T`; null lança `InvalidOperationException`). `x.?` é açúcar sintático de `x.unwrap()`: é postfixo e
   encadeia (`a.?.b`, `a.?[0]`). Em `Nullable<T>` o backend usa
   `HasValue`/`get_Value`/`GetValueOrDefault`; um `?T` de referência é a própria referência.
-- **`?T` como condição** (`TypeChecker.Narrowing.cs`): `if (x)` é verdadeiro quando `x` tem valor e `if (!x)` quando não tem; `while`, o `?:`,
+- **`?T` como condição** (`TypeChecker.Narrowing.cs`): `x != null` e `x == null` (também `null != x`) dizem o mesmo que `if (x)` e `if (!x)`, inclusive no `and`/`or` e no `while`. `if (x)` é verdadeiro quando `x` tem valor e `if (!x)` quando não tem; `while`, o `?:`,
   `!`, `and` e `or` também aceitam `?T` (o checker reescreve para `x != null`). Onde a condição garante o valor, uma variável local ou parâmetro
   `x` é lido como `x.?` e tem o tipo `T`: dentro do `if`, no lado direito de `and`/`or` (`!x or x > 10`), no ramo do `?:` e no corpo do `while`.
   Depois de um `if` cujo outro caminho não chega ao fim (`return`, `throw`, `break` ou chamada de função `noreturn`), vale pelo resto do bloco.

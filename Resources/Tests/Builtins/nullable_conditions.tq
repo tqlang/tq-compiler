@@ -54,6 +54,26 @@ func condName(?DynamicArray(i32) list) i32 {
     return -1
 }
 
+func compared(?string text) string {
+    if (text != null) return text
+    return "none"
+}
+
+func comparedReversed(?string text) string {
+    if (null != text) return text + "!"
+    return "none"
+}
+
+func comparedEqual(?string text) string {
+    if (text == null) return "none"
+    return text
+}
+
+func comparedBoth(?string a, ?string b) string {
+    if (a != null and b != null) return a + b
+    return "missing"
+}
+
 @public func testNullableConditions() {
     Test.newTestUnit("Builtins - nullable condition - if takes a nullable and it is valid inside")
     {
@@ -124,5 +144,24 @@ func condName(?DynamicArray(i32) list) i32 {
             value = null
             Test.assert(value ?? 0, 0)
         }
+    }
+
+    Test.newTestUnit("Builtins - nullable condition - compared with null")
+    {
+        Test.assert(compared("a"), "a")
+        Test.assert(compared(null), "none")
+        Test.assert(comparedReversed("a"), "a!")
+        Test.assert(comparedEqual("b"), "b")
+        Test.assert(comparedEqual(null), "none")
+        Test.assert(comparedBoth("x", "y"), "xy")
+        Test.assert(comparedBoth("x", null), "missing")
+
+        let ?i32 count = 3
+        let i32 total = 0
+        while (count != null) {
+            total += count
+            count = null
+        }
+        Test.assert(total, 3)
     }
 }
