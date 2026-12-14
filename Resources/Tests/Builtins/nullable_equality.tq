@@ -1,0 +1,32 @@
+from Std import { Test }
+
+# `?T == ?T` of a value type: nothing equals nothing, a value equals the same value, and nothing else.
+
+@public func testNullableEquality() {
+    Test.newTestUnit("Builtins - nullable equality - values and nothing")
+    {
+        let ?i32 a = 5
+        let ?i32 b = 5
+        let ?i32 c = 6
+        let ?i32 n = null
+        let ?i32 m = null
+        Test.assert(a == b, true)
+        Test.assert(a == c, false)
+        Test.assert(n == m, true)
+        Test.assert(a == n, false)
+        Test.assert(n == a, false)
+        Test.assert(a != c, true)
+        Test.assert(a != b, false)
+        Test.assert(n != m, false)
+        Test.assert(a != n, true)
+    }
+
+    Test.newTestUnit("Builtins - nullable equality - booleans")
+    {
+        let ?bool t = true
+        let ?bool f = false
+        Test.assert(t == f, false)
+        Test.assert(t != f, true)
+        Test.assert(t == t, true)
+    }
+}

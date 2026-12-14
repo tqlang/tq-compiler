@@ -3575,6 +3575,14 @@ internal sealed partial class BodyEmitter
             return result;
         }
 
+        // `?T` and `?T`: two values that are both nothing are equal, one that is and one that is not are different (`ceq` of two structs is not that).
+        if (binary.Operator is BinaryOperator.Equal or BinaryOperator.ExactEqual or BinaryOperator.NotEqual or BinaryOperator.NotExactEqual
+            && IsNullableValue(common, out var nullableOperands))
+        {
+            EmitNullableEquality(binary, common, nullableOperands);
+            return result;
+        }
+
         // Of a type that is not known until it is used (`T`, `anytype`), the values are compared as objects.
         if ((common is GenericParameter || common.FullName == "System.Object")
             && binary.Operator is BinaryOperator.Equal or BinaryOperator.ExactEqual or BinaryOperator.NotEqual or BinaryOperator.NotExactEqual)
@@ -3680,6 +3688,80 @@ internal sealed partial class BodyEmitter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// `a == b` of two `?T` of a value type: they are equal if neither has a value, or both have one and the values are equal.
+    /// </summary>
+    private void EmitNullableEquality(IrBinary binary, TypeReference common, GenericInstanceType nullable)
+    {
+        var left = NewTemp(common);
+        var right = NewTemp(common);
+        EmitValue(binary.Left, common);
+        _il.Emit(OpCodes.Stloc, left);
+        EmitValue(binary.Right, common);
+        _il.Emit(OpCodes.Stloc, right);
+
+        var different = _il.Create(OpCodes.Nop);
+        var same = _il.Create(OpCodes.Nop);
+        var end = _il.Create(OpCodes.Nop);
+
+        _il.Emit(OpCodes.Ldloca, left);
+        _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", nullable, "get_HasValue", 0));
+        _il.Emit(OpCodes.Ldloca, right);
+        _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", nullable, "get_HasValue", 0));
+        _il.Emit(OpCodes.Bne_Un, different);
+
+        // They have, or they have not, a value both.
+        _il.Emit(OpCodes.Ldloca, left);
+        _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", nullable, "get_HasValue", 0));
+        _il.Emit(OpCodes.Brfalse, same);
+
+        var element = nullable.GenericArguments[0];
+        _il.Emit(OpCodes.Ldloca, left);
+        _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", nullable, "get_Value", 0));
+        _il.Emit(OpCodes.Ldloca, right);
+        _il.Emit(OpCodes.Call, _owner.GenericMember("System.Nullable`1", nullable, "get_Value", 0));
+        EmitEquality(element);
+        _il.Emit(OpCodes.Br, end);
+
+        _il.Append(different);
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Br, end);
+
+        _il.Append(same);
+        _il.Emit(OpCodes.Ldc_I4_1);
+
+        _il.Append(end);
+        if (binary.Operator is BinaryOperator.NotEqual or BinaryOperator.NotExactEqual)
+        {
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);
+        }
+    }
+
+    /// <summary>The two values on the stack, as one boolean: of the numbers `ceq`, of what is a struct of .NET its `op_Equality` or `Equals`.</summary>
+    private void EmitEquality(TypeReference type)
+    {
+        if (type.FullName is "System.Int128" or "System.UInt128" or RuneType)
+        {
+            _il.Emit(OpCodes.Call, Library(type.FullName, "op_Equality", type.FullName, type.FullName));
+            return;
+        }
+
+        if (type.IsPrimitive)
+        {
+            _il.Emit(OpCodes.Ceq);
+            return;
+        }
+
+        // A struct of the program or of the runtime: the values are boxed and compared as objects.
+        var held = NewTemp(type);
+        _il.Emit(OpCodes.Stloc, held);
+        _il.Emit(OpCodes.Box, type);
+        _il.Emit(OpCodes.Ldloc, held);
+        _il.Emit(OpCodes.Box, type);
+        _il.Emit(OpCodes.Call, Library("System.Object", "Equals", "System.Object", "System.Object"));
     }
 
     /// <summary>An integer constant, as a value of the expected type; the 128 bits ones are built with their constructor.</summary>
