@@ -39,6 +39,7 @@ from Tests import {
 
     Builtins.testNullables()
     Builtins.testNullableConditions()
+    Builtins.testArrayOfNullable()
     Builtins.testNullablePaths()
     Builtins.testTernary()
     Builtins.testLogical()
