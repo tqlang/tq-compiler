@@ -45,12 +45,14 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
     public static string Format<T>(Slice<T> slice) => FormatSpan(slice.Span);
     public static string Format<T>(ReadOnlySpan<T> span) => FormatSpan(span);
     public static string Format<T>(ReadOnlyMemory<T> mem) => FormatSpan(mem.Span);
+    [TqRole(TqRoleKind.FormatFormattable)]
     public static string Format(Formattable formattable) => Format(formattable, default);
     public static string Format(Formattable formattable, FormatSpec formatSpec)
     {
-        var builder = new TqStringBuilder();
-        formattable.format(builder.AsRef<TextWriter>(), formatSpec);
-        return builder.toOwnedString();
+        // The writer is the protocol, so the builder is boxed once and what is written goes to that box, which is where the text is read from.
+        TextWriter writer = new TqStringBuilder();
+        formattable.format(writer.AsRef(), formatSpec);
+        return ((TqStringBuilder)writer).toOwnedString();
     }
     
     public string Format(string? format, object? arg, IFormatProvider? formatProvider)

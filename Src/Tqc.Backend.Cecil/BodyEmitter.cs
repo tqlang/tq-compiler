@@ -1957,6 +1957,12 @@ internal sealed partial class BodyEmitter
                 EmitFormatterCall(runtime.FormatterFormatValue, type);
                 break;
 
+            // What implements `Formattable` is written by its `format`, not by the `ToString` of .NET (that gives the name of the type).
+            case not null when ImplementsFormattable(type, runtime):
+                if (type.IsValueType) _il.Emit(OpCodes.Box, type);
+                _il.Emit(OpCodes.Call, _target.ImportReference(runtime.FormatterFormatFormattable));
+                break;
+
             case { IsValueType: true }:
                 _il.Emit(OpCodes.Call, _owner.GenericMethodOf(InterpolationHandler, "AppendFormatted", 1, type)!);
                 return;
@@ -1968,6 +1974,14 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Emit(OpCodes.Call, Library(InterpolationHandler, "AppendFormatted", "System.String"));
+    }
+
+    /// <summary>If the type is, or implements, the protocol `Formattable` (the parameter of `Format` of the formatter).</summary>
+    private static bool ImplementsFormattable(TypeReference type, TqRuntimeAssembly runtime)
+    {
+        var protocol = runtime.FormatterFormatFormattable.Parameters[0].ParameterType.FullName;
+        if (type is GenericInstanceType or ArrayType or ByReferenceType or GenericParameter) return false;
+        return type.FullName == protocol || (type.Resolve() is { } definition && definition.Interfaces.Any(@interface => @interface.InterfaceType.FullName == protocol));
     }
 
     private void EmitFormatterCall(MethodDefinition definition, TypeReference argument)

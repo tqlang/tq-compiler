@@ -29,6 +29,7 @@ from Tests import {
     Builtins.testProtocols()
     Builtins.testAllocator()
     Builtins.testTextWriterNumbers()
+    Builtins.testFormattableInterpolation()
     Builtins.testInheritance()
     Builtins.testPolymorphism()
     Builtins.testReferenceConversion()
