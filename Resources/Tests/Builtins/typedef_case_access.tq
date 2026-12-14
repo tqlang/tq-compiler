@@ -1,0 +1,11 @@
+from Std import { Test }
+from Tests.StdLib import { Shade }
+
+@public func testTypedefCaseAccess() {
+    Test.newTestUnit("Builtins - typedef case access - cases of a typedef from another namespace")
+    {
+        let Shade s = Shade.dark
+        Test.assert(s == Shade.dark, true)
+        Test.assert(s == Shade.light, false)
+    }
+}

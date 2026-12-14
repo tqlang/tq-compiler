@@ -37,7 +37,12 @@ internal static class AccessAssigner
 
             case TqTypedef typedef:
                 AssignOne(typedef, path, module);
-                foreach (var inner in typedef.Members.Values) AssignMember(inner, path, module);
+                foreach (var inner in typedef.Members.Values)
+                {
+                    // A case has no access of its own: it is as reachable as the typedef is.
+                    if (inner is TqNamedCase named) AssignOne(named, path, module, Visibility.Public);
+                    else AssignMember(inner, path, module);
+                }
                 break;
 
             case ITqMember tqMember:

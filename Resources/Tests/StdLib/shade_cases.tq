@@ -1,0 +1,5 @@
+# The cases of a typedef have no modifier of their own: they are as reachable as the typedef is.
+@public typedef Shade {
+    case dark
+    case light
+}
