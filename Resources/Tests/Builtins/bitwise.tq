@@ -76,4 +76,16 @@ from Std import { Test }
 		Test.assert(twelve ⊕ ten ⋎ 1, 7)
 		Test.assert(twelve ⋏ ten, 8)
 	}
+
+	Test.newTestUnit("Builtins - bitwise - `as` takes only the type")
+	{
+		# `a as u16 << 6` is `(a as u16) << 6`: the operators that follow are of the whole expression.
+		let u8 reg = 2
+		let u16 thin = 1
+		let u16 encoded = thin ⋎ 0b100 as u16 << 6 ⋎ reg as u16 << 3
+		Test.assert(encoded, 273)
+		Test.assert(reg as u16 << 8, 512)
+		Test.assert(reg as u32 + 1, 3)
+		Test.assert(reg as u16 ⋎ 1, 3)
+	}
 }

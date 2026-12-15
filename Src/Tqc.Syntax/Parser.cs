@@ -1569,7 +1569,8 @@ public class Parser(DiagnosticBag diagnostics)
             {
                 var op = AdvanceNode();
                 AdvanceTrivia(_midExpressionTrivia);
-                var operand = ParseCoalesce(); // not a range: `a as i64 .. b` starts at `a as i64`
+                // Only the type: what follows is an operator of the whole (`a as u16 << 6` is `(a as u16) << 6`, `a as i64 .. b` starts at `a as i64`).
+                var operand = ParsePrefix();
                 expr = new ConversionExpressionNode(expr, op, operand);
                 
                 break;
