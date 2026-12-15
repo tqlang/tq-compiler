@@ -29,57 +29,91 @@ public struct StringBuilder : TextWriter, IDisposable
         _pos         = 0;
     }
 
-    [TqFunction] public TextWriter write(string text)
+    public override string ToString() => _pos == 0 ? string.Empty : new string(_slice.Part(0, _pos));
+    
+    #region TextWriter
+    
+    [TqOverride] public void write(string text)
     {
         if (!string.IsNullOrEmpty(text)) Append(text.AsSpan());
-        return this;
     }
-    [TqFunction] public TextWriter writeLine(string text)
+    [TqOverride] public void write(char c)
+    {
+        EnsureCapacity(1);
+        _slice.Part(_pos, 1).Span[0] = c;
+        _pos++;
+    }
+    [TqOverride] public void write(Rune c)
+    {
+        EnsureCapacity(2);
+        var written = c.EncodeToUtf16(_slice.Part(_pos).Span);
+        _pos += written;
+    }
+    
+    [TqOverride] public void writeLine(string text)
     {
         if (!string.IsNullOrEmpty(text)) Append(text.AsSpan());
         Append(Environment.NewLine.AsSpan());
-        return this;
     }
-
-    [TqFunction] public TextWriter writeLine()
+    [TqOverride] public void writeLine(char c)
     {
+        write(c);
         Append(Environment.NewLine.AsSpan());
-        return this;
+    }
+    [TqOverride] public void writeLine(Rune c)
+    {
+        write(c);
+        Append(Environment.NewLine.AsSpan());
+    }
+    [TqOverride] public void writeLine() => Append(Environment.NewLine.AsSpan());
+    
+    [TqOverride] public void format<T>(T value) => format(value, default);
+    [TqOverride] public void format<T>(T value, FormatSpec spec)
+    {
+        switch (value)
+        {
+            case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
+            case IFormattable f: Append(f.ToString(spec.presentation!, null) ?? ""); break;
+            default: Append(value?.ToString() ?? ""); break;
+        }
     }
 
-    public TextWriter writeRepeat(char c, int times)
+    #endregion
+    
+    [TqFunction, TqReturnsSelf] public void writeRepeat(char c, int times)
     {
-        if (times <= 0) return this;
+        if (times <= 0) return;
 
         EnsureCapacity(times);
         _slice.Part(_pos, times).Span.Fill(c);
         _pos += times;
-
-        return this;
     }
-    [TqFunction] public TextWriter writeRepeat(Rune c, int times) => writeRepeat(c.ToString(), times);
-    [TqFunction] public TextWriter writeRepeat(string s, int times)
+    [TqFunction, TqReturnsSelf] public void writeRepeat(Rune c, int times)
     {
-        if (string.IsNullOrEmpty(s) || times <= 0) return this;
+        if (times <= 0) return;
+
+        Span<char> temp = stackalloc char[2];
+        var written = c.EncodeToUtf16(temp);
+
+        var total = checked(written * times);
+        EnsureCapacity(total);
+
+        var destination = _slice.Part(_pos, total).Span;
+        for (var i = 0; i < times; i++) temp[..written].CopyTo(destination[(i * written)..]);
+
+        _pos += total;
+    }
+    [TqFunction, TqReturnsSelf] public void writeRepeat(string s, int times)
+    {
+        if (string.IsNullOrEmpty(s) || times <= 0) return;
 
         var span = s.AsSpan();
-        EnsureCapacity(span.Length * times);
+        EnsureCapacity(checked(span.Length * times));
         for (var i = 0; i < times; i++)
         {
             span.CopyTo(_slice.Part(_pos).Span);
             _pos += span.Length;
         }
-
-        return this;
-    }
-
-    public void Append(ReadOnlySpan<char> value)
-    {
-        if (value.IsEmpty) return;
-
-        EnsureCapacity(value.Length);
-        value.CopyTo(_slice.Part(_pos));
-        _pos += value.Length;
     }
 
     [TqFunction] public string toOwnedString()
@@ -88,22 +122,23 @@ public struct StringBuilder : TextWriter, IDisposable
         Dispose();
         return result;
     }
-
-    public void Dispose()
+    
+    public void Append(ReadOnlySpan<char> value)
     {
-        _pos = 0;
-        _slice = default;
-        var rented = _rentedArray;
-        _rentedArray = null;
-        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
-    }
+        if (value.IsEmpty) return;
 
+        EnsureCapacity(value.Length);
+        value.CopyTo(_slice.Part(_pos));
+        _pos += value.Length;
+    }
+    
     private void EnsureCapacity(int additionalChars)
     {
-        var required = _pos + additionalChars;
+        var required = checked(_pos + additionalChars);
         if (_slice.Length >= required) return;
 
-        var newSize = Math.Max(required, Math.Max(256, _slice.Length * 2));
+        if (required > Array.MaxLength) throw new OutOfMemoryException();
+        var newSize = (int)Math.Min(Array.MaxLength, Math.Max(required, Math.Max(256L, _slice.Length * 2L)));
         var nextArray = ArrayPool<char>.Shared.Rent(newSize);
 
         if (_pos > 0) _slice.Part(0, _pos).CopyTo(nextArray);
@@ -113,5 +148,14 @@ public struct StringBuilder : TextWriter, IDisposable
         _slice       = nextArray;
 
         if (oldArray is not null) ArrayPool<char>.Shared.Return(oldArray);
+    }
+    
+    public void Dispose()
+    {
+        _pos = 0;
+        _slice = default;
+        var rented = _rentedArray;
+        _rentedArray = null;
+        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
     }
 }

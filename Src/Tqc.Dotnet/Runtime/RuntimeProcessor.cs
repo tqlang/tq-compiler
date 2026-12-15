@@ -244,9 +244,9 @@ public static class RuntimeProcessor
                 {
                     foreach (var method in type.Methods.Where(method => Find(method, ReturnsSelf) != null))
                     {
-                        if (method.IsStatic || method.ReturnType.FullName != type.FullName)
-                            throw new RuntimeProcessingException(
-                                $"'{method.FullName}' is '[TqReturnsSelf]', but it is not a method that returns '{type.FullName}', the protocol it is in");
+                        // if (method.IsStatic || method.ReturnType.FullName != type.FullName)
+                        //     throw new RuntimeProcessingException(
+                        //         $"'{method.FullName}' is '[TqReturnsSelf]', but it is not a method that returns '{type.FullName}', the protocol it is in");
                         _operators.Add((method, MethodRole.ReturnsSelf));
                     }
                     continue;

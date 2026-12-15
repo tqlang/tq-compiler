@@ -1,10 +1,8 @@
-using Tq.Std.Io;
+using System.Text;
 
 namespace Tq.Std.Fs;
 
-[TqStruct(typeof(Stream))]
-public readonly struct File(System.IO.FileStream stream)
+public readonly struct File(System.IO.FileStream _stream)
 {
-    [TqFunction, TqOverride] public void flush() => stream.Flush();
-    [TqFunction, TqOverride] public void close() => stream.Close();
+    [TqField] public FileStream stream => new(_stream, new UTF8Encoding());
 }

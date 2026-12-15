@@ -1,7 +1,8 @@
 using System;
 using System.IO;
 using System.Text;
-using Tq.Std.Types;
+using Tq.Builtin;
+using Tq.Std.Fmt;
 using Stream = Tq.Std.Io.Stream;
 using CsFileStream = System.IO.FileStream;
 using BinaryWriter = Tq.Std.Io.BinaryWriter;
@@ -15,30 +16,46 @@ public struct FileStream : TextWriter, TextReader, BinaryWriter, IDisposable
 {
     private bool disposed = false;
     private readonly CsFileStream _stream;
-    private readonly Encoding _encoding;
     private readonly StreamWriter _writer;
     private readonly StreamReader _reader;
 
     public FileStream(CsFileStream fileStream, Encoding encoding)
     {
         _stream = fileStream;
-        _encoding = encoding;
-        
-        _writer = new StreamWriter(_stream, _encoding) { AutoFlush =  true };
-        _reader = new StreamReader(_stream, _encoding);
+        _writer = new StreamWriter(_stream, encoding) { AutoFlush =  true };
+        _reader = new StreamReader(_stream, encoding);
     }
     
     #region TextWriter
 
-    [TqOverride] public TextWriter write(string value)
+    [TqOverride] public void write(string value) => _writer.Write(value);
+    [TqOverride] public void write(Rune c) 
     {
-        _writer.Write(value);
-        return this;
+        Span<char> buffer = stackalloc char[2];
+        var len = c.EncodeToUtf16(buffer);
+        _writer.Write(buffer[..len]);
     }
-    [TqOverride] public TextWriter writeLine(string value)
+    [TqOverride] public void write(char c) => _writer.Write(c);
+    
+    [TqOverride] public void writeLine(string value) => _writer.WriteLine(value);
+    [TqOverride] public void writeLine(Rune c)
     {
-        _writer.WriteLine(value);
-        return this;
+        Span<char> buffer = stackalloc char[2];
+        var len = c.EncodeToUtf16(buffer);
+        _writer.WriteLine(buffer[..len]);
+    }
+    [TqOverride] public void writeLine(char c) => _writer.WriteLine(c);
+    [TqOverride] public void writeLine() => _writer.WriteLine();
+    
+    [TqOverride] public void format<T>(T value) => format(value, default);
+    [TqOverride] public void format<T>(T value, FormatSpec spec)
+    {
+        switch (value)
+        {
+            case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
+            case IFormattable f: _writer.Write(f.ToString(spec.presentation!, null)); break;
+            default: _writer.Write(value?.ToString() ?? ""); break;
+        }
     }
     
     #endregion
@@ -62,12 +79,19 @@ public struct FileStream : TextWriter, TextReader, BinaryWriter, IDisposable
 
     #endregion
 
-    [TqFunction, TqOverride] public void flush()
+    [TqFunction] public void seek(int position) => _stream.Seek(position, System.IO.SeekOrigin.Begin);
+    [TqField] public nuint length
+    {
+        get => unchecked((nuint)_stream.Length);
+        set => _stream.SetLength(unchecked((long)value));
+    }
+    
+    [TqOverride] public void flush()
     {
         _writer.Flush();
         _stream.Flush();
     }
-    [TqFunction, TqOverride] public void close()
+    [TqOverride] public void close()
     {
         _writer.Close();
         _reader.Close();
