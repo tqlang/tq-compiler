@@ -72,7 +72,15 @@ public struct StringBuilder : TextWriter, IDisposable
     {
         switch (value)
         {
-            case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
+            case Formattable f:
+            {
+                // `((TextWriter)this)` is a boxed COPY of this struct: what the formattable writes there advances the position of the copy, and
+                // the original never sees it. So it writes into a builder of its own, boxed once, and that is appended.
+                TextWriter inner = new StringBuilder();
+                f.format(inner.AsRef(), spec);
+                Append(((StringBuilder)inner).toOwnedString().AsSpan());
+                break;
+            }
             case IFormattable f: Append(f.ToString(spec.presentation!, null) ?? ""); break;
             default: Append(value?.ToString() ?? ""); break;
         }
