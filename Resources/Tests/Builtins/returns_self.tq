@@ -6,10 +6,10 @@ from Std.Fmt import { StringBuilder }
 # `write` and `writeLine` are `[TqReturnsSelf]` in `TextWriter`: what they give back is the type they were called on.
 
 struct Printer {
-    @public let StringBuilder out = new StringBuilder()
+    @public let *StringBuilder out = new StringBuilder()
 }
 
-func makeBuilder() StringBuilder => new StringBuilder()
+func makeBuilder() *StringBuilder => new StringBuilder()
 
 @public func testReturnsSelf() {
     Test.newTestUnit("Builtins - returns self - the call on a `StringBuilder` is a `*StringBuilder`")

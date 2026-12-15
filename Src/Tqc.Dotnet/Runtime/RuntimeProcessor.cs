@@ -93,6 +93,7 @@ public static class RuntimeProcessor
 
             ResolveInheritance();
             CollectReturnsSelf();
+            CheckStatefulStructs();
 
             var visible = FindVisible();
             ResolveNames();
@@ -236,6 +237,30 @@ public static class RuntimeProcessor
         /// `[TqReturnsSelf]`: a method of a protocol that returns the protocol itself, and what implements it (the same name and parameters), are
         /// the methods that give back the reference they were called on.
         /// </summary>
+        /// <summary>
+        /// A struct that implements a protocol is copied each time it becomes a `*Protocol` (it is boxed), and what its methods change in
+        /// the copy is lost: a position that advances, a buffer that grows. So one that has state it changes has to be a class, which is
+        /// always behind a reference. A struct whose fields are all `readonly` is safe: its copies are the same.
+        /// </summary>
+        private void CheckStatefulStructs()
+        {
+            foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)))
+            {
+                if (!type.IsValueType || type.IsInterface || type.IsEnum || Find(type, Struct) == null) continue;
+                if (type.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "IsByRefLikeAttribute")) continue;
+
+                var protocol = type.Interfaces.Select(implementation => implementation.InterfaceType.Resolve()).FirstOrDefault(found => found != null && Has(found, Protocol));
+                if (protocol == null) continue;
+
+                var changing = type.Fields.FirstOrDefault(field => !field.IsStatic && !field.IsInitOnly);
+                if (changing == null) continue;
+
+                throw new RuntimeProcessingException(
+                    $"'{type.FullName}' is a struct that implements the protocol '{protocol.FullName}' and has a field that its methods change ('{changing.Name}'). "
+                    + "It is copied when it becomes a `*" + protocol.Name + "`, and what a method changes in the copy is lost: make it a class, or its fields `readonly`");
+            }
+        }
+
         private void CollectReturnsSelf()
         {
             foreach (var type in _module.GetTypes().Where(type => !_erased.ContainsKey(type)).ToList())

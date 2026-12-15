@@ -6,8 +6,13 @@ using Tq.Std.Io;
 
 namespace Tq.Std.Fmt;
 
+/// <summary>
+/// A class, not a struct: it has a position that every write changes, and it is used as a `*TextWriter`. A struct that becomes one is
+/// copied (boxed), and what a method writes to the copy (the position, a larger buffer) is lost: `format` of a `Formattable` wrote
+/// nothing. As a class, `this` is the writer itself.
+/// </summary>
 [TqStruct]
-public struct StringBuilder : TextWriter, IDisposable
+public sealed class StringBuilder : TextWriter, IDisposable
 {
     private char[]? _rentedArray;
     private Slice<char> _slice;

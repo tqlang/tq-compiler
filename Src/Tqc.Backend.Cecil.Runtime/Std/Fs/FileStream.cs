@@ -11,8 +11,9 @@ using TextWriter = Tq.Std.Io.TextWriter;
 
 namespace Tq.Std.Fs;
 
+/// <summary>A class: `close` sets `disposed`, and on a copy of a struct that would be lost (see the check of the structs that have a state).</summary>
 [TqStruct(typeof(Stream))]
-public struct FileStream : TextWriter, TextReader, BinaryWriter, IDisposable
+public sealed class FileStream : TextWriter, TextReader, BinaryWriter, IDisposable
 {
     private bool disposed = false;
     private readonly CsFileStream _stream;
