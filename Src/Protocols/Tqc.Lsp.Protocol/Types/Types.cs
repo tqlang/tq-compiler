@@ -76,6 +76,20 @@ public record SemanticTokens(int[] Data);
 public record TextDocumentPositionParams(TextDocumentIdentifier TextDocument, Position Position);
 public record DocumentSymbolParams(TextDocumentIdentifier TextDocument);
 
+public record FoldingRangeParams(TextDocumentIdentifier TextDocument);
+
+/// <summary>The kinds of folding range the editor knows: they decide what "fold all comments" and the like fold.</summary>
+public static class FoldingRangeKind
+{
+    public const string Comment = "comment", Imports = "imports", Region = "region";
+}
+
+/// <summary>Lines the editor can fold: the first stays, the others (up to the end line, the end line too) are hidden.</summary>
+public record FoldingRange(int StartLine, int EndLine)
+{
+    public string? Kind { get; init; }
+}
+
 public record Location(string Uri, Range Range);
 
 public record MarkupContent(string Kind, string Value)
@@ -141,6 +155,7 @@ public record ServerCapabilities
     public bool HoverProvider { get; init; }
     public bool DefinitionProvider { get; init; }
     public bool DocumentSymbolProvider { get; init; }
+    public bool FoldingRangeProvider { get; init; }
     public TextDocumentSyncOptions? TextDocumentSync { get; init; }
     public SemanticTokensOptions? SemanticTokensProvider { get; init; }
 }

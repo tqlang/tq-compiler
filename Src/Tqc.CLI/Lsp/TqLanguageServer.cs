@@ -78,6 +78,7 @@ internal sealed class TqLanguageServer : LanguageServer
             HoverProvider = true,
             DefinitionProvider = true,
             DocumentSymbolProvider = true,
+            FoldingRangeProvider = true,
             InlayHintProvider = true,
             CompletionProvider = new CompletionOptions { TriggerCharacters = ["."] },
         })
@@ -233,6 +234,15 @@ internal sealed class TqLanguageServer : LanguageServer
             _ => (CompletionItemKind.Text, ""),
         };
         return new CompletionItem(member.Name, kind) { Detail = detail == "" ? null : detail };
+    }
+
+    /// <summary>From the text alone, not from the analysis: the ranges are there while the code is half written, which is when they are folded.</summary>
+    protected override Task<FoldingRange[]?> FoldingRangesAsync(TextDocumentIdentifier document)
+    {
+        var path = Path.GetFullPath(DocumentUri.ToPath(document.Uri));
+        string? text;
+        lock (_documentsLock) text = _documents.GetValueOrDefault(path) ?? _documents.GetValueOrDefault(DocumentUri.ToPath(document.Uri));
+        return Task.FromResult(text == null ? null : FoldingRangeCollector.Collect(text));
     }
 
     protected override async Task<DocumentSymbol[]?> DocumentSymbolsAsync(TextDocumentIdentifier document)
