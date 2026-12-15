@@ -6,8 +6,13 @@ using Tq.Std.Io;
 
 namespace Tq.Std.Fmt;
 
+/// <summary>
+/// A class, not a struct: it has a position that every write changes, and it is used as a `*TextWriter`. A struct that becomes one is
+/// copied (boxed), and what a method writes to the copy (the position, a larger buffer) is lost: `format` of a `Formattable` wrote
+/// nothing. As a class, `this` is the writer itself.
+/// </summary>
 [TqStruct]
-public struct StringBuilder : TextWriter, IDisposable
+public sealed class StringBuilder : TextWriter, IDisposable
 {
     private char[]? _rentedArray;
     private Slice<char> _slice;
@@ -72,15 +77,7 @@ public struct StringBuilder : TextWriter, IDisposable
     {
         switch (value)
         {
-            case Formattable f:
-            {
-                // `((TextWriter)this)` is a boxed COPY of this struct: what the formattable writes there advances the position of the copy, and
-                // the original never sees it. So it writes into a builder of its own, boxed once, and that is appended.
-                TextWriter inner = new StringBuilder();
-                f.format(inner.AsRef(), spec);
-                Append(((StringBuilder)inner).toOwnedString().AsSpan());
-                break;
-            }
+            case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
             case IFormattable f: Append(f.ToString(spec.presentation!, null) ?? ""); break;
             default: Append(value?.ToString() ?? ""); break;
         }

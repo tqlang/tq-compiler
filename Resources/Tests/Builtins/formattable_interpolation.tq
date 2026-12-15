@@ -17,6 +17,10 @@ struct Dot implements Formattable {
     }
 }
 
+func formatTwice(*TextWriter writer, Dot dot) {
+    writer.format(Dot, dot).format(Dot, dot)
+}
+
 @public func testFormattableInterpolation() {
     Test.newTestUnit("Builtins - formattable interpolation - a struct goes through its format")
     {
@@ -31,5 +35,12 @@ struct Dot implements Formattable {
         sb.format(Dot, new Dot(1, 2))
         sb.write("b")
         Test.assert(sb.toOwnedString(), "a(x)b")
+    }
+
+    Test.newTestUnit("Builtins - formattable interpolation - a `*TextWriter` formats a struct by its format")
+    {
+        let sb = new StringBuilder()
+        formatTwice(sb, new Dot(1, 2))
+        Test.assert(sb.toOwnedString(), "(x)(x)")
     }
 }

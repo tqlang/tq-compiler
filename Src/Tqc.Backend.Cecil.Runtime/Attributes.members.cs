@@ -14,7 +14,7 @@ public class TqNamespaceAttribute(string? name = null) : TqMetaAttribute
 /// <summary>
 /// Indicates that the structure represents a tq struct
 /// </summary>
-[AttributeUsage(AttributeTargets.Struct)]
+[AttributeUsage(AttributeTargets.Struct | AttributeTargets.Class)]
 public class TqStructAttribute : TqMetaAttribute
 {
     public readonly string? Name;
