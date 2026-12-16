@@ -111,6 +111,7 @@ internal class Lexer(string Source, string Path)
             case '.' when NextRuneIf('?'): return GetTokenValue(TokenKind.DotQuestion);
             case '.': return GetTokenValue(TokenKind.Dot);
             case ',': return GetTokenValue(TokenKind.Comma);
+            case '|': return GetTokenValue(TokenKind.Pipe);
             
             // `<<` and `>>` shift, and with a `%` after them the amount is masked to the size of the type.
             case '<':

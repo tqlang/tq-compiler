@@ -34,8 +34,7 @@ public struct StdoutWriter : TextWriter
         switch (value)
         {
             case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
-            case IFormattable f: System.Console.Out.Write(f.ToString(spec.presentation!, null) ?? ""); break;
-            default: System.Console.Out.Write(value?.ToString() ?? ""); break;
+            default: System.Console.Out.Write(TqFormatter.FormatValue(value, spec)); break;
         }
     }
 

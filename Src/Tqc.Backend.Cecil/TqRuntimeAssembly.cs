@@ -48,6 +48,13 @@ internal sealed class TqRuntimeAssembly
     public MethodDefinition FormatterFormatArray { get; }
     public MethodDefinition FormatterFormatValue { get; }
     public MethodDefinition FormatterFormatFormattable { get; }
+    public MethodDefinition FormatterFormatValueSpec { get; }
+    public MethodDefinition FormatterFormatArraySpec { get; }
+    /// <summary>`FormatSpec.Make` and `FormatSpec.WithItems`: how the compiler writes the format of an interpolation.</summary>
+    public MethodDefinition FormatSpecMake { get; }
+    public MethodDefinition FormatSpecWithItems { get; }
+    /// <summary>The formatters of the slices (and the like) that take a format, by the name of the generic type they take.</summary>
+    public Dictionary<string, MethodDefinition> FormatterSpecMethods { get; } = [];
 
     /// <summary>`Format&lt;T&gt;` of the slices, by the generic type it takes (`System.Memory`1`...).</summary>
     public Dictionary<string, MethodDefinition> FormatterMethods { get; } = [];
@@ -78,6 +85,12 @@ internal sealed class TqRuntimeAssembly
         FormatterFormatArray = RoleMethod(TqRoleName.FormatArray);
         FormatterFormatValue = RoleMethod(TqRoleName.FormatValue);
         FormatterFormatFormattable = RoleMethod(TqRoleName.FormatFormattable);
+        FormatterFormatValueSpec = RoleMethod(TqRoleName.FormatValueSpec);
+        FormatterFormatArraySpec = RoleMethod(TqRoleName.FormatArraySpec);
+
+        var formatSpec = Assembly.MainModule.GetTypes().First(type => type.Name == "FormatSpec" && type.Namespace == "Tq.Std.Fmt");
+        FormatSpecMake = formatSpec.Methods.First(method => method.Name == "Make");
+        FormatSpecWithItems = formatSpec.Methods.First(method => method.Name == "WithItems");
 
         foreach (var method in formatter.Methods)
         {
@@ -85,6 +98,12 @@ internal sealed class TqRuntimeAssembly
                 && method.Parameters[0].ParameterType is GenericInstanceType { HasGenericArguments: true } parameter
                 && parameter.GenericArguments[0].IsGenericParameter)
                 FormatterMethods[parameter.ElementType.FullName] = method;
+
+            if (method is { Name: "Format", IsStatic: true, Parameters.Count: 2 }
+                && method.Parameters[1].ParameterType.Name == "FormatSpec"
+                && method.Parameters[0].ParameterType is GenericInstanceType { HasGenericArguments: true } specParameter
+                && specParameter.GenericArguments[0].IsGenericParameter)
+                FormatterSpecMethods[specParameter.ElementType.FullName] = method;
         }
     }
 
@@ -117,5 +136,5 @@ internal static class TqRoleName
     public const string Failable = nameof(Failable), FailableOf = nameof(FailableOf), Error = nameof(Error), Slice = nameof(Slice),
         Range = nameof(Range), Ops = nameof(Ops), Formatter = nameof(Formatter), FormatObject = nameof(FormatObject),
         FormatBool = nameof(FormatBool), FormatNullableBool = nameof(FormatNullableBool), FormatArray = nameof(FormatArray),
-        FormatValue = nameof(FormatValue), FormatFormattable = nameof(FormatFormattable), ElementAt = nameof(ElementAt);
+        FormatValue = nameof(FormatValue), FormatFormattable = nameof(FormatFormattable), FormatValueSpec = nameof(FormatValueSpec), FormatArraySpec = nameof(FormatArraySpec), ElementAt = nameof(ElementAt);
 }

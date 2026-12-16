@@ -54,8 +54,7 @@ public sealed class FileStream : TextWriter, TextReader, BinaryWriter, IDisposab
         switch (value)
         {
             case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
-            case IFormattable f: _writer.Write(f.ToString(spec.presentation!, null)); break;
-            default: _writer.Write(value?.ToString() ?? ""); break;
+            default: _writer.Write(TqFormatter.FormatValue(value, spec)); break;
         }
     }
     

@@ -52,6 +52,10 @@ public enum TqRoleKind
     FormatValue,
     /// <summary>`Format(Formattable)` of the formatter: what writes a value of a type that implements `Formattable`.</summary>
     FormatFormattable,
+    /// <summary>`FormatValue&lt;T&gt;(T, FormatSpec)` of the formatter: a value with the format that was written in the interpolation.</summary>
+    FormatValueSpec,
+    /// <summary>`Format&lt;T&gt;(T[], FormatSpec)` of the formatter.</summary>
+    FormatArraySpec,
     /// <summary>The element of memory whose length is known, by reference: `ref T At&lt;T&gt;(T*, int, int)`.</summary>
     ElementAt,
 }

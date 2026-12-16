@@ -1857,10 +1857,12 @@ public class Parser(DiagnosticBag diagnostics)
                 AdvanceTrivia(_midExpressionTrivia);
                 var exp = Enclosed(ParseExpression);
                 AdvanceTrivia(_midExpressionTrivia);
+                var stages = Enclosed(ParseFormatStages);
+                AdvanceTrivia(_midExpressionTrivia);
                 var rightBrace = ExpectNode(TokenKind.RightBrace, "right brace ('}') that closes the interpolation");
                 _lexer.Mode = Lexer.LexerMode.String;
 
-                content.Add(new InterpolatedExpressionNode(leftBrace, exp, rightBrace));
+                content.Add(new InterpolatedExpressionNode(leftBrace, exp, rightBrace) { Stages = stages });
             }
             
             else throw Error(Current(), $"Unexpected '{Current().value}' inside a string");
@@ -1872,6 +1874,50 @@ public class Parser(DiagnosticBag diagnostics)
         return new StringExpressionNode(open, [.. content], close);
     }
     
+    /// <summary>The `| option, option | option` after the value of an interpolation.</summary>
+    private FormatStageNode[] ParseFormatStages()
+    {
+        List<FormatStageNode> stages = [];
+        while (Check(TokenKind.Pipe))
+        {
+            var pipe = AdvanceNode();
+            List<FormatOptionNode> options = [];
+
+            AdvanceTrivia(_midExpressionTrivia);
+            while (Check(TokenKind.Identifier))
+            {
+                var name = AdvanceNode();
+                AdvanceTrivia(_midExpressionTrivia);
+
+                TokenNode? equals = null;
+                ExpressionNode? value = null;
+                if (Check(TokenKind.Equals))
+                {
+                    equals = AdvanceNode();
+                    AdvanceTrivia(_midExpressionTrivia);
+                    value = ParseExpression();
+                    AdvanceTrivia(_midExpressionTrivia);
+                }
+
+                TokenNode? comma = null;
+                if (Check(TokenKind.Comma))
+                {
+                    comma = AdvanceNode();
+                    AdvanceTrivia(_midExpressionTrivia);
+                }
+
+                options.Add(new FormatOptionNode(name, equals, value, comma));
+                if (comma == null) break;
+            }
+
+            if (!Check(TokenKind.Pipe) && !Check(TokenKind.RightBrace))
+                throw Error(Current(), $"Unexpected '{Current().value}' in the format: expected an option name, '|' or '}}'");
+
+            stages.Add(new FormatStageNode(pipe, [.. options]));
+        }
+        return [.. stages];
+    }
+
     private CompoundIdentifierExpressionNode ParseCompoundIdentifier()
     {
         List<(TokenNode, TokenNode?)> arguments = [];

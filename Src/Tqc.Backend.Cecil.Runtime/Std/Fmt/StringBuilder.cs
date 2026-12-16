@@ -78,8 +78,7 @@ public sealed class StringBuilder : TextWriter, IDisposable
         switch (value)
         {
             case Formattable f: f.format(((TextWriter)this).AsRef(), spec); break;
-            case IFormattable f: Append(f.ToString(spec.presentation!, null) ?? ""); break;
-            default: Append(value?.ToString() ?? ""); break;
+            default: Append(TqFormatter.FormatValue(value, spec)); break;
         }
     }
 

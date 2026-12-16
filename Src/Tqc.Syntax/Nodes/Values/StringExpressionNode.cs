@@ -54,12 +54,48 @@ public record StringLiteralNode(TokenNode Value) : StringContentNode
     override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb) => sb.AppendSyntaxNode(Value);
     public override SourceSpan Span => Value.Span;
 }
+/// <summary>
+/// `\{value | stage | stage}`: the stages after the value are formats. The first is the format of the value, the next is the format
+/// of what it holds (the items of an array), the next of what those hold, and so on.
+/// </summary>
 public record InterpolatedExpressionNode(TokenNode LeftEscapedBrace, ExpressionNode Expressison, TokenNode RightBrace) : StringContentNode
 {
-    override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb) => sb
-        .AppendSyntaxNode(LeftEscapedBrace)
-        .AppendSyntaxNode(Expressison)
-        .AppendSyntaxNode(RightBrace);
-    
+    public FormatStageNode[] Stages { get; init; } = [];
+
+    override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb)
+    {
+        sb.AppendSyntaxNode(LeftEscapedBrace).AppendSyntaxNode(Expressison);
+        foreach (var stage in Stages) sb.AppendSyntaxNode(stage);
+        return sb.AppendSyntaxNode(RightBrace);
+    }
+
     public override SourceSpan Span => LeftEscapedBrace.Span + RightBrace.Span;
+}
+
+/// <summary>`| width = 4, right`: the options of one stage, separated by commas. It may have none.</summary>
+public record FormatStageNode(TokenNode Pipe, FormatOptionNode[] Options) : SyntaxNode
+{
+    override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb)
+    {
+        sb.AppendSyntaxNode(Pipe);
+        foreach (var option in Options) sb.AppendSyntaxNode(option);
+        return sb;
+    }
+
+    public override SourceSpan Span => Options.Length == 0 ? Pipe.Span : Pipe.Span + Options[^1].Span;
+}
+
+/// <summary>`right` or `width = 4`.</summary>
+public record FormatOptionNode(TokenNode Name, TokenNode? EqualsSign, ExpressionNode? Value, TokenNode? Comma) : SyntaxNode
+{
+    override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb)
+    {
+        sb.AppendSyntaxNode(Name);
+        if (EqualsSign != null) sb.AppendSyntaxNode(EqualsSign);
+        if (Value != null) sb.AppendSyntaxNode(Value);
+        if (Comma != null) sb.AppendSyntaxNode(Comma);
+        return sb;
+    }
+
+    public override SourceSpan Span => Comma != null ? Name.Span + Comma.Span : Value != null ? Name.Span + Value.Span : EqualsSign != null ? Name.Span + EqualsSign.Span : Name.Span;
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Tq.Builtin;
@@ -131,4 +132,154 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
         else if (typeof(T) == typeof(bool?)) text.AppendLiteral(Format(System.Runtime.CompilerServices.Unsafe.As<T, bool?>(ref value)));
         else text.AppendFormatted(value);
     }
+
+    #region With a format (`\{x | width = 4}`)
+
+    private const string Indent = "    ";
+
+    /// <summary>A value with the format of its stage; the stage that is next (`items`) is the format of what the value holds.</summary>
+    [TqRole(TqRoleKind.FormatValueSpec)]
+    public static string FormatValue<T>(T value, FormatSpec spec)
+    {
+        if (value is null) return Pad(string.Empty, spec);
+        if (typeof(T) == typeof(bool)) return Pad(Format(Unsafe.As<T, bool>(ref value)), spec);
+        if (typeof(T) == typeof(bool?)) return Pad(Format(Unsafe.As<T, bool?>(ref value)), spec);
+
+        // What writes itself decides what the format means, padding included.
+        if (value is Formattable formattable) return Format(formattable, spec);
+        if (value is Array array) return FormatArrayObject(array, spec);
+        if (value is string text) return Pad(text, spec);
+
+        return Pad(FormatNumber(value, spec), spec);
+    }
+
+    [TqRole(TqRoleKind.FormatArraySpec)]
+    public static string Format<T>(T[] array, FormatSpec spec) => FormatSpan(new ReadOnlySpan<T>(array), spec);
+    public static string Format<T>(Span<T> span, FormatSpec spec) => FormatSpan(span, spec);
+    public static string Format<T>(Memory<T> mem, FormatSpec spec) => FormatSpan(mem.Span, spec);
+    public static string Format<T>(Slice<T> slice, FormatSpec spec) => FormatSpan(slice.Span, spec);
+    public static string Format<T>(ReadOnlySpan<T> span, FormatSpec spec) => FormatSpan(span, spec);
+    public static string Format<T>(ReadOnlyMemory<T> mem, FormatSpec spec) => FormatSpan(mem.Span, spec);
+
+    private static string FormatArrayObject(Array array, FormatSpec spec)
+    {
+        var items = new string[array.Length];
+        var itemSpec = spec.items();
+        for (var i = 0; i < items.Length; i++) items[i] = FormatElement(array.GetValue(i), itemSpec);
+        return Join(items, spec);
+    }
+
+    private static string FormatSpan<T>(ReadOnlySpan<T> span, FormatSpec spec)
+    {
+        var items = new string[span.Length];
+        var itemSpec = spec.items();
+        for (var i = 0; i < items.Length; i++) items[i] = FormatValue(span[i], itemSpec);
+        return Join(items, spec);
+    }
+
+    private static string FormatElement(object? value, FormatSpec spec) => value switch
+    {
+        null => Pad(string.Empty, spec),
+        bool boolean => Pad(Format(boolean), spec),
+        _ => FormatValue<object>(value, spec),
+    };
+
+    /// <summary>The items between brackets: all in a line, or one for each line (what has many lines is indented with the item).</summary>
+    private static string Join(string[] items, FormatSpec spec)
+    {
+        if (items.Length == 0) return "[]";
+
+        var text = new System.Text.StringBuilder();
+        text.Append('[');
+        if (spec.lines)
+        {
+            var separator = spec.separator ?? ",";
+            for (var i = 0; i < items.Length; i++)
+            {
+                text.Append('\n').Append(Indent).Append(items[i].Replace("\n", "\n" + Indent));
+                if (i != items.Length - 1) text.Append(separator);
+            }
+            text.Append('\n');
+        }
+        else
+        {
+            var separator = spec.separator ?? ", ";
+            for (var i = 0; i < items.Length; i++)
+            {
+                if (i != 0) text.Append(separator);
+                text.Append(items[i]);
+            }
+        }
+        text.Append(']');
+        return text.ToString();
+    }
+
+    /// <summary>The text of a number (or any other value that .NET formats) as the format asks: radix, digits after the point and sign.</summary>
+    private static string FormatNumber(object value, FormatSpec spec)
+    {
+        var presentation = spec.presentation;
+        string text;
+
+        if (presentation is "hex" or "HEX" or "bin" or "oct" && TryRadix(value, presentation, spec.fancy, out var radix)) text = radix;
+        else if (value is IFormattable formattable)
+        {
+            var format = spec.hasPrecision && value is float or double or decimal or Half ? "F" + spec.precision : null;
+            text = formattable.ToString(format, Instance);
+        }
+        else text = value.ToString() ?? string.Empty;
+
+        if (spec.showSign && !text.StartsWith('-') && !text.StartsWith('+') && IsNumber(value)) text = "+" + text;
+        return text;
+    }
+
+    private static bool IsNumber(object value) => value is sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint or Half or float or double or decimal;
+
+    private static bool TryRadix(object value, string presentation, bool prefix, out string text)
+    {
+        // The bits of the value, with the width of its type: the negative ones are written as they are stored.
+        ulong bits;
+        switch (value)
+        {
+            case sbyte v:  bits = (byte)v; break;
+            case byte v:   bits = v; break;
+            case short v:  bits = (ushort)v; break;
+            case ushort v: bits = v; break;
+            case int v:    bits = (uint)v; break;
+            case uint v:   bits = v; break;
+            case long v:   bits = (ulong)v; break;
+            case ulong v:  bits = v; break;
+            case nint v:   bits = (ulong)v; break;
+            case nuint v:  bits = v; break;
+            default: text = string.Empty; return false;
+        }
+
+        text = presentation switch
+        {
+            "hex" => bits.ToString("x"),
+            "HEX" => bits.ToString("X"),
+            "bin" => Convert.ToString((long)bits, 2),
+            _     => Convert.ToString((long)bits, 8),
+        };
+        if (prefix) text = (presentation switch { "hex" or "HEX" => "0x", "bin" => "0b", _ => "0o" }) + text;
+        return true;
+    }
+
+    /// <summary>The text with at least `width` characters: the fill (a space by default) is put where the alignment says.</summary>
+    private static string Pad(string text, FormatSpec spec)
+    {
+        var missing = spec.width - text.Length;
+        if (missing <= 0) return text;
+
+        var fill = spec.fill.Value == 0 ? " " : spec.fill.ToString();
+        string Fill(int count) => count == 1 ? fill : string.Concat(Enumerable.Repeat(fill, count));
+
+        return spec.alignment switch
+        {
+            FormatAlignment.Right  => Fill(missing) + text,
+            FormatAlignment.Center => Fill(missing / 2) + text + Fill(missing - missing / 2),
+            _                      => text + Fill(missing),
+        };
+    }
+
+    #endregion
 }

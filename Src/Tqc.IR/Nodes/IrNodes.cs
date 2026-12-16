@@ -197,7 +197,18 @@ public record IrLocal(SourceLocation Location, IrExpression? type, string name) 
 public sealed record IrStringConstant(SourceLocation Location, string Value) : IrExpression(Location);
 /// <summary>`'a'`: a Unicode codepoint, a value of the type `char`.</summary>
 public sealed record IrCharConstant(SourceLocation Location, int CodePoint) : IrExpression(Location);
-public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location);
+public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Parts) : IrExpression(Location)
+{
+    /// <summary>
+    /// What `\{x | a | b}` says of how each part is formatted: one entry for each of the parts, `null` for the ones with no format.
+    /// The first stage is the format of the value, the next is the format of what it holds, and so on.
+    /// </summary>
+    public IrFormatStage[]?[]? Formats { get; init; }
+}
+
+/// <summary>One stage of a format: every field is what `FormatSpec` has, and `Precision` is -1 when none was asked.</summary>
+public sealed record IrFormatStage(
+    bool Fancy, string? Presentation, int Alignment, int Width, int Fill, int Precision, bool ShowSign, bool Lines, string? Separator);
 
 #endregion
 

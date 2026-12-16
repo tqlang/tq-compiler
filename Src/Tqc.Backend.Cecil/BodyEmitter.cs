@@ -1932,7 +1932,7 @@ internal sealed partial class BodyEmitter
     /// </summary>
     private TypeReference EmitConcat(IrStringConcat concat)
     {
-        if (concat.Parts.Length is > 0 and <= 4 && concat.Parts.All(IsString)) return EmitStringConcat(concat.Parts);
+        if (concat.Parts.Length is > 0 and <= 4 && concat.Formats == null && concat.Parts.All(IsString)) return EmitStringConcat(concat.Parts);
 
         var handler = NewTemp(Core(InterpolationHandler));
         var literalLength = concat.Parts.OfType<IrStringConstant>().Sum(constant => constant.Value.Length);
@@ -1943,16 +1943,17 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Ldc_I4, formattedCount);
         _il.Emit(OpCodes.Call, Library(InterpolationHandler, ".ctor", "System.Int32", "System.Int32"));
 
-        foreach (var part in concat.Parts)
+        for (var i = 0; i < concat.Parts.Length; i++)
         {
+            var part = concat.Parts[i];
             _il.Emit(OpCodes.Ldloca, handler);
 
-            if (part is IrStringConstant textConstant)
+            if (part is IrStringConstant textConstant && concat.Formats?[i] == null)
             {
                 _il.Emit(OpCodes.Ldstr, textConstant.Value);
                 _il.Emit(OpCodes.Call, Library(InterpolationHandler, "AppendLiteral", "System.String"));
             }
-            else EmitAppendFormatted(part);
+            else EmitAppendFormatted(part, concat.Formats?[i]);
         }
 
         _il.Emit(OpCodes.Ldloca, handler);
@@ -1990,7 +1991,7 @@ internal sealed partial class BodyEmitter
     /// (booleans, arrays, slices, and what is only known when the program runs) becomes a string in `Tq.TqFormatter`;
     /// the other values go to the handler as they are.
     /// </summary>
-    private void EmitAppendFormatted(IrExpression part)
+    private void EmitAppendFormatted(IrExpression part, IrFormatStage[]? stages = null)
     {
         var type = Emit(part, null);
         if (type == null)
@@ -2002,6 +2003,29 @@ internal sealed partial class BodyEmitter
 
         var runtime = _owner.Backend.Runtime;
         if (IsInlineArray(type, out var inlineArray)) type = EmitInlineArrayView(type, inlineArray);
+
+        // With the format that was written (`\{x | width = 4}`): what holds values takes it and gives it to them.
+        if (stages != null)
+        {
+            EmitFormatSpec(stages, 0);
+            switch (type)
+            {
+                case ArrayType { Rank: 1 } array:
+                    EmitFormatterCall(runtime.FormatterFormatArraySpec, array.ElementType);
+                break;
+
+                case GenericInstanceType slice when runtime.FormatterSpecMethods.TryGetValue(slice.ElementType.FullName, out var format):
+                    EmitFormatterCall(format, slice.GenericArguments[0]);
+                break;
+
+                default:
+                    EmitFormatterCall(runtime.FormatterFormatValueSpec, type);
+                break;
+            }
+
+            _il.Emit(OpCodes.Call, Library(InterpolationHandler, "AppendFormatted", "System.String"));
+            return;
+        }
 
         switch (type)
         {
@@ -2047,6 +2071,35 @@ internal sealed partial class BodyEmitter
         }
 
         _il.Emit(OpCodes.Call, Library(InterpolationHandler, "AppendFormatted", "System.String"));
+    }
+
+    /// <summary>The `FormatSpec` of the stage `index` of a format, with the next stages as the format of its items.</summary>
+    private void EmitFormatSpec(IrFormatStage[] stages, int index)
+    {
+        var runtime = _owner.Backend.Runtime;
+        var stage = stages[index];
+
+        if (index + 1 < stages.Length)
+        {
+            EmitFormatSpecStage(stage);
+            EmitFormatSpec(stages, index + 1);
+            _il.Emit(OpCodes.Call, _target.ImportReference(runtime.FormatSpecWithItems));
+        }
+        else EmitFormatSpecStage(stage);
+    }
+
+    private void EmitFormatSpecStage(IrFormatStage stage)
+    {
+        _il.Emit(stage.Fancy ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+        if (stage.Presentation != null) _il.Emit(OpCodes.Ldstr, stage.Presentation); else _il.Emit(OpCodes.Ldnull);
+        _il.Emit(OpCodes.Ldc_I4, stage.Alignment);
+        _il.Emit(OpCodes.Ldc_I4, stage.Width);
+        _il.Emit(OpCodes.Ldc_I4, stage.Fill);
+        _il.Emit(OpCodes.Ldc_I4, stage.Precision);
+        _il.Emit(stage.ShowSign ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+        _il.Emit(stage.Lines ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+        if (stage.Separator != null) _il.Emit(OpCodes.Ldstr, stage.Separator); else _il.Emit(OpCodes.Ldnull);
+        _il.Emit(OpCodes.Call, _target.ImportReference(_owner.Backend.Runtime.FormatSpecMake));
     }
 
     /// <summary>If the type is, or implements, the protocol `Formattable` (the parameter of `Format` of the formatter).</summary>

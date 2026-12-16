@@ -1,0 +1,81 @@
+from Std import { Test }
+from Std.Io import { TextWriter }
+from Std.Fmt import { Formattable, FormatSpec, StringBuilder }
+
+# A struct that writes itself with the format of its items: what `items()` gives is the next stage of the interpolation.
+struct FmtPair implements Formattable {
+    @public let i32 a = 0
+    @public let i32 b = 0
+
+    @public constructor(i32 pa, i32 pb) {
+        a = pa
+        b = pb
+    }
+
+    @public @override func format(*TextWriter writer, FormatSpec spec) {
+        writer.write("<")
+        writer.format(i32, a, spec.items())
+        writer.write(",")
+        writer.format(i32, b, spec.items())
+        writer.write(">")
+    }
+}
+
+@public func testFormatSpec() {
+    Test.newTestUnit("Builtins - format spec - width, fill and alignment")
+    {
+        let i32 n = 42
+        Test.assert("[\{n | width = 5}]", "[42   ]")
+        Test.assert("[\{n | width = 5, right}]", "[   42]")
+        Test.assert("[\{n | width = 6, center, fill = '*'}]", "[**42**]")
+        Test.assert("[\{n | width = 5, right, fill = '0'}]", "[00042]")
+    }
+
+    Test.newTestUnit("Builtins - format spec - radix, sign and precision")
+    {
+        let i32 n = 255
+        let f64 pi = 3.14159
+        Test.assert("\{n | hex}", "ff")
+        Test.assert("\{n | HEX, fancy}", "0xFF")
+        Test.assert("\{n | bin}", "11111111")
+        Test.assert("\{n | oct}", "377")
+        Test.assert("\{n | sign}", "+255")
+        Test.assert("\{pi | precision = 2}", "3.14")
+        Test.assert("\{pi | precision = 0}", "3")
+    }
+
+    Test.newTestUnit("Builtins - format spec - text and booleans take the width")
+    {
+        Test.assert("[\{"hi" | width = 4, right}]", "[  hi]")
+        Test.assert("[\{true | width = 6, right}]", "[  true]")
+    }
+
+    Test.newTestUnit("Builtins - format spec - the next stage is the format of the items")
+    {
+        let [3]i32 xs = [1, 22, 333]
+        Test.assert("\{xs}", "[1, 22, 333]")
+        Test.assert("\{xs | | width = 4, right}", "[   1,   22,  333]")
+        Test.assert("\{xs | separator = " ; " | hex}", "[1 ; 16 ; 14d]")
+        Test.assert("\{xs | lines}", "[\n    1,\n    22,\n    333\n]")
+    }
+
+    Test.newTestUnit("Builtins - format spec - stages go as deep as the values do")
+    {
+        let [2][2]i32 m = [[1, 2], [3, 4]]
+        Test.assert("\{m | | | width = 2, right}", "[[ 1,  2], [ 3,  4]]")
+        Test.assert("\{m | lines | | width = 3}", "[\n    [1  , 2  ],\n    [3  , 4  ]\n]")
+    }
+
+    Test.newTestUnit("Builtins - format spec - a struct that is `Formattable` receives the format")
+    {
+        Test.assert("\{new FmtPair(7, 255) | | hex}", "<7,ff>")
+        Test.assert("\{new FmtPair(7, 255)}", "<7,255>")
+    }
+
+    Test.newTestUnit("Builtins - format spec - a writer formats a value with a format")
+    {
+        let sb = new StringBuilder()
+        sb.format(i32, 5, new FormatSpec())
+        Test.assert(sb.toOwnedString(), "5")
+    }
+}

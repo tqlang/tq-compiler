@@ -728,6 +728,7 @@ public static class TreeLower
             case StringExpressionNode stringExp:
             {
                 var parts = new List<IrExpression>();
+                var formats = new List<IrFormatStage[]?>();
                 var literal = new StringBuilder();
 
                 // The strings of the lines that follow are one string with a line feed between each two.
@@ -761,10 +762,12 @@ public static class TreeLower
                             if (literal.Length > 0)
                             {
                                 parts.Add(new IrStringConstant(stringExp.GetLoc(ctx.SrcFile), literal.ToString()));
+                                formats.Add(null);
                                 literal.Clear();
                             }
 
                             parts.Add(LowerExpression(ctx, interpolation.Expressison));
+                            formats.Add(interpolation.Stages.Length == 0 ? null : [.. interpolation.Stages.Select(stage => LowerFormatStage(ctx, stage))]);
                         }
                         break;
 
@@ -774,13 +777,16 @@ public static class TreeLower
                 }
 
                 if (literal.Length > 0)
+                {
                     parts.Add(new IrStringConstant(stringExp.GetLoc(ctx.SrcFile), literal.ToString()));
+                    formats.Add(null);
+                }
                 
                 return parts.Count switch
                 {
                     0 => new IrStringConstant(stringExp.GetLoc(ctx.SrcFile), string.Empty),
                     1 when parts[0] is IrStringConstant constant => constant,
-                    _ => new IrStringConcat(stringExp.GetLoc(ctx.SrcFile), parts.ToArray()),
+                    _ => new IrStringConcat(stringExp.GetLoc(ctx.SrcFile), parts.ToArray()) { Formats = formats.Any(format => format != null) ? [.. formats] : null },
                 };
             }
 
@@ -1043,6 +1049,77 @@ public static class TreeLower
     }
     
     private static LoweringError Error(string message, SourceLocation loc) => new (message, loc);
+
+    private static readonly string[] Presentations = ["hex", "HEX", "bin", "oct", "debug"];
+
+    /// <summary>
+    /// One stage of `\{x | width = 4, right}`. The options are flags (`left`, `right`, `center`, `sign`, `fancy`, `lines`, a presentation
+    /// such as `hex`) or have a value that is written in the code (`width`, `precision`, `fill`, `separator`, `presentation`).
+    /// </summary>
+    private static IrFormatStage LowerFormatStage(STContext ctx, FormatStageNode stage)
+    {
+        bool fancy = false, sign = false, lines = false;
+        string? presentation = null, separator = null;
+        int alignment = 0, width = 0, fill = 0, precision = -1;
+
+        foreach (var option in stage.Options)
+        {
+            var name = option.Name.Value;
+            var loc = option.Name.GetLoc(ctx.SrcFile);
+
+            if (option.Value == null)
+            {
+                switch (name)
+                {
+                    case "left": alignment = 0; break;
+                    case "right": alignment = 1; break;
+                    case "center": alignment = 2; break;
+                    case "sign": sign = true; break;
+                    case "fancy": fancy = true; break;
+                    case "lines": lines = true; break;
+                    case "inline": lines = false; break;
+                    case not null when Presentations.Contains(name): presentation = name; break;
+                    case "width" or "precision" or "fill" or "separator" or "presentation":
+                        throw Error($"The format option '{name}' needs a value: '{name} = ...'", loc);
+                    default:
+                        throw Error($"Unknown format option '{name}'", loc);
+                }
+                continue;
+            }
+
+            switch (name)
+            {
+                case "width" or "precision":
+                {
+                    if (option.Value is not IntegerLiteralExpressionNode { Value: { Sign: >= 0 } number } || number > 100_000)
+                        throw Error($"The value of '{name}' must be a whole number written in the code", option.Value.GetLoc(ctx.SrcFile));
+                    if (name == "width") width = (int)number; else precision = (int)number;
+                }
+                break;
+
+                case "fill":
+                    if (option.Value is not CharacterExpressionNode character)
+                        throw Error("The value of 'fill' must be a character: fill = ' '", option.Value.GetLoc(ctx.SrcFile));
+                    fill = character.CodePoint;
+                break;
+
+                case "separator" or "presentation":
+                {
+                    if (option.Value is not StringExpressionNode { Following.Length: 0 } text || !text.Contents.All(c => c is StringLiteralNode or StringCharacterLiteralNode))
+                        throw Error($"The value of '{name}' must be a text written in the code, with no interpolation", option.Value.GetLoc(ctx.SrcFile));
+
+                    var value = string.Concat(text.Contents.Select(c => c is StringCharacterLiteralNode ch ? ch.GetCharacterLiteralValue().ToString() : ((StringLiteralNode)c).Value.Value));
+                    if (name == "separator") separator = value; else presentation = value;
+                }
+                break;
+
+                default:
+                    throw Error($"The format option '{name}' takes no value", loc);
+            }
+        }
+
+        return new IrFormatStage(fancy, presentation, alignment, width, fill, precision, sign, lines, separator);
+    }
     /// <summary>
     /// Two files of a namespace declare the same name: says what each one is and where the first is, and points at the second.
     /// </summary>
