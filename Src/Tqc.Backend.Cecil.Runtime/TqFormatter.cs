@@ -223,8 +223,17 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
         if (presentation is "x" or "X" or "b" or "o" && TryRadix(value, presentation, spec.fancy, out var radix)) text = radix;
         else if (value is IFormattable formattable)
         {
-            var format = spec.hasPrecision && value is float or double or decimal or Half ? "F" + spec.precision : null;
-            text = formattable.ToString(format, Instance);
+            // What the .NET type formats by its own format string: the presentation is it (`E3`, `yyyy-MM-dd`, `N`); with a precision,
+            // a letter alone takes it as its digits (`e` and `.3` are `e3`), and with no presentation a float or a decimal has `F`.
+            var format = string.IsNullOrEmpty(presentation) ? null : presentation;
+            if (spec.hasPrecision)
+            {
+                if (format is { Length: 1 }) format += spec.precision;
+                else if (format == null && value is float or double or decimal or Half) format = "F" + spec.precision;
+            }
+
+            try { text = formattable.ToString(format, Instance); }
+            catch (FormatException) { text = formattable.ToString(null, Instance); }
         }
         else text = value.ToString() ?? string.Empty;
 

@@ -44,6 +44,22 @@ struct FmtPair implements Formattable {
         Test.assert("\{pi | .0}", "3")
     }
 
+    Test.newTestUnit("Builtins - format spec - the presentation is the format string of what .NET formats")
+    {
+        let f64 big = 1234.5
+        let i32 n = 1234
+        Test.assert("\{big | E3}", "1.234E+003")
+        Test.assert("\{big | e2}", "1.23e+003")
+        Test.assert("\{n | N0}", "1,234")
+        Test.assert("\{n | D6}", "001234")
+
+        let sb = new StringBuilder()
+        let spec = new FormatSpec()
+        spec.presentation = "E3"
+        sb.format(f64, big, spec)
+        Test.assert(sb.toOwnedString(), "1.234E+003")
+    }
+
     Test.newTestUnit("Builtins - format spec - text and booleans take the width")
     {
         Test.assert("[\{"hi" | >4}]", "[  hi]")
