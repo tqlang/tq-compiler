@@ -1874,46 +1874,19 @@ public class Parser(DiagnosticBag diagnostics)
         return new StringExpressionNode(open, [.. content], close);
     }
     
-    /// <summary>The `| option, option | option` after the value of an interpolation.</summary>
+    /// <summary>
+    /// The `| format | format` after the value of an interpolation. The text of each one is not code: after a `|` the lexer reads it whole.
+    /// </summary>
     private FormatStageNode[] ParseFormatStages()
     {
         List<FormatStageNode> stages = [];
         while (Check(TokenKind.Pipe))
         {
             var pipe = AdvanceNode();
-            List<FormatOptionNode> options = [];
+            _lexer.Mode = Lexer.LexerMode.Format;
 
-            AdvanceTrivia(_midExpressionTrivia);
-            while (Check(TokenKind.Identifier))
-            {
-                var name = AdvanceNode();
-                AdvanceTrivia(_midExpressionTrivia);
-
-                TokenNode? equals = null;
-                ExpressionNode? value = null;
-                if (Check(TokenKind.Equals))
-                {
-                    equals = AdvanceNode();
-                    AdvanceTrivia(_midExpressionTrivia);
-                    value = ParseExpression();
-                    AdvanceTrivia(_midExpressionTrivia);
-                }
-
-                TokenNode? comma = null;
-                if (Check(TokenKind.Comma))
-                {
-                    comma = AdvanceNode();
-                    AdvanceTrivia(_midExpressionTrivia);
-                }
-
-                options.Add(new FormatOptionNode(name, equals, value, comma));
-                if (comma == null) break;
-            }
-
-            if (!Check(TokenKind.Pipe) && !Check(TokenKind.RightBrace))
-                throw Error(Current(), $"Unexpected '{Current().value}' in the format: expected an option name, '|' or '}}'");
-
-            stages.Add(new FormatStageNode(pipe, [.. options]));
+            TokenNode? text = Check(TokenKind.FormatText) ? AdvanceNode() : null;
+            stages.Add(new FormatStageNode(pipe, text));
         }
         return [.. stages];
     }

@@ -72,30 +72,15 @@ public record InterpolatedExpressionNode(TokenNode LeftEscapedBrace, ExpressionN
     public override SourceSpan Span => LeftEscapedBrace.Span + RightBrace.Span;
 }
 
-/// <summary>`| width = 4, right`: the options of one stage, separated by commas. It may have none.</summary>
-public record FormatStageNode(TokenNode Pipe, FormatOptionNode[] Options) : SyntaxNode
+/// <summary>`| 0>6x`: one stage of the format, the text after the `|` (it has none when the stage is empty, as the first of `| | x`).</summary>
+public record FormatStageNode(TokenNode Pipe, TokenNode? Text) : SyntaxNode
 {
     override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb)
     {
         sb.AppendSyntaxNode(Pipe);
-        foreach (var option in Options) sb.AppendSyntaxNode(option);
+        if (Text != null) sb.AppendSyntaxNode(Text);
         return sb;
     }
 
-    public override SourceSpan Span => Options.Length == 0 ? Pipe.Span : Pipe.Span + Options[^1].Span;
-}
-
-/// <summary>`right` or `width = 4`.</summary>
-public record FormatOptionNode(TokenNode Name, TokenNode? EqualsSign, ExpressionNode? Value, TokenNode? Comma) : SyntaxNode
-{
-    override internal StringBuilder AppendSyntaxToStringBuilder(StringBuilder sb)
-    {
-        sb.AppendSyntaxNode(Name);
-        if (EqualsSign != null) sb.AppendSyntaxNode(EqualsSign);
-        if (Value != null) sb.AppendSyntaxNode(Value);
-        if (Comma != null) sb.AppendSyntaxNode(Comma);
-        return sb;
-    }
-
-    public override SourceSpan Span => Comma != null ? Name.Span + Comma.Span : Value != null ? Name.Span + Value.Span : EqualsSign != null ? Name.Span + EqualsSign.Span : Name.Span;
+    public override SourceSpan Span => Text == null ? Pipe.Span : Pipe.Span + Text.Span;
 }

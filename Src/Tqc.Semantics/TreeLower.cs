@@ -1050,74 +1050,83 @@ public static class TreeLower
     
     private static LoweringError Error(string message, SourceLocation loc) => new (message, loc);
 
-    private static readonly string[] Presentations = ["hex", "HEX", "bin", "oct", "debug"];
-
     /// <summary>
-    /// One stage of `\{x | width = 4, right}`. The options are flags (`left`, `right`, `center`, `sign`, `fancy`, `lines`, a presentation
-    /// such as `hex`) or have a value that is written in the code (`width`, `precision`, `fill`, `separator`, `presentation`).
+    /// One stage of `\{x | 0>6x}`: `[[fill]align][+][#][0][width][.precision][type]['separator'][/]`.
+    /// <list type="bullet">
+    /// <item>`align`: `&lt;` left, `&gt;` right, `^` center; the `fill` is the character before it (a space by default).</item>
+    /// <item>`+`: the sign is always written; `#`: the form with a prefix (`0xff`); `0` before the width: filled with zeros, to the right.</item>
+    /// <item>`width` and `.precision`: whole numbers (the precision is the digits after the point of a float).</item>
+    /// <item>`type`: a letter, `x` hexadecimal, `X` hexadecimal in capitals, `b` binary, `o` octal, `?` for debugging; the others are for the type to give them a meaning.</item>
+    /// <item>For what holds values: `'; '` is what is written between two of them, and `/` puts each in a line.</item>
+    /// </list>
     /// </summary>
     private static IrFormatStage LowerFormatStage(STContext ctx, FormatStageNode stage)
     {
+        var text = stage.Text?.Value.Trim() ?? string.Empty;
+        var loc = (stage.Text ?? stage.Pipe).GetLoc(ctx.SrcFile);
+
         bool fancy = false, sign = false, lines = false;
         string? presentation = null, separator = null;
         int alignment = 0, width = 0, fill = 0, precision = -1;
 
-        foreach (var option in stage.Options)
+        var runes = text.EnumerateRunes().ToArray();
+        var i = 0;
+        static int Align(Rune c) => c.Value switch { '<' => 0, '>' => 1, '^' => 2, _ => -1 };
+        bool Has() => i < runes.Length;
+        bool Digit() => Has() && runes[i].Value is >= '0' and <= '9';
+        int Number()
         {
-            var name = option.Name.Value;
-            var loc = option.Name.GetLoc(ctx.SrcFile);
-
-            if (option.Value == null)
-            {
-                switch (name)
-                {
-                    case "left": alignment = 0; break;
-                    case "right": alignment = 1; break;
-                    case "center": alignment = 2; break;
-                    case "sign": sign = true; break;
-                    case "fancy": fancy = true; break;
-                    case "lines": lines = true; break;
-                    case "inline": lines = false; break;
-                    case not null when Presentations.Contains(name): presentation = name; break;
-                    case "width" or "precision" or "fill" or "separator" or "presentation":
-                        throw Error($"The format option '{name}' needs a value: '{name} = ...'", loc);
-                    default:
-                        throw Error($"Unknown format option '{name}'", loc);
-                }
-                continue;
-            }
-
-            switch (name)
-            {
-                case "width" or "precision":
-                {
-                    if (option.Value is not IntegerLiteralExpressionNode { Value: { Sign: >= 0 } number } || number > 100_000)
-                        throw Error($"The value of '{name}' must be a whole number written in the code", option.Value.GetLoc(ctx.SrcFile));
-                    if (name == "width") width = (int)number; else precision = (int)number;
-                }
-                break;
-
-                case "fill":
-                    if (option.Value is not CharacterExpressionNode character)
-                        throw Error("The value of 'fill' must be a character: fill = ' '", option.Value.GetLoc(ctx.SrcFile));
-                    fill = character.CodePoint;
-                break;
-
-                case "separator" or "presentation":
-                {
-                    if (option.Value is not StringExpressionNode { Following.Length: 0 } text || !text.Contents.All(c => c is StringLiteralNode or StringCharacterLiteralNode))
-                        throw Error($"The value of '{name}' must be a text written in the code, with no interpolation", option.Value.GetLoc(ctx.SrcFile));
-
-                    var value = string.Concat(text.Contents.Select(c => c is StringCharacterLiteralNode ch ? ch.GetCharacterLiteralValue().ToString() : ((StringLiteralNode)c).Value.Value));
-                    if (name == "separator") separator = value; else presentation = value;
-                }
-                break;
-
-                default:
-                    throw Error($"The format option '{name}' takes no value", loc);
-            }
+            var start = i;
+            long value = 0;
+            while (Digit() && value < 1_000_000) value = value * 10 + (runes[i++].Value - '0');
+            if (value >= 100_000) throw Error("The number in the format is too big", loc);
+            return i == start ? 0 : (int)value;
         }
 
+        var explicitAlignment = true;
+        if (runes.Length >= 2 && Align(runes[1]) >= 0) { fill = runes[0].Value; alignment = Align(runes[1]); i = 2; }
+        else if (runes.Length >= 1 && Align(runes[0]) >= 0) { alignment = Align(runes[0]); i = 1; }
+        else explicitAlignment = false;
+
+        if (Has() && runes[i].Value == '+') { sign = true; i++; }
+        if (Has() && runes[i].Value == '#') { fancy = true; i++; }
+
+        // `0` is for the zeros only when a width follows it: `06` is the width 6 filled with zeros.
+        if (Has() && runes[i].Value == '0' && i + 1 < runes.Length && runes[i + 1].Value is >= '0' and <= '9')
+        {
+            i++;
+            if (fill == 0) fill = '0';
+            if (!explicitAlignment) alignment = 1;
+        }
+        if (Digit()) width = Number();
+
+        if (Has() && runes[i].Value == '.')
+        {
+            i++;
+            if (!Digit()) throw Error("A number is expected after the '.' of the format", loc);
+            precision = Number();
+        }
+
+        if (Has() && (runes[i].Value is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '?'))
+            presentation = runes[i++].ToString();
+
+        while (Has())
+        {
+            if (runes[i].Value == '/') { lines = true; i++; }
+            else if (runes[i].Value == '\'')
+            {
+                var end = Array.FindIndex(runes, i + 1, rune => rune.Value == '\'');
+                if (end < 0) throw Error("The separator of the format is not closed: expected a single quote (')", loc);
+                separator = string.Concat(runes[(i + 1)..end].Select(rune => rune.ToString()));
+                i = end + 1;
+            }
+            else throw Error($"Unexpected '{runes[i]}' in the format '{text}'", loc);
+        }
+
+        presentation = presentation switch
+        {
+            "x" => "hex", "X" => "HEX", "b" => "bin", "o" => "oct", "?" => "debug", _ => presentation,
+        };
         return new IrFormatStage(fancy, presentation, alignment, width, fill, precision, sign, lines, separator);
     }
     /// <summary>

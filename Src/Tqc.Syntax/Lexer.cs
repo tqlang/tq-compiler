@@ -13,7 +13,7 @@ internal class Lexer(string Source, string Path)
     private int _column;
     
     public LexerMode Mode = LexerMode.Normal;
-    public enum LexerMode { Normal, String }
+    public enum LexerMode { Normal, String, Format }
     
     public bool IsEof() => _cursorPosition >= Source.Length;
 
@@ -47,6 +47,7 @@ internal class Lexer(string Source, string Path)
         {
             LexerMode.Normal => NextGenericToken(),
             LexerMode.String => NextStringToken(),
+            LexerMode.Format => NextFormatToken(),
             _                => throw new InvalidOperationException()
         };
 
@@ -285,6 +286,30 @@ internal class Lexer(string Source, string Path)
         // unrecognized character
         throw new SyntaxError($"Unrecognized character '{c}'", new SourceLocation(Path, _line, _column, _line, _column + 1));
     }
+    /// <summary>
+    /// What is after a `|` in `\{x | 0>6x | 4}`: a `|` or the `}` that closes it, or the text of the format, which is not code and
+    /// goes to the next `|` or `}` (a text between single quotes, as the separator `'; '`, may have them).
+    /// </summary>
+    private TokenValue NextFormatToken()
+    {
+        switch (PeekRune().Value)
+        {
+            case '|': NextRune(); return GetTokenValue(TokenKind.Pipe);
+            case '}': NextRune(); return GetTokenValue(TokenKind.RightBrace);
+        }
+
+        var quoted = false;
+        while (!IsEof())
+        {
+            var c = PeekRune().Value;
+            if (c is '\n' or '"' && !quoted) break;
+            if (c == '\'') quoted = !quoted;
+            else if (!quoted && c is '|' or '}') break;
+            NextRune();
+        }
+        return GetTokenValue(TokenKind.FormatText);
+    }
+
     private TokenValue NextStringToken()
     {
         var c = NextRune();

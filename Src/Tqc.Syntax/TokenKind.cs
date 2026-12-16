@@ -31,6 +31,7 @@ public enum TokenKind
     Colon,        // :
     Tilde,        // ~
     Pipe,         // |
+    FormatText,   // the format of an interpolated value: `0>6x`
     Ampersand,    // &
     Equals,       // =
     FatArrow,     // =>
