@@ -208,7 +208,7 @@ public sealed record IrStringConcat(SourceLocation Location, IrExpression[] Part
 
 /// <summary>One stage of a format: every field is what `FormatSpec` has, and `Precision` is -1 when none was asked.</summary>
 public sealed record IrFormatStage(
-    bool Fancy, string? Presentation, int Alignment, int Width, int Fill, int Precision, bool ShowSign, bool Lines, string? Separator);
+    bool Fancy, string? Presentation, int Alignment, int Width, int Fill, int Precision, bool ShowSign);
 
 #endregion
 

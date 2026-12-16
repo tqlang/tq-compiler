@@ -2097,8 +2097,6 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Ldc_I4, stage.Fill);
         _il.Emit(OpCodes.Ldc_I4, stage.Precision);
         _il.Emit(stage.ShowSign ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-        _il.Emit(stage.Lines ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-        if (stage.Separator != null) _il.Emit(OpCodes.Ldstr, stage.Separator); else _il.Emit(OpCodes.Ldnull);
         _il.Emit(OpCodes.Call, _target.ImportReference(_owner.Backend.Runtime.FormatSpecMake));
     }
 

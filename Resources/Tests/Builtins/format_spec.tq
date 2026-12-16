@@ -55,15 +55,16 @@ struct FmtPair implements Formattable {
         let [3]i32 xs = [1, 22, 333]
         Test.assert("\{xs}", "[1, 22, 333]")
         Test.assert("\{xs | | >4}", "[   1,   22,  333]")
-        Test.assert("\{xs | '; ' | x}", "[1; 16; 14d]")
-        Test.assert("\{xs | /}", "[\n    1,\n    22,\n    333\n]")
+        Test.assert("\{xs | ;  | x}", "[1; 16; 14d]")
+        Test.assert("\{xs |-| x}", "[1-16-14d]")
+        Test.assert("\{xs | #}", "[\n    1,\n    22,\n    333\n]")
     }
 
     Test.newTestUnit("Builtins - format spec - stages go as deep as the values do")
     {
         let [2][2]i32 m = [[1, 2], [3, 4]]
         Test.assert("\{m | | | >2}", "[[ 1,  2], [ 3,  4]]")
-        Test.assert("\{m | / | | 3}", "[\n    [1  , 2  ],\n    [3  , 4  ]\n]")
+        Test.assert("\{m | # | | 3}", "[\n    [1  , 2  ],\n    [3  , 4  ]\n]")
     }
 
     Test.newTestUnit("Builtins - format spec - a struct that is `Formattable` receives the format")

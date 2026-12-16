@@ -288,7 +288,7 @@ internal class Lexer(string Source, string Path)
     }
     /// <summary>
     /// What is after a `|` in `\{x | 0>6x | 4}`: a `|` or the `}` that closes it, or the text of the format, which is not code and
-    /// goes to the next `|` or `}` (a text between single quotes, as the separator `'; '`, may have them).
+    /// goes to the next `|` or `}`.
     /// </summary>
     private TokenValue NextFormatToken()
     {
@@ -298,15 +298,7 @@ internal class Lexer(string Source, string Path)
             case '}': NextRune(); return GetTokenValue(TokenKind.RightBrace);
         }
 
-        var quoted = false;
-        while (!IsEof())
-        {
-            var c = PeekRune().Value;
-            if (c is '\n' or '"' && !quoted) break;
-            if (c == '\'') quoted = !quoted;
-            else if (!quoted && c is '|' or '}') break;
-            NextRune();
-        }
+        while (!IsEof() && PeekRune().Value is not ('|' or '}' or '\n' or '"')) NextRune();
         return GetTokenValue(TokenKind.FormatText);
     }
 

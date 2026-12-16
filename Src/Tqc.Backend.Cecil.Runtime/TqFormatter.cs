@@ -191,9 +191,9 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
 
         var text = new System.Text.StringBuilder();
         text.Append('[');
-        if (spec.lines)
+        if (spec.fancy)
         {
-            var separator = spec.separator ?? ",";
+            var separator = string.IsNullOrEmpty(spec.presentation) ? "," : spec.presentation;
             for (var i = 0; i < items.Length; i++)
             {
                 text.Append('\n').Append(Indent).Append(items[i].Replace("\n", "\n" + Indent));
@@ -203,7 +203,7 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
         }
         else
         {
-            var separator = spec.separator ?? ", ";
+            var separator = string.IsNullOrEmpty(spec.presentation) ? ", " : spec.presentation;
             for (var i = 0; i < items.Length; i++)
             {
                 if (i != 0) text.Append(separator);
@@ -220,7 +220,7 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
         var presentation = spec.presentation;
         string text;
 
-        if (presentation is "hex" or "HEX" or "bin" or "oct" && TryRadix(value, presentation, spec.fancy, out var radix)) text = radix;
+        if (presentation is "x" or "X" or "b" or "o" && TryRadix(value, presentation, spec.fancy, out var radix)) text = radix;
         else if (value is IFormattable formattable)
         {
             var format = spec.hasPrecision && value is float or double or decimal or Half ? "F" + spec.precision : null;
@@ -255,12 +255,12 @@ public sealed class TqFormatter : IFormatProvider, ICustomFormatter
 
         text = presentation switch
         {
-            "hex" => bits.ToString("x"),
-            "HEX" => bits.ToString("X"),
-            "bin" => Convert.ToString((long)bits, 2),
+            "x" => bits.ToString("x"),
+            "X" => bits.ToString("X"),
+            "b" => Convert.ToString((long)bits, 2),
             _     => Convert.ToString((long)bits, 8),
         };
-        if (prefix) text = (presentation switch { "hex" or "HEX" => "0x", "bin" => "0b", _ => "0o" }) + text;
+        if (prefix) text = (presentation switch { "x" or "X" => "0x", "b" => "0b", _ => "0o" }) + text;
         return true;
     }
 

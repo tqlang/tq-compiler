@@ -15,7 +15,9 @@ public enum FormatAlignment
 [TqStruct]
 public struct FormatSpec
 {
+    /// <summary>The mode of a format that has more to show, which the type gives a meaning: the prefix of a number (`0xff`), one item in each line of an array.</summary>
     [TqField] public bool fancy;
+    /// <summary>The text after the format (`x`, `b`...): the type reads it. An array takes it as what is written between the items.</summary>
     [TqField] public string? presentation;
     
     // Alignment and padding
@@ -29,12 +31,6 @@ public struct FormatSpec
     /// <summary>If `precision` was asked for: `0` is a number of digits too.</summary>
     [TqField] public bool hasPrecision;
 
-    // Of what holds other values (arrays, slices)
-    /// <summary>One item for each line, between the delimiters, instead of all in one.</summary>
-    [TqField] public bool lines;
-    /// <summary>What is written between two items. By default it is `, ` (and a line feed after the `,` in `lines`).</summary>
-    [TqField] public string? separator;
-
     /// <summary>How the items are formatted, in [0], and how what they hold is formatted inside that. Not in the language: it is read by `items()`.</summary>
     internal FormatSpec[]? nested;
 
@@ -42,7 +38,7 @@ public struct FormatSpec
     [TqFunction] public FormatSpec items() => nested is { Length: > 0 } ? nested[0] : default;
 
     /// <summary>What the compiler calls for the stage of a format that is written in an interpolation.</summary>
-    public static FormatSpec Make(bool fancy, string? presentation, int alignment, int width, int fill, int precision, bool showSign, bool lines, string? separator) => new()
+    public static FormatSpec Make(bool fancy, string? presentation, int alignment, int width, int fill, int precision, bool showSign) => new()
     {
         fancy = fancy,
         presentation = presentation,
@@ -52,8 +48,6 @@ public struct FormatSpec
         precision = Math.Max(precision, 0),
         hasPrecision = precision >= 0,
         showSign = showSign,
-        lines = lines,
-        separator = separator,
     };
 
     /// <summary>This format, with the one that is for its items.</summary>

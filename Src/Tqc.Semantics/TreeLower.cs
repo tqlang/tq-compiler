@@ -1051,22 +1051,25 @@ public static class TreeLower
     private static LoweringError Error(string message, SourceLocation loc) => new (message, loc);
 
     /// <summary>
-    /// One stage of `\{x | 0>6x}`: `[[fill]align][+][#][0][width][.precision][type]['separator'][/]`.
+    /// One stage of `\{x | 0>6x}`: `[[fill]align][+][#][0][width][.precision][presentation]`.
     /// <list type="bullet">
     /// <item>`align`: `&lt;` left, `&gt;` right, `^` center; the `fill` is the character before it (a space by default).</item>
-    /// <item>`+`: the sign is always written; `#`: the form with a prefix (`0xff`); `0` before the width: filled with zeros, to the right.</item>
+    /// <item>`+`: the sign is always written. `#`: the fancy mode, that the type gives a meaning (`0xff` for a number, one item in each line for an array).</item>
+    /// <item>`0` before the width: filled with zeros, to the right.</item>
     /// <item>`width` and `.precision`: whole numbers (the precision is the digits after the point of a float).</item>
-    /// <item>`type`: a letter, `x` hexadecimal, `X` hexadecimal in capitals, `b` binary, `o` octal, `?` for debugging; the others are for the type to give them a meaning.</item>
-    /// <item>For what holds values: `'; '` is what is written between two of them, and `/` puts each in a line.</item>
+    /// <item>What is left is the `presentation`, a text that the type reads: `x`, `X`, `b`, `o` and `?` for a number, what is written between the items for an array.</item>
     /// </list>
+    /// One space at each end of the stage is not part of it (`| 4 |`): to have more, there are more.
     /// </summary>
     private static IrFormatStage LowerFormatStage(STContext ctx, FormatStageNode stage)
     {
-        var text = stage.Text?.Value.Trim() ?? string.Empty;
+        var text = stage.Text?.Value ?? string.Empty;
+        if (text.StartsWith(' ')) text = text[1..];
+        if (text.EndsWith(' ')) text = text[..^1];
         var loc = (stage.Text ?? stage.Pipe).GetLoc(ctx.SrcFile);
 
-        bool fancy = false, sign = false, lines = false;
-        string? presentation = null, separator = null;
+        bool fancy = false, sign = false;
+        string? presentation = null;
         int alignment = 0, width = 0, fill = 0, precision = -1;
 
         var runes = text.EnumerateRunes().ToArray();
@@ -1100,34 +1103,15 @@ public static class TreeLower
         }
         if (Digit()) width = Number();
 
-        if (Has() && runes[i].Value == '.')
+        if (Has() && runes[i].Value == '.' && i + 1 < runes.Length && runes[i + 1].Value is >= '0' and <= '9')
         {
             i++;
-            if (!Digit()) throw Error("A number is expected after the '.' of the format", loc);
             precision = Number();
         }
 
-        if (Has() && (runes[i].Value is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '?'))
-            presentation = runes[i++].ToString();
+        if (Has()) presentation = string.Concat(runes[i..].Select(rune => rune.ToString()));
 
-        while (Has())
-        {
-            if (runes[i].Value == '/') { lines = true; i++; }
-            else if (runes[i].Value == '\'')
-            {
-                var end = Array.FindIndex(runes, i + 1, rune => rune.Value == '\'');
-                if (end < 0) throw Error("The separator of the format is not closed: expected a single quote (')", loc);
-                separator = string.Concat(runes[(i + 1)..end].Select(rune => rune.ToString()));
-                i = end + 1;
-            }
-            else throw Error($"Unexpected '{runes[i]}' in the format '{text}'", loc);
-        }
-
-        presentation = presentation switch
-        {
-            "x" => "hex", "X" => "HEX", "b" => "bin", "o" => "oct", "?" => "debug", _ => presentation,
-        };
-        return new IrFormatStage(fancy, presentation, alignment, width, fill, precision, sign, lines, separator);
+        return new IrFormatStage(fancy, presentation, alignment, width, fill, precision, sign);
     }
     /// <summary>
     /// Two files of a namespace declare the same name: says what each one is and where the first is, and points at the second.
