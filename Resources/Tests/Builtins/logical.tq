@@ -152,4 +152,24 @@ func touch(bool result) bool {
         Test.assert(early, 1)
         Test.assert(other is Object, false)
     }
+
+    Test.newTestUnit("Builtins - is - each branch of an elif chain has the names of its own test")
+    {
+        let *opaque args = new EventArgs()
+        let i32 result = 0
+        if (args is Object first and (first as *opaque) == args) result = 1
+        elif (args is EventArgs second and (second as *opaque) == args) result = 2
+        else result = 3
+        Test.assert(result, 1)
+
+        # The same name is free again after the test, in the other branch and after it.
+        let *opaque plain = new Object()
+        let i32 again = 0
+        if (plain is EventArgs same) again = 1
+        elif (plain is Object same) again = 2
+        Test.assert(again, 2)
+
+        let i32 value = (args is EventArgs inValue and (inValue as *opaque) == args) ? 7 : 8
+        Test.assert(value, 7)
+    }
 }

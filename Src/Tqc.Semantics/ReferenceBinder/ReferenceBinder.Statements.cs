@@ -43,12 +43,24 @@ internal static partial class ReferenceBinder
                 return expressionStatement with { Expression = BindExpression(ctx, expressionStatement.Expression) };
 
             case IrIf ifStatement:
-                return ifStatement with
-                {
-                    Condition = BindExpression(ctx, ifStatement.Condition),
-                    Then = BindBranch(ctx, ifStatement.Then),
-                    Else = ifStatement.Else != null ? BindBranch(ctx, ifStatement.Else) : null,
-                };
+            {
+                // What `x is T t` binds is known only where it matched: in the rest of the condition and in the branch that runs when it
+                // is true, not in the `else` and not after. (The form `is not T t` is the value as the type, which is usable after the test.)
+                if (BindsNegatedPattern(ifStatement.Condition))
+                    return ifStatement with
+                    {
+                        Condition = BindExpression(ctx, ifStatement.Condition),
+                        Then = BindBranch(ctx, ifStatement.Then),
+                        Else = ifStatement.Else != null ? BindBranch(ctx, ifStatement.Else) : null,
+                    };
+
+                ctx.PushFrame();
+                var condition = BindExpression(ctx, ifStatement.Condition);
+                var then = BindBranch(ctx, ifStatement.Then);
+                ctx.PopFrame();
+
+                return ifStatement with { Condition = condition, Then = then, Else = ifStatement.Else != null ? BindBranch(ctx, ifStatement.Else) : null };
+            }
 
             case IrWhile loop:
             {
@@ -101,6 +113,10 @@ internal static partial class ReferenceBinder
 
         return caught with { Operand = operand, Error = error };
     }
+
+    /// <summary>If the expression has a test `is not T t`, whose name can be used outside the branch of the test.</summary>
+    internal static bool BindsNegatedPattern(IrExpression condition) =>
+        IrWalk.Descendants(condition).Prepend(condition).Any(node => node is IrUnary { Operator: UnaryOperator.Not, Operand: IrTypeTest { Binding: not null } });
 
     /// <summary>A branch has its own scope, also when it is a single statement.</summary>
     private static IrStatement BindBranch(BindingContext ctx, IrStatement branch)

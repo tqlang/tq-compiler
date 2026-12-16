@@ -64,12 +64,23 @@ internal static partial class ReferenceBinder
             }
 
             case IrConditional conditional:
-                return conditional with
-                {
-                    Condition = BindExpression(ctx, conditional.Condition),
-                    Then = BindExpression(ctx, conditional.Then),
-                    Else = BindExpression(ctx, conditional.Else),
-                };
+            {
+                // As in `if`: what the condition binds is known in the value for when it is true.
+                if (BindsNegatedPattern(conditional.Condition))
+                    return conditional with
+                    {
+                        Condition = BindExpression(ctx, conditional.Condition),
+                        Then = BindExpression(ctx, conditional.Then),
+                        Else = BindExpression(ctx, conditional.Else),
+                    };
+
+                ctx.PushFrame();
+                var condition = BindExpression(ctx, conditional.Condition);
+                var then = BindExpression(ctx, conditional.Then);
+                ctx.PopFrame();
+
+                return conditional with { Condition = condition, Then = then, Else = BindExpression(ctx, conditional.Else) };
+            }
 
             case IrUnary unary:
                 return BindUnary(ctx, unary);
