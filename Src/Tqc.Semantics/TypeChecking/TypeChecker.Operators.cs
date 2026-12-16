@@ -524,10 +524,16 @@ internal sealed partial class TypeChecker
     /// <summary>`a[i] = v`: a slice element is assigned directly; otherwise the `@indexerSet` function is called.</summary>
     private (IrExpression, ITypeRef?) VisitIndexAssign(IrAssign assign, IrIndex index)
     {
-        var source = Visit(assign.Source);
         var target = Visit(index.Target);
         var indices = index.Indices.Select(Visit).ToArray();
         var targetType = TypeOf(target);
+
+        // What is assigned to an element is chosen and converted by the type of the element (`a[i] = f()` with a `!T` is not a `T`).
+        // The setter of an indexer is chosen by the arguments, the value included, so that one is visited with no expectation.
+        var elementType = !HasIndexers(ContainerOf(targetType)) ? ElementOf(targetType) : null;
+        var source = elementType != null && !(indices is [var rangePart] && IsRangeIndex(rangePart))
+            ? VisitExpecting(assign.Source, Expectation.Of(elementType))
+            : Visit(assign.Source);
 
         var visitedIndex = index with { Target = target, Indices = indices };
         var container = ContainerOf(targetType);
@@ -545,6 +551,7 @@ internal sealed partial class TypeChecker
                 CheckBounds(indices, targetType);
                 element = sliceElement;
                 types.Set(visitedIndex, element);
+                if (!(indices is [var written] && IsRangeIndex(written))) source = Coerce(source, element, null, "the assignment");
             }
             else if (targetType != null && container == null)
             {
