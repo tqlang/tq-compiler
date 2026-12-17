@@ -9,6 +9,9 @@ public record TqParameter
     public string Name { get; init; }
     public IrExpression? DefaultValue { get; set; }
 
+    /// <summary>How the `*T` it is kept, when it is one of a struct by value (see <see cref="PointerSite"/>); set once the module is checked.</summary>
+    public PointerSite? Pointer { get; set; }
+
     public TqParameter(
         IrExpression type,
         string name,

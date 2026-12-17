@@ -17,6 +17,9 @@ public class TqField(
     public string Name => name;
 
     public IrExpression? Type { get; set; } = type;
+
+    /// <summary>How the `*T` it is kept, when it is one of a struct by value (see <see cref="PointerSite"/>); set once the module is checked.</summary>
+    public PointerSite? Pointer { get; set; }
     public IrExpression? Value { get; set; } = value;
 
     /// <summary>The type that the checker took from the value of a field declared without one; set once the module of the field is checked, so other modules see it.</summary>
