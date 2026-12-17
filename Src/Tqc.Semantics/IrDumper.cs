@@ -448,6 +448,18 @@ public sealed class IrDumper
                 Line($"destroy {Expr(@delete.Operand)}{at}");
                 break;
 
+            case IrAlias alias:
+                Line($"alias {alias.Name.name} = {Expr(alias.Original)}{at}");
+                break;
+
+            case IrMove move:
+                Line($"move {Expr(move.Target)} <- {Expr(move.Source)}{(move.SourceStaysAlive ? " (source borrowed)" : "")}{at}");
+                break;
+
+            case IrSetOwner setOwner:
+                Line($"owner {Expr(setOwner.Variable)} = {(setOwner.Owns ? "true" : "false")}{at}");
+                break;
+
             case IrExpression expression:
                 ExpressionStatement(expression, at);
                 break;
@@ -664,6 +676,9 @@ public sealed class IrDumper
 
             case IrStringConstant text:
                 return Typed(text, $"\"{Escape(text.Value)}\"");
+
+            case IrCopy copy:
+                return Typed(copy, $"copy({Expr(copy.Source)})");
 
             case IrSizeChoice choice:
                 return Typed(choice, $"size_choice({string.Join(", ", choice.Variants.Select(variant => $"{variant.Sizes.Describe()}: {Expr(variant.Expression)}"))})");
