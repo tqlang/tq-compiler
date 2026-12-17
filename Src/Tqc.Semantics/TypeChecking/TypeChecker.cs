@@ -55,6 +55,9 @@ internal sealed partial class TypeChecker(
 
         // Once the bodies are checked: what each method does to `this`.
         ReadOnlyInference.Run(roots, module.RootNamespace);
+
+        // How each `*T` of a struct by value is kept: `ref T`, or the box where something needs it (only inferred for now).
+        PointerInference.Run(module.RootNamespace, module.Types);
     }
 
     /// <summary>Above zero while something is tried that may fail without it being an error (see Quietly).</summary>

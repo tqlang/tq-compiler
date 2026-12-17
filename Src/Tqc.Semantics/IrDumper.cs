@@ -235,7 +235,8 @@ public sealed class IrDumper
         var value = field.Value != null ? $" = {Expr(field.Value)}" : "";
 
         Attributes(field.Attributes);
-        Line($"field {modifier} {type} @{Qualified(field.Name)}{value}    ; {access} · {WhereFile(field.SourceLocation)}");
+        var pointer = field.Pointer != null ? $" ; pointer: {field.Pointer}" : "";
+        Line($"field {modifier} {type} @{Qualified(field.Name)}{value}    ; {access} · {WhereFile(field.SourceLocation)}{pointer}");
     }
 
     private void Property(TqProperty property)
@@ -281,6 +282,10 @@ public sealed class IrDumper
         Attributes(function.Attributes);
         foreach (var attribute in function.VirtualAttributes.All)
             Line($"; {VirtualAttributes.Name(attribute)} (inferred: {function.VirtualAttributes.ReasonOf(attribute)})");
+        foreach (var parameter in function.Parameters ?? [])
+            if (parameter.Pointer is { IsBox: true } box) Line($"; pointer %{parameter.Name}: {box}");
+        foreach (var (key, site) in function.PointerLocals)
+            if (site.IsBox && key is ValueTuple<string, SourceLocation> local) Line($"; pointer %{local.Item1}: {site}");
 
         if (function.Body == null)
         {
@@ -299,7 +304,8 @@ public sealed class IrDumper
     {
         var lazy = parameter.Lazy ? "lazy " : "";
         var value = parameter.DefaultValue != null ? $" = {Expr(parameter.DefaultValue)}" : "";
-        return $"{lazy}{TypeExpr(parameter.Type)} %{parameter.Name}{value}";
+        var pointer = parameter.Pointer != null ? $" @{(parameter.Pointer.IsBox ? "box" : "ref")}" : "";
+        return $"{lazy}{TypeExpr(parameter.Type)}{pointer} %{parameter.Name}{value}";
     }
 
     // ---- References
