@@ -95,6 +95,19 @@ func byValue(Tally value) {
     destroyed = destroyed * 10 + 8
 }
 
+func passesValue(int amount) {
+    let value = new Tally()
+    value.amount = amount
+    byValue(value)
+}
+
+func copiesValue(int amount) {
+    let value = new Tally()
+    value.amount = amount
+    let copy = value
+    copy.amount = amount
+}
+
 func ofClass(int id) {
     let handle = new Handle()
     handle.id = id
@@ -234,13 +247,18 @@ func ofClass(int id) {
         Test.assert(destroyed, 1)
     }
 
-    Test.newTestUnit("Builtins - destructors - a parameter by value is destroyed by the function, and so is what was passed")
+    Test.newTestUnit("Builtins - destructors - a parameter by value is a copy: only the variable that was passed destroys the value")
     {
         destroyed = 0
-        let value = new Tally()
-        value.amount = 3
-        byValue(value)
+        passesValue(3)
         Test.assert(destroyed, 83)
+    }
+
+    Test.newTestUnit("Builtins - destructors - a variable made from another one is a copy that does not destroy")
+    {
+        destroyed = 0
+        copiesValue(5)
+        Test.assert(destroyed, 5)
     }
 
     Test.newTestUnit("Builtins - destructors - a class variable is destroyed at the end of its function")
@@ -275,9 +293,9 @@ func ofClass(int id) {
     {
         destroyed = 0
 
-        # `result` of makeTally is destroyed when it returns (4), and so is the copy that is not kept (4).
+        # `result` of makeTally is the value of the call, so makeTally does not destroy it: the one that is not kept is destroyed, once.
         makeTally(4)
-        Test.assert(destroyed, 44)
+        Test.assert(destroyed, 4)
     }
 
     Test.newTestUnit("Builtins - destructors - a variable that destroy destroyed is not destroyed again")

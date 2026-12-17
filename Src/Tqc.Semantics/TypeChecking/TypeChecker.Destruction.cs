@@ -11,7 +11,9 @@ namespace Tqc.Semantics;
 /// Where a variable that has a destructor stops being accessible, the destructor is called: at the end of its block, before a `return` or a
 /// `break` that leaves it, and when a new value replaces the one it has. The type checker adds the <see cref="IrDestroy"/> there, once the
 /// function is checked; a variable that `destroy` already destroyed is skipped when the code runs (the backend keeps a flag for those).
-/// A parameter by value is the function's own copy, so it is destroyed too; one that is a reference (`*T`) is not, it belongs to the caller.
+/// Only the variable that has the value destroys it: a copy does not. A parameter is not destroyed by the function (the value is the
+/// caller's), nor is a variable that is made from a place that exists (`let b = a`, `let b = list[i]`, `let b = a.field`), and a variable that
+/// is returned (`return result`) is the value of the call, which the one who receives it has.
 /// </summary>
 internal sealed partial class TypeChecker
 {
@@ -64,20 +66,7 @@ internal sealed partial class TypeChecker
         public void Function(TqFunction function)
         {
             _function = function;
-            var parameters = new List<Owned>();
-            foreach (var parameter in function.Parameters ?? [])
-            {
-                if (parameter.Type == null) continue;
-                var type = TypeFromExpression(parameter.Type);
-                // What is by reference is of whoever passed it.
-                if (type == null || !Destructors.IsByValue(type) || !Destructors.Has(type)) continue;
-
-                var reference = new IrReference(parameter.Type.location, new ParameterReference(parameter));
-                checker.TypeTable.Set(reference, type);
-                parameters.Add(new Owned(parameter, reference));
-            }
-
-            Body(function.Body!, isLoop: false, parameters);
+            Body(function.Body!, isLoop: false);
         }
 
         private readonly HashSet<IrBody> _catches = new(ReferenceEqualityComparer.Instance);
@@ -177,7 +166,10 @@ internal sealed partial class TypeChecker
 
                 case IrReturnStatement returnStatement:
                 {
-                    var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList(), errorExit: true).ToArray();
+                    // A variable that is returned goes to the one who called: it is not destroyed here.
+                    var returned = returnStatement.ReturnValue != null ? LifetimeChecker.VariableKey(returnStatement.ReturnValue) : null;
+                    var alive = _scopes.SelectMany(scope => scope.Variables).Where(owned => returned == null || !owned.Key.Equals(returned)).ToList();
+                    var cleanup = Destroys(alive, errorExit: true).ToArray();
                     return cleanup.Length == 0 ? returnStatement : returnStatement with { Cleanup = cleanup };
                 }
 
@@ -231,8 +223,9 @@ internal sealed partial class TypeChecker
                         _function.DeletedVariables.Add(unassigned);
                     return local;
 
+                // What a variable is made from a place that exists is a copy, which does not destroy: the variable that has the value does.
                 case IrAssign { Target: IrLocal local } assign:
-                    Declare(local);
+                    if (!IsPlace(assign.Source)) Declare(local);
                     return assign;
 
                 case IrAssign assign when LifetimeChecker.VariableKey(assign.Target) is { } key && IsOwned(key):
@@ -249,7 +242,15 @@ internal sealed partial class TypeChecker
             }
         }
 
-        private void Declare(IrLocal local)
+        private static bool IsPlace(IrExpression expression) => expression switch
+    {
+        IrReference { Reference: LocalReference or ParameterReference or FieldReference } => true,
+        IrAccess or IrIndex => true,
+        IrConvert convert => IsPlace(convert.Expression),
+        _ => false,
+    };
+
+    private void Declare(IrLocal local)
         {
             if (checker.TypeTable.Get(local) is not { } type || !Destructors.Has(type)) return;
 
