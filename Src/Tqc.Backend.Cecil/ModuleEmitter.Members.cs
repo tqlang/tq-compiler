@@ -301,7 +301,7 @@ internal sealed partial class ModuleEmitter
             foreach (var parameter in function.Parameters ?? [])
             {
                 if (GenericParameterTypeRef.IsTypeParameter(parameter)) continue;
-                method.Parameters.Add(new ParameterDefinition(parameter.Name, ParameterAttributes.None, MapSignature(parameter.Type)));
+                method.Parameters.Add(new ParameterDefinition(parameter.Name, ParameterAttributes.None, MapParameter(parameter)));
             }
         }
 

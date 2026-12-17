@@ -53,6 +53,7 @@ from Tests import {
     Builtins.testLinkage()
     Builtins.testInferredNew()
     Builtins.testIs()
+    Builtins.testRefParameters()
     Builtins.testGlobalAcrossFiles()
     Builtins.testGlobalAcrossFilesAfter()
     Builtins.testFailables()

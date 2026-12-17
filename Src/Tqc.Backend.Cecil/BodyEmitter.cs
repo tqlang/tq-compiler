@@ -388,8 +388,16 @@ internal sealed partial class BodyEmitter
         _                                => reference.ToString() ?? reference.GetType().Name,
     };
 
-    private TypeReference? TypeOfNode(IrExpression expression) =>
-        _types.Get(expression) is { } type ? _owner.MapType(type, expression.Location) : null;
+    private TypeReference? TypeOfNode(IrExpression expression)
+    {
+        // A parameter that the inference left as a `ref` is a managed pointer, whatever the type of Tq says.
+        if (expression is IrReference { Reference: ParameterReference { Parameter.Pointer: { IsBox: false } } parameter }
+            && !GenericParameterTypeRef.IsTypeParameter(parameter.Parameter)
+            && ParameterOf(parameter.Parameter).ParameterType is ByReferenceType byReference)
+            return byReference;
+
+        return _types.Get(expression) is { } type ? _owner.MapType(type, expression.Location) : null;
+    }
 
     /// <summary>`destroy value`: the `Dispose` of the value, which is its destructor (a value is disposed in place, not a copy of it).</summary>
     private void EmitDelete(IrDelete @delete)
@@ -3068,6 +3076,13 @@ internal sealed partial class BodyEmitter
                 continue;
             }
 
+            // A `ref S` of a struct of Tq: the address of where the struct is. A reference to it (`S.Ref`) gives it through `Value`.
+            if (type is ByReferenceType { ElementType: var pointee } && _owner.Backend.RefGetters.ContainsKey(ModuleEmitter.RefKey(pointee)))
+            {
+                EmitStructAddress(argument, pointee);
+                continue;
+            }
+
             // `&x` already is the address that a `ref` or `out` parameter takes; anything else is addressed (or copied first).
             if (type is ByReferenceType && argument is IrAddressOf) EmitValue(argument, null);
             // A value that already is a reference (`let reference = refFromPtr(...)`) is passed as it is, not as the address of its variable.
@@ -3077,6 +3092,32 @@ internal sealed partial class BodyEmitter
         }
 
         return types;
+    }
+
+    /// <summary>The address of a struct of Tq (a `ref S`), from a `*S`, `&x`, a parameter that is a `ref` or a value (put in a temporary first).</summary>
+    private void EmitStructAddress(IrExpression argument, TypeReference pointee)
+    {
+        if (argument is IrReference { Reference: ParameterReference parameter } && !GenericParameterTypeRef.IsTypeParameter(parameter.Parameter)
+            && ParameterOf(parameter.Parameter).ParameterType is ByReferenceType)
+        {
+            _il.Emit(OpCodes.Ldarg, ParameterOf(parameter.Parameter));
+            return;
+        }
+
+        var actual = Emit(argument, null);
+        if (actual is ByReferenceType) return;
+
+        if (IsRefInterface(actual))
+        {
+            _il.Emit(OpCodes.Callvirt, _owner.MemberOf(_owner.Backend.RefGetters[ModuleEmitter.RefKey(pointee)],
+                _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(pointee)], pointee)));
+            return;
+        }
+
+        // A struct by value: a temporary has it for the call.
+        var temp = NewTemp(actual ?? pointee);
+        _il.Emit(OpCodes.Stloc, temp);
+        _il.Emit(OpCodes.Ldloca, temp);
     }
 
     /// <summary>A type of the signature of a generic method, with the generic parameters replaced by the type arguments.</summary>

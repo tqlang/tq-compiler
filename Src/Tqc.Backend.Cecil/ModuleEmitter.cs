@@ -180,6 +180,21 @@ internal sealed partial class ModuleEmitter
     /// The type of a parameter or of what a function returns. `[N]T` of unmanaged elements is a value that is passed whole: an `[InlineArray(N)]` struct
     /// (the callee has a copy of its own); any other type is as `MapExpression` gives.
     /// </summary>
+    /// <summary>
+    /// The type of a parameter. A `*S` that the inference left as a `Ref` is a managed pointer (`ref S`): the callee reaches the struct where it is,
+    /// with no object to have it. The other ones are as `MapSignature` gives.
+    /// </summary>
+    internal TypeReference MapParameter(TqParameter parameter)
+    {
+        if (parameter.Pointer is { IsBox: false }
+            && TypeExpressions.Raw(parameter.Type) is StructTypeReference { Struct: GenericInstance { Arguments: [var only] } instance }
+            && ReferenceEquals(instance.Definition, CompilerStd.Types.Ref)
+            && MapExpression(only) is { IsValueType: true } value)
+            return new ByReferenceType(value);
+
+        return MapSignature(parameter.Type);
+    }
+
     internal TypeReference MapSignature(IrExpression expression)
     {
         if (TypeExpressions.Raw(expression) is ArrayTypeRef { Length: > 0 and var length } array)

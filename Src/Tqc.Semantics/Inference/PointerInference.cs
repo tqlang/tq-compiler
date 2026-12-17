@@ -26,6 +26,13 @@ internal static class PointerInference
         var fields = new List<TqField>();
         Collect(module, functions, fields);
 
+        // The structs that others extend (and the abstract ones): a call through a pointer to one of them goes to the most derived function,
+        // which needs the object to know what the struct is. A `ref` would lose it.
+        var bases = new HashSet<IStruct>(ReferenceEqualityComparer.Instance);
+        CollectBases(module, bases);
+        bool Polymorphic(ITypeRef pointee) => pointee is StructTypeReference { Struct: var s } && bases.Contains(s);
+        const string polymorphicReason = "the struct is extended: a call through it must reach the most derived function";
+
         foreach (var field in fields)
         {
             if (field.Type == null || !IsStructPointer(TypeChecker.TypeFromExpression(field.Type), out _)) continue;
@@ -38,16 +45,19 @@ internal static class PointerInference
             var overridable = function.CanBeOverridden || function.Owner is { IsInterface: true };
             foreach (var parameter in function.Parameters ?? [])
             {
-                if (parameter.Type == null || !IsStructPointer(TypeChecker.TypeFromExpression(parameter.Type), out _)) continue;
+                if (parameter.Type == null || !IsStructPointer(TypeChecker.TypeFromExpression(parameter.Type), out var parameterPointee)) continue;
                 parameter.Pointer = new PointerSite();
+                if (Polymorphic(parameterPointee)) parameter.Pointer.MarkBox(polymorphicReason);
                 if (overridable) parameter.Pointer.MarkBox("a parameter of a function that can be overridden or is of a protocol");
             }
 
             foreach (var node in IrWalk.Descendants(function.Body!))
             {
                 var declared = node is IrLocal local ? local : node is IrAssign { Target: IrLocal assigned } ? assigned : null;
-                if (declared == null || types.Get(declared) is not { } type || !IsStructPointer(type, out _)) continue;
-                if (LifetimeChecker.VariableKey(declared) is { } key) function.PointerLocals.TryAdd(key, new PointerSite());
+                if (declared == null || types.Get(declared) is not { } type || !IsStructPointer(type, out var localPointee)) continue;
+                if (LifetimeChecker.VariableKey(declared) is not { } key || function.PointerLocals.ContainsKey(key)) continue;
+                var localSite = function.PointerLocals[key] = new PointerSite();
+                if (Polymorphic(localPointee)) localSite.MarkBox(polymorphicReason);
             }
         }
 
@@ -204,6 +214,20 @@ internal static class PointerInference
         if (referred is not StructTypeReference || !Destructors.IsByValue(referred)) return false;
         pointee = referred;
         return true;
+    }
+
+    private static void CollectBases(TqNamespace @namespace, HashSet<IStruct> bases)
+    {
+        void Visit(IMember member)
+        {
+            if (member is not TqStruct structure) return;
+            if (structure.IsAbstract) bases.Add(structure);
+            if (structure.BaseStruct is { } @base) bases.Add(@base);
+            foreach (var inner in structure.Members.Values) Visit(inner);
+        }
+
+        foreach (var member in @namespace.Members.Values) Visit(member);
+        foreach (var child in @namespace.Namespaces.Values) CollectBases(child, bases);
     }
 
     private static void Collect(TqNamespace @namespace, List<TqFunction> functions, List<TqField> fields)
