@@ -1,3 +1,4 @@
+using Tqc.Core;
 using Tqc.IR;
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
@@ -20,7 +21,7 @@ namespace Tqc.Semantics;
 /// </summary>
 internal static class PointerInference
 {
-    public static void Run(TqNamespace module, TypeTable types)
+    public static void Run(TqNamespace module, TypeTable types, Action<string, SourceLocation>? report = null)
     {
         var functions = new List<TqFunction>();
         var fields = new List<TqField>();
@@ -46,7 +47,7 @@ internal static class PointerInference
             foreach (var parameter in function.Parameters ?? [])
             {
                 if (parameter.Type == null || !IsStructPointer(TypeChecker.TypeFromExpression(parameter.Type), out var parameterPointee)) continue;
-                parameter.Pointer = new PointerSite();
+                parameter.Pointer = new PointerSite { IsParameter = true };
                 if (Polymorphic(parameterPointee)) parameter.Pointer.MarkBox(polymorphicReason);
                 if (overridable) parameter.Pointer.MarkBox("a parameter of a function that can be overridden or is of a protocol");
             }
@@ -66,7 +67,31 @@ internal static class PointerInference
         {
             changed = false;
             foreach (var function in functions) changed |= Flows(function, types);
+            foreach (var function in functions) changed |= Propagate(function);
         } while (changed);
+
+        // A struct that is a local of the function lives in its stack: its address cannot be what the function gives or keeps.
+        if (report == null) return;
+        foreach (var function in functions)
+        foreach (var site in function.PointerLocals.Values)
+        {
+            if (site.AddressedVariable is { } name && site.EscapeReason is { } reason)
+                report($"The address of '{name}' outlives the function ('{name}' lives in its stack): {reason}", site.AddressedAt);
+        }
+    }
+
+    /// <summary>What flows into a pointer that escapes escapes too.</summary>
+    private static bool Propagate(TqFunction function)
+    {
+        var changed = false;
+        var sites = function.PointerLocals.Values.Concat((function.Parameters ?? []).Select(parameter => parameter.Pointer).OfType<PointerSite>());
+        foreach (var site in sites)
+        foreach (var destination in site.FlowsInto)
+        {
+            if (destination.KeptReason != null) changed |= site.MarkKept(destination.KeptReason);
+            if (destination.ReturnedReason != null && !destination.IsParameter && !site.IsParameter) changed |= site.MarkReturned(destination.ReturnedReason);
+        }
+        return changed;
     }
 
     private static bool Flows(TqFunction function, TypeTable types)
@@ -106,19 +131,20 @@ internal static class PointerInference
             if (LifetimeChecker.VariableKey(operand) is not { } key) return null;
 
             name = $"local '{local.Local.name}' (its address)";
-            return function.PointerLocals.TryGetValue(key, out var existing) ? existing : function.PointerLocals[key] = new PointerSite();
+            if (function.PointerLocals.TryGetValue(key, out var existing)) return existing;
+            return function.PointerLocals[key] = new PointerSite { AddressedVariable = local.Local.name, AddressedAt = operand.Location };
         }
 
         // The uses of a pointer that a `ref` can have: reaching a field or a function through it, and being the argument of a `ref`
         // parameter or the value of a `ref` variable. Any other use (an item of a list, a `?*T`, a return, a generic argument…) needs the object.
         var safe = new HashSet<IrNode>(ReferenceEqualityComparer.Instance);
 
-        void Flow(IrExpression? source, PointerSite? destination, string destinationName, ITypeRef? sourceType, ITypeRef? destinationType)
+        void Flow(IrExpression? source, PointerSite? destination, string destinationName, ITypeRef? sourceType, ITypeRef? destinationType, bool keeps = false)
         {
             // A conversion wraps the expression: what is kept is the inner one, as the type that the conversion makes.
             if (source is IrConvert conversion)
             {
-                Flow(conversion.Expression, destination, destinationName, types.Get(conversion.Expression), TypeChecker.TypeFromExpression(conversion.toType));
+                Flow(conversion.Expression, destination, destinationName, types.Get(conversion.Expression), TypeChecker.TypeFromExpression(conversion.toType), keeps);
                 return;
             }
 
@@ -136,6 +162,10 @@ internal static class PointerInference
                 && IsStructPointer(sourceType, out var from) && IsStructPointer(destinationType, out var to)
                 && TypeFormatter.Format(from) != TypeFormatter.Format(to))
                 changed |= origin.MarkBox($"converted from '*{TypeFormatter.Format(from)}' to '*{TypeFormatter.Format(to)}'");
+
+            if (destination != null && destination != origin) origin.FlowsInto.Add(destination);
+            if (keeps && destination == null) changed |= origin.MarkReturned("it is returned");
+            else if (keeps) changed |= origin.MarkKept($"it is kept in {destinationName}");
 
             if (destination is { IsBox: true }) changed |= origin.MarkBox($"flows into the box of {destinationName}");
             else if (destination == null) changed |= origin.MarkBox("flows into something that is not a `ref`");
@@ -178,12 +208,12 @@ internal static class PointerInference
                 {
                     safe.Add(assign.Target);
                     var target = SiteOf(assign.Target, out var name);
-                    Flow(assign.Source, target, name, types.Get(assign.Source), types.Get(assign.Target));
+                    Flow(assign.Source, target, name, types.Get(assign.Source), types.Get(assign.Target), assign.Target is IrAccess or IrReference { Reference: FieldReference });
                     break;
                 }
 
                 case IrReturnStatement { ReturnValue: { } value } when function.ReturnType != null:
-                    Flow(value, null, "", types.Get(value), TypeChecker.TypeFromExpression(function.ReturnType));
+                    Flow(value, null, "", types.Get(value), TypeChecker.TypeFromExpression(function.ReturnType), keeps: true);
                     break;
             }
         }

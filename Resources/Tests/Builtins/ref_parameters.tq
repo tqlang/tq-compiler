@@ -3,8 +3,6 @@ from Std import { Test }
 struct RefPoint { @public let i32 x = 0
   @public let i32 y = 0 }
 
-struct RefHolder { @public let *RefPoint kept }
-
 @abstract struct RefShape { @public let i32 id = 0
   @virtual func name() string => "shape" }
 struct RefRound extends RefShape { @override func name() string => "round" }
@@ -12,7 +10,6 @@ struct RefRound extends RefShape { @override func name() string => "round" }
 func refX(*RefPoint p) i32 { return p.x }
 func refSet(*RefPoint p, i32 v) { p.x = v }
 func refForward(*RefPoint p, i32 v) { refSet(p, v + 1) }
-func refStore(*RefPoint p, *RefHolder h) { h.kept = p }
 func refName(*RefShape s) string => s.name()
 
 @public func testRefParameters() {
@@ -29,15 +26,6 @@ func refName(*RefShape s) string => s.name()
         let RefPoint point = new RefPoint()
         refForward(&point, 4)
         Test.assert(point.x, 5)
-    }
-
-    Test.newTestUnit("Builtins - ref parameters - a pointer that is kept in a field is the object")
-    {
-        let RefPoint point = new RefPoint()
-        let RefHolder holder = new RefHolder()
-        refStore(&point, &holder)
-        holder.kept.x = 9
-        Test.assert(point.x, 9)
     }
 
     Test.newTestUnit("Builtins - ref parameters - a call through the base reaches the derived")

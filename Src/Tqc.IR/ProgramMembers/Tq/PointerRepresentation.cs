@@ -32,5 +32,40 @@ public sealed class PointerSite
         return true;
     }
 
+    /// <summary>The sites that what this one has flows into (a local it is assigned to, a parameter it is passed to).</summary>
+    public HashSet<PointerSite> FlowsInto { get; } = [];
+
+    /// <summary>Why the pointer is kept after the function (kept in a field, or flowing into something that is): null if it is not.</summary>
+    public string? KeptReason { get; private set; }
+
+    /// <summary>Why the pointer is what the function gives: null if it is not. A parameter that is returned is given back to whoever passed it, so it is no escape for them.</summary>
+    public string? ReturnedReason { get; private set; }
+
+    /// <summary>The site is a parameter.</summary>
+    public bool IsParameter { get; set; }
+
+    public string? EscapeReason => KeptReason ?? ReturnedReason;
+
+    public bool Escapes => EscapeReason != null;
+
+    public bool MarkKept(string reason)
+    {
+        if (KeptReason != null) return false;
+        KeptReason = reason;
+        return true;
+    }
+
+    public bool MarkReturned(string reason)
+    {
+        if (ReturnedReason != null) return false;
+        ReturnedReason = reason;
+        return true;
+    }
+
+    /// <summary>For the site that is the address of a struct that is a local (`&x`): the name and the place of the first `&x`.</summary>
+    public string? AddressedVariable { get; set; }
+
+    public Tqc.Core.SourceLocation AddressedAt { get; set; }
+
     public override string ToString() => IsBox ? $"box ({Reason})" : "ref";
 }
