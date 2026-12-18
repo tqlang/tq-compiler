@@ -138,10 +138,20 @@ internal sealed partial class TypeChecker
                 return VisitAddressOf(addressOf);
 
             case IrConvert conversion:
+            {
                 CheckValueType(conversion.toType);
                 // `f() as T` says which overload by return is wanted.
-                return (conversion with { Expression = VisitExpecting(conversion.Expression, Expectation.Of(TypeFromExpression(conversion.toType))) },
-                    TypeFromExpression(conversion.toType));
+                var target = TypeFromExpression(conversion.toType);
+                var inner = VisitExpecting(conversion.Expression, Expectation.Of(target));
+
+                // A struct is not a reference: `x as *S` would be a pointer to a new object that has a copy of it, with no owner.
+                if (TypeOf(inner) is StructTypeReference sourceStruct && !CompilerStd.Types.IsRef(sourceStruct, out _)
+                    && Destructors.IsByValue(sourceStruct) && CompilerStd.Types.IsRef(target, out _))
+                    Error($"A struct by value cannot be a pointer ('{TypeFormatter.Format(sourceStruct)}' as '{TypeFormatter.Format(target)}'): "
+                          + "a pointer is the address of a variable that exists, as `&x`", conversion.Location);
+
+                return (conversion with { Expression = inner }, target);
+            }
 
             case IrAccess access:
                 return VisitAccess(access);

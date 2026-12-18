@@ -473,6 +473,7 @@ internal sealed partial class TypeChecker
         {
             var hint = valueType is ComptimeIntegerTypeRef ? "; the literal does not fit or is not an integer type"
                 : valueType is NullTypeRef ? "; only a nullable type ('?T') can be null"
+                : valueType is StructTypeReference && CompilerStd.Types.IsRef(target, out _) ? "; a pointer is the address of a variable that exists, as `&x`"
                 : "; use `as` to convert it";
             Error($"Cannot convert '{TypeFormatter.Format(valueType)}' to '{TypeFormatter.Format(target)}' in {where}{hint}",
                 value.Location);
