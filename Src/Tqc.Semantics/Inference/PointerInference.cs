@@ -138,6 +138,7 @@ internal static class PointerInference
                 changed |= origin.MarkBox($"converted from '*{TypeFormatter.Format(from)}' to '*{TypeFormatter.Format(to)}'");
 
             if (destination is { IsBox: true }) changed |= origin.MarkBox($"flows into the box of {destinationName}");
+            else if (destination == null) changed |= origin.MarkBox("flows into something that is not a `ref`");
         }
 
         foreach (var node in IrWalk.Descendants(function.Body!))

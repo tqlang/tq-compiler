@@ -45,4 +45,27 @@ func refName(*RefShape s) string => s.name()
         let RefRound round = new RefRound()
         Test.assert(refName(&round), "round")
     }
+
+    Test.newTestUnit("Builtins - ref parameters - a local pointer is the struct where it is")
+    {
+        let RefPoint point = new RefPoint()
+        let *RefPoint view = &point
+        refSet(view, 3)
+        view.y = view.x + 1
+        Test.assert(point.x, 3)
+        Test.assert(point.y, 4)
+        Test.assert(refX(view), 3)
+    }
+
+    Test.newTestUnit("Builtins - ref parameters - a local pointer can point to another struct")
+    {
+        let RefPoint a = new RefPoint()
+        let RefPoint b = new RefPoint()
+        let *RefPoint view = &a
+        refSet(view, 1)
+        view = &b
+        refSet(view, 2)
+        Test.assert(a.x, 1)
+        Test.assert(b.x, 2)
+    }
 }

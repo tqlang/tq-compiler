@@ -396,6 +396,11 @@ internal sealed partial class BodyEmitter
             && ParameterOf(parameter.Parameter).ParameterType is ByReferenceType byReference)
             return byReference;
 
+        // The same for a local that is a `ref`.
+        if (expression is IrReference { Reference: LocalReference named } && PointerSiteOf(named.Local) is { IsBox: false } && _types.Get(expression) is { } localType
+            && _owner.ManagedPointerOf(localType) != null)
+            return GetLocal(named.Local).VariableType;
+
         return _types.Get(expression) is { } type ? _owner.MapType(type, expression.Location) : null;
     }
 
@@ -920,6 +925,15 @@ internal sealed partial class BodyEmitter
             type = Core("System.Object");
         }
 
+        // A `*S` that the inference left as a `ref`: the variable is a managed pointer to the struct, where it is.
+        if (PointerSiteOf(local) is { IsBox: false } && _owner.ManagedPointerOf(local.type != null ? TypeExpressions.Raw(local.type) : _types.Get(local)) is { } managed)
+        {
+            var byReference = NewVariable(managed);
+            _locals[local] = byReference;
+            NameVariable(byReference, local.name);
+            return byReference;
+        }
+
         // `[N]T` of unmanaged elements is a block of the stack of the function (`stackalloc`): the variable is a pointer to it.
         // A read-only variable has the value it is given as it is: it has no memory of its own.
         if (!local.IsReadOnly && type is ArrayType { Rank: 1 } storage && IsUnmanaged(storage.ElementType) && ArrayLengthOf(local) is { } blockLength)
@@ -944,12 +958,16 @@ internal sealed partial class BodyEmitter
         _locals[local] = variable;
         NameVariable(variable, local.name);
 
-        _referenced ??= IrScan.VariablesWithReference(_function.Body);
+        _referenced ??= IrScan.VariablesWithReference(_function.Body, _function.PointerLocals);
         if (type.IsValueType && _referenced.Contains(local) && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(type), out var boxType))
             _boxedLocals[local] = NewVariable(_owner.NestedOf(boxType, type));
 
         return variable;
     }
+
+    /// <summary>What the inference says about the `*S` that is this local (or the struct that has its address taken); null if it is not one.</summary>
+    private PointerSite? PointerSiteOf(IrLocal local) =>
+        _function.PointerLocals.GetValueOrDefault((local.name, local.Location));
 
     /// <summary>The variable that holds the `Box` of a local that is a struct of a hierarchy; null for any other.</summary>
     private VariableDefinition? BoxOf(IrLocal local)
@@ -1825,6 +1843,14 @@ internal sealed partial class BodyEmitter
         if (IsSlice(actual, out var viewed) && expected is ArrayType)
         {
             EmitSliceToArray(viewed);
+            return expected;
+        }
+
+        // The struct that a reference has, where a `ref S` is expected.
+        if (expected is ByReferenceType { ElementType: var pointee } && IsRefInterface(actual)
+            && _owner.Backend.RefGetters.TryGetValue(ModuleEmitter.RefKey(pointee), out var valueGetter))
+        {
+            _il.Emit(OpCodes.Callvirt, _owner.MemberOf(valueGetter, actual));
             return expected;
         }
 
@@ -3101,6 +3127,12 @@ internal sealed partial class BodyEmitter
             && ParameterOf(parameter.Parameter).ParameterType is ByReferenceType)
         {
             _il.Emit(OpCodes.Ldarg, ParameterOf(parameter.Parameter));
+            return;
+        }
+
+        if (argument is IrReference { Reference: LocalReference named } && GetLocal(named.Local).VariableType is ByReferenceType)
+        {
+            _il.Emit(OpCodes.Ldloc, GetLocal(named.Local));
             return;
         }
 

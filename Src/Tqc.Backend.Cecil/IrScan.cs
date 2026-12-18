@@ -2,6 +2,7 @@ using System.Reflection;
 using Tqc.Dotnet.ProgramMembers;
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
+using Tqc.IR.ProgramMembers.Tq;
 using Tqc.IR.References;
 
 namespace Tqc.Backend.Cecil;
@@ -13,7 +14,7 @@ internal static class IrScan
     /// The variables whose reference is taken: the ones that need a `Box` (see ModuleEmitter.Hierarchy), because `&x` is the object that has
     /// the variable. A variable that is only used by its value is a local of the method, and its address is `ldloca`.
     /// </summary>
-    public static HashSet<IrLocal> VariablesWithReference(IrNode? body)
+    public static HashSet<IrLocal> VariablesWithReference(IrNode? body, IReadOnlyDictionary<object, PointerSite> pointers)
     {
         var needed = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
         if (body == null) return needed;
@@ -34,6 +35,8 @@ internal static class IrScan
             {
                 // `&x`
                 case IrAddressOf { Operand: IrReference { Reference: LocalReference local } }:
+                    // Unless the inference says that every use of this address is a `ref`: then it is `ldloca`.
+                    if (pointers.TryGetValue((local.Local.name, local.Local.Location), out var site) && !site.IsBox) break;
                     needed.Add(local.Local);
                     break;
 

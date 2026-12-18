@@ -186,14 +186,17 @@ internal sealed partial class ModuleEmitter
     /// </summary>
     internal TypeReference MapParameter(TqParameter parameter)
     {
-        if (parameter.Pointer is { IsBox: false }
-            && TypeExpressions.Raw(parameter.Type) is StructTypeReference { Struct: GenericInstance { Arguments: [var only] } instance }
-            && ReferenceEquals(instance.Definition, CompilerStd.Types.Ref)
-            && MapExpression(only) is { IsValueType: true } value)
-            return new ByReferenceType(value);
-
+        if (parameter.Pointer is { IsBox: false } && ManagedPointerOf(TypeExpressions.Raw(parameter.Type)) is { } pointer) return pointer;
         return MapSignature(parameter.Type);
     }
+
+    /// <summary>`ref S` for `*S` of a struct of Tq; null for any other type.</summary>
+    internal TypeReference? ManagedPointerOf(ITypeRef? type) =>
+        type is StructTypeReference { Struct: GenericInstance { Arguments: [var only] } instance }
+        && ReferenceEquals(instance.Definition, CompilerStd.Types.Ref)
+        && MapExpression(only) is { IsValueType: true } value
+            ? new ByReferenceType(value)
+            : null;
 
     internal TypeReference MapSignature(IrExpression expression)
     {
