@@ -56,4 +56,16 @@ func refName(*RefShape s) string => s.name()
         Test.assert(a.x, 1)
         Test.assert(b.x, 2)
     }
+
+    Test.newTestUnit("Builtins - ref parameters - the reference of a variable is the variable, not a copy of it")
+    {
+        let RefRound round = new RefRound()
+        let *RefShape shape = &round
+        shape.id = 5
+        Test.assert(round.id, 5)
+        round.id = 6
+        Test.assert(shape.id, 6)
+        round = new RefRound()
+        Test.assert(shape.id, 0)
+    }
 }

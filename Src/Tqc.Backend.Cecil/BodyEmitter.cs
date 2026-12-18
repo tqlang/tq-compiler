@@ -976,51 +976,29 @@ internal sealed partial class BodyEmitter
         return _boxedLocals.GetValueOrDefault(local);
     }
 
-    /// <summary>The `Box` of a variable that has no value yet (the struct in it is all zeros), kept in `box`.</summary>
+    /// <summary>The `Box` of a variable: it points to the variable (which is where the struct is), kept in `box`.</summary>
     private void EmitNewBox(VariableDefinition value, VariableDefinition box)
     {
         var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(value.VariableType)];
-        _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && !method.HasParameters), box.VariableType));
+        _il.Emit(OpCodes.Ldloca, value);
+        _il.Emit(OpCodes.Conv_U);
+        _il.Emit(OpCodes.Newobj, _owner.MemberOf(
+            boxType.Methods.FirstOrDefault(method => method.IsConstructor && method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName.Contains("IntPtr"))
+                ?? throw new BackendError($"{boxType.FullName} has no pointing constructor: " + string.Join(", ", boxType.Methods.Select(m => m.Name + "(" + string.Join(",", m.Parameters.Select(q => q.ParameterType.FullName)) + ")"))), box.VariableType));
         _il.Emit(OpCodes.Stloc, box);
     }
 
-    /// <summary>`box.Value`: the address of the struct inside the `Box`.</summary>
-    private void EmitBoxAddress(VariableDefinition value, VariableDefinition box)
-    {
-        _il.Emit(OpCodes.Ldloc, box);
-        var reference = _owner.NestedOf(_owner.Backend.RefInterfaces[ModuleEmitter.RefKey(value.VariableType)], value.VariableType);
-        _il.Emit(OpCodes.Callvirt, _owner.MemberOf(_owner.Backend.RefGetters[ModuleEmitter.RefKey(value.VariableType)], reference));
-    }
-
-    /// <summary>The struct inside the `Box` of a variable: what is assigned is written there, where the references to it see it.</summary>
-    private Target BoxTarget(VariableDefinition value, VariableDefinition box) => new(
-        value.VariableType,
-        1,
-        () => EmitBoxAddress(value, box),
-        () => _il.Emit(OpCodes.Stobj, value.VariableType),
-        () =>
-        {
-            EmitBoxAddress(value, box);
-            _il.Emit(OpCodes.Ldobj, value.VariableType);
-        }
-    );
-
-    /// <summary>A declaration with a value: the value is what the new `Box` is made of.</summary>
+    /// <summary>A declaration with a value: it is stored in the variable, and then the `Box` points to it.</summary>
     private Target NewBoxTarget(VariableDefinition value, VariableDefinition box) => new(
         value.VariableType,
         0,
         () => { },
         () =>
         {
-            var boxType = _owner.Backend.RefBoxes[ModuleEmitter.RefKey(value.VariableType)];
-            _il.Emit(OpCodes.Newobj, _owner.MemberOf(boxType.Methods.First(method => method.IsConstructor && method.HasParameters), box.VariableType));
-            _il.Emit(OpCodes.Stloc, box);
+            _il.Emit(OpCodes.Stloc, value);
+            EmitNewBox(value, box);
         },
-        () =>
-        {
-            EmitBoxAddress(value, box);
-            _il.Emit(OpCodes.Ldobj, value.VariableType);
-        }
+        () => _il.Emit(OpCodes.Ldloc, value)
     );
 
     /// <summary>`const x = 1`: the type is the one of the value.</summary>
@@ -1854,13 +1832,6 @@ internal sealed partial class BodyEmitter
             return expected;
         }
 
-        // A struct of a hierarchy where `*S` is expected: a reference to a new object that has a copy of it.
-        if (IsRefInterface(expected) && actual.IsValueType && _owner.Backend.RefBoxes.TryGetValue(ModuleEmitter.RefKey(actual), out var box))
-        {
-            _il.Emit(OpCodes.Newobj, _owner.MemberOf(box.Methods.First(method => method.IsConstructor && method.HasParameters), _owner.NestedOf(box, actual)));
-            return expected;
-        }
-
         // `*D` as `*B` needs nothing (the class of D extends the one of B); `x as *D` is a cast.
         if (IsRefInterface(expected) && IsRefInterface(actual))
         {
@@ -2447,13 +2418,6 @@ internal sealed partial class BodyEmitter
                 var variable = GetLocal(local.Local);
                 if (_stackLocals.TryGetValue(local.Local, out var block)) return EmitBlockSlice(block);
 
-                if (BoxOf(local.Local) is { } box)
-                {
-                    EmitBoxAddress(variable, box);
-                    _il.Emit(OpCodes.Ldobj, variable.VariableType);
-                    return variable.VariableType;
-                }
-
                 _il.Emit(OpCodes.Ldloc, variable);
                 return variable.VariableType;
             }
@@ -2784,9 +2748,8 @@ internal sealed partial class BodyEmitter
         switch (expression)
         {
             case IrReference { Reference: LocalReference local }:
-                if (BoxOf(local.Local) is { } box) EmitBoxAddress(GetLocal(local.Local), box);
                 // A local that is a reference (`*S` of a struct that is not in a hierarchy: a managed pointer) already is the address.
-                else _il.Emit(GetLocal(local.Local).VariableType is ByReferenceType ? OpCodes.Ldloc : OpCodes.Ldloca, GetLocal(local.Local));
+                _il.Emit(GetLocal(local.Local).VariableType is ByReferenceType ? OpCodes.Ldloc : OpCodes.Ldloca, GetLocal(local.Local));
                 return;
 
             case IrReference { Reference: ParameterReference parameter }:
@@ -4573,7 +4536,7 @@ internal sealed partial class BodyEmitter
                 return BoxOf(local) is { } declaredBox ? NewBoxTarget(GetLocal(local), declaredBox) : LocalTarget(GetLocal(local));
 
             case IrReference { Reference: LocalReference local }:
-                return BoxOf(local.Local) is { } box ? BoxTarget(GetLocal(local.Local), box) : LocalTarget(GetLocal(local.Local));
+                return LocalTarget(GetLocal(local.Local));
 
             case IrReference { Reference: ParameterReference parameter }:
             {

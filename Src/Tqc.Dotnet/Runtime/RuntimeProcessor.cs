@@ -502,6 +502,22 @@ public static class RuntimeProcessor
             il.Emit(OpCodes.Ret);
             box.Methods.Add(withValue);
 
+            // `__pointer`: where the struct is, if the `Box` does not have it (it is a variable of the stack); see ModuleEmitter.Hierarchy.
+            var pointerField = new FieldDefinition("__pointer", FieldAttributes.Public, _module.TypeSystem.IntPtr);
+            box.Fields.Add(pointerField);
+            FieldReference pointerOn = boxSelf is GenericInstanceType pointerGeneric ? new FieldReference(pointerField.Name, pointerField.FieldType, pointerGeneric) : pointerField;
+
+            var pointing = new MethodDefinition(".ctor", constructorAttributes, voidType);
+            pointing.Parameters.Add(new ParameterDefinition("address", ParameterAttributes.None, _module.TypeSystem.IntPtr));
+            il = pointing.Body.GetILProcessor();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Call, On(referenceConstructor, referenceSelf));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Stfld, pointerOn);
+            il.Emit(OpCodes.Ret);
+            box.Methods.Add(pointing);
+
             var empty = new MethodDefinition(".ctor", constructorAttributes, voidType);
             il = empty.Body.GetILProcessor();
             il.Emit(OpCodes.Ldarg_0);
@@ -513,6 +529,14 @@ public static class RuntimeProcessor
                 MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
                 byReference);
             il = access.Body.GetILProcessor();
+            var owns = il.Create(OpCodes.Nop);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, pointerOn);
+            il.Emit(OpCodes.Brfalse, owns);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, pointerOn);
+            il.Emit(OpCodes.Ret);
+            il.Append(owns);
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Ldflda, fieldOn);
             il.Emit(OpCodes.Ret);

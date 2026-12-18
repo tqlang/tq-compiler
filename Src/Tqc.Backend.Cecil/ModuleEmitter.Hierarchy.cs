@@ -15,13 +15,14 @@ namespace Tqc.Backend.Cecil;
 /// - `*S` of a struct of the hierarchy is a reference to an object of the class `S.Ref`, nested in the struct. The classes
 ///   extend one another the way the structs do (`D.Ref` extends `B.Ref`), so a reference to the derived struct is a
 ///   reference to the base one, and `x as *D` is a cast of .NET. A reference is a real reference: it can be a field, be
-///   returned, be kept. What it refers to is a struct, kept by `S.Box`, the concrete class that has it.
+///   returned, be kept. What it refers to is a struct, and `S.Box`, the concrete class, is how the object is: it has the struct
+///   (`allocator.create(S)`, an object that owns it) or only points to it (the `Box` of a variable, which is the variable, in the stack
+///   of its function: the compiler does not let the address outlive it).
 /// - Each `X.Ref` has the property `ref X Value` (abstract: the `Box` of the struct has it), which is how the fields are read
 ///   and written with no copy. The `Value` of the class above is overridden by the property `@base_N`, N being the depth of
 ///   that struct (the root is 0), which gives the `__base` of this one. And each `X.Ref` has a
 ///   method for each function of X, which calls it on the value; the `@override` of a struct is the override of the
 ///   method of the class, so a call through a reference reaches the most derived function.
-/// - A struct by value where `*S` is expected is put in a new `Box` (a copy).
 /// </summary>
 internal sealed partial class ModuleEmitter
 {
@@ -277,8 +278,11 @@ internal sealed partial class ModuleEmitter
             }
 
             // The `Box`: the struct, and the access to it.
+            // The struct is in `__value` if the `Box` owns it; otherwise `__pointer` is where it is (a variable of the stack).
             var value = new FieldDefinition("__value", FieldAttributes.Public, SelfOf(type));
             box.Fields.Add(value);
+            var pointer = new FieldDefinition("__pointer", FieldAttributes.Public, Core("System.IntPtr"));
+            box.Fields.Add(pointer);
 
             var constructor = new MethodDefinition(".ctor",
                 MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName,
@@ -301,10 +305,31 @@ internal sealed partial class ModuleEmitter
             body.Emit(OpCodes.Ret);
             box.Methods.Add(empty);
 
+            // The one of a variable: it does not have the struct, it points to it.
+            var pointing = new MethodDefinition(".ctor", constructor.Attributes, Core("System.Void"));
+            pointing.Parameters.Add(new ParameterDefinition("address", ParameterAttributes.None, Core("System.IntPtr")));
+            body = pointing.Body.GetILProcessor();
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Call, MemberOf(reference.Methods.First(candidate => candidate.IsConstructor && !candidate.HasParameters), referenceSelf));
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Ldarg_1);
+            body.Emit(OpCodes.Stfld, FieldOn(pointer, boxSelf));
+            body.Emit(OpCodes.Ret);
+            box.Methods.Add(pointing);
+
+            // `Value`: the struct that it points to, or the one it has.
             var access = new MethodDefinition(valueName,
                 MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig
                 | MethodAttributes.SpecialName, byReference);
             body = access.Body.GetILProcessor();
+            var owns = body.Create(OpCodes.Nop);
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Ldfld, FieldOn(pointer, boxSelf));
+            body.Emit(OpCodes.Brfalse, owns);
+            body.Emit(OpCodes.Ldarg_0);
+            body.Emit(OpCodes.Ldfld, FieldOn(pointer, boxSelf));
+            body.Emit(OpCodes.Ret);
+            body.Append(owns);
             body.Emit(OpCodes.Ldarg_0);
             body.Emit(OpCodes.Ldflda, FieldOn(value, boxSelf));
             body.Emit(OpCodes.Ret);
