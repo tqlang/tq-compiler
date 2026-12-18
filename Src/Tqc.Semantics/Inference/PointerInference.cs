@@ -81,7 +81,7 @@ internal static class PointerInference
     }
 
     /// <summary>What flows into a pointer that escapes escapes too.</summary>
-    private enum FlowKind { Plain, Return, Keep }
+    private enum FlowKind { Plain, Return, Keep, Local }
 
     private static bool Propagate(TqFunction function)
     {
@@ -141,6 +141,7 @@ internal static class PointerInference
         // The uses of a pointer that a `ref` can have: reaching a field or a function through it, and being the argument of a `ref`
         // parameter or the value of a `ref` variable. Any other use (an item of a list, a `?*T`, a return, a generic argument…) needs the object.
         var safe = new HashSet<IrNode>(ReferenceEqualityComparer.Instance);
+        var followed = new HashSet<IrNode>(ReferenceEqualityComparer.Instance);
 
         void Flow(IrExpression? source, PointerSite? destination, string destinationName, ITypeRef? sourceType, ITypeRef? destinationType, FlowKind kind = FlowKind.Plain)
         {
@@ -155,6 +156,7 @@ internal static class PointerInference
             var addressed = site == null ? AddressedLocal(source, out name) : null;
             var origin = site ?? addressed;
             if (origin == null) return;
+            followed.Add(source!);
 
             var sameKind = destination != null && sourceType != null && destinationType != null
                            && IsStructPointer(sourceType, out var sp) && IsStructPointer(destinationType, out var dp)
@@ -168,7 +170,7 @@ internal static class PointerInference
 
             if (destination != null && destination != origin) origin.FlowsInto.Add(destination);
             if (kind == FlowKind.Return) changed |= origin.MarkReturned("it is returned");
-            else if (kind == FlowKind.Keep)
+            else if (kind == FlowKind.Keep || (destination == null && kind == FlowKind.Plain))
                 changed |= origin.MarkKept(destination == null ? "it is given to something where the compiler cannot follow it" : $"it is kept in {destinationName}");
 
             if (destination is { IsBox: true }) changed |= origin.MarkBox($"flows into the box of {destinationName}");
@@ -201,8 +203,11 @@ internal static class PointerInference
                         foreach (var argument in arguments)
                         {
                             if (types.Get(argument) is not { } type || !IsStructPointer(type, out _)) continue;
+                            followed.Add(argument);
                             var site = SiteOf(argument, out _) ?? AddressedLocal(argument, out _);
-                            if (site != null) changed |= site.MarkBox($"passed to '{dotnet.Name}', a function of .NET that takes `Ref(T)`");
+                            if (site == null) continue;
+                            changed |= site.MarkBox($"passed to '{dotnet.Name}', a function of .NET that takes `Ref(T)`");
+                            changed |= site.MarkKept($"it is passed to '{dotnet.Name}', a function of .NET that may keep it");
                         }
                     }
                     break;
@@ -212,7 +217,7 @@ internal static class PointerInference
                 {
                     safe.Add(assign.Target);
                     var target = SiteOf(assign.Target, out var name);
-                    Flow(assign.Source, target, name, types.Get(assign.Source), types.Get(assign.Target), assign.Target is not (IrAccess or IrReference { Reference: FieldReference }) ? FlowKind.Plain : FlowKind.Keep);
+                    Flow(assign.Source, target, name, types.Get(assign.Source), types.Get(assign.Target), assign.Target is IrLocal or IrReference { Reference: LocalReference or ParameterReference } ? FlowKind.Local : FlowKind.Keep);
                     break;
                 }
 
@@ -220,6 +225,14 @@ internal static class PointerInference
                     Flow(value, null, "", types.Get(value), TypeChecker.TypeFromExpression(function.ReturnType), FlowKind.Return);
                     break;
             }
+        }
+
+        // The address of a struct that is a local, where the compiler does not follow it (an item of an array literal, a generic argument…).
+        foreach (var node in IrWalk.Descendants(function.Body!))
+        {
+            if (node is not IrAddressOf || followed.Contains(node) || safe.Contains(node)) continue;
+            if (AddressedLocal((IrExpression)node, out _) is { } lost)
+                changed |= lost.MarkKept("its address is used where the compiler cannot follow it");
         }
 
         // Everything else that uses a pointer as a value.

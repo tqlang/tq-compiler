@@ -1,5 +1,6 @@
 from Std import { Test }
 from Std.Collections import
+from Std.Memory import { Allocator, GcAllocator }
 
 @public @abstract struct MyStruct {}
 @public struct MyChild extends MyStruct {
@@ -12,8 +13,11 @@ from Std.Collections import
 		let DynamicArray(*MyStruct) myStructList = new DynamicArray(*MyStruct)()
 		Test.assert(myStructList.len, 0)
 
-		let c = new MyChild()
-		myStructList.append(&c)
+		let gc = new GcAllocator()
+		let *Allocator allocator = &gc
+		let *MyChild c = allocator.create(MyChild)
+		c.x = 7
+		myStructList.append(c)
 		Test.assert(myStructList.len, 1)
 		Test.assert((myStructList[0] as *MyChild).x, 7)
 	}
