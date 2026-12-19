@@ -68,4 +68,15 @@ func refName(*RefShape s) string => s.name()
         round = new RefRound()
         Test.assert(shape.id, 0)
     }
+
+    Test.newTestUnit("Builtins - ref parameters - the address of an item of an array is the item")
+    {
+        let [3]RefPoint points = [new RefPoint(), new RefPoint(), new RefPoint()]
+        let *RefPoint second = &points[1]
+        second.x = 4
+        refSet(&points[2], 9)
+        Test.assert(points[1].x, 4)
+        Test.assert(points[2].x, 9)
+        Test.assert(refX(&points[0]), 0)
+    }
 }

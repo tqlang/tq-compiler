@@ -2308,6 +2308,14 @@ internal sealed partial class BodyEmitter
             return new ByReferenceType(variableType);
         }
 
+        // `&array[i]`: where the array has the item, a managed pointer (a `Box` cannot point to it: the array can be moved).
+        if (addressOf.Operand is IrIndex { Indices.Length: 1 } && _types.Get(addressOf.Operand) is StructTypeReference
+            && TypeOfNode(addressOf.Operand) is { } itemType and not (ArrayType or ByReferenceType))
+        {
+            EmitAddress(addressOf.Operand);
+            return new ByReferenceType(itemType);
+        }
+
         var actual = Emit(addressOf.Operand, null);
 
         // The array of a block of the stack already is a slice.

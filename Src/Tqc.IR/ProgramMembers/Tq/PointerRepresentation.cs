@@ -65,6 +65,9 @@ public sealed class PointerSite
     /// <summary>For the site that is the address of a struct that is a local (`&x`): the name and the place of the first `&x`.</summary>
     public string? AddressedVariable { get; set; }
 
+    /// <summary>The site is the address of an item of an array (`&array[i]`): it is where the array has it, so it can only be a `ref`.</summary>
+    public bool AddressedItem { get; set; }
+
     public Tqc.Core.SourceLocation AddressedAt { get; set; }
 
     public override string ToString() => IsBox ? $"box ({Reason})" : "ref";

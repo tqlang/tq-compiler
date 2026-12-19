@@ -75,7 +75,12 @@ internal static class PointerInference
         foreach (var function in functions)
         foreach (var site in function.PointerLocals.Values)
         {
-            if (site.AddressedVariable is { } name && site.EscapeReason is { } reason)
+            if (site.AddressedItem)
+            {
+                if ((site.EscapeReason ?? (site.IsBox ? site.Reason : null)) is { } why)
+                    report($"The address of an item of an array can only be a `ref`: it is not kept as an object ({why})", site.AddressedAt);
+            }
+            else if (site.AddressedVariable is { } name && site.EscapeReason is { } reason)
                 report($"The address of '{name}' outlives the function ('{name}' lives in its stack): {reason}", site.AddressedAt);
         }
     }
@@ -129,6 +134,15 @@ internal static class PointerInference
         PointerSite? AddressedLocal(IrExpression? expression, out string name)
         {
             name = "";
+            if (expression is IrAddressOf { Operand: IrIndex } item)
+            {
+                if (types.Get(item) is not { } itemType || !IsStructPointer(itemType, out _)) return null;
+                name = "an item of an array (its address)";
+                var itemKey = ("[item]", item.Location);
+                if (function.PointerLocals.TryGetValue(itemKey, out var known)) return known;
+                return function.PointerLocals[itemKey] = new PointerSite { AddressedVariable = "an item of an array", AddressedItem = true, AddressedAt = item.Location };
+            }
+
             if (expression is not IrAddressOf { Operand: IrReference { Reference: LocalReference local } operand } address) return null;
             if (types.Get(address) is not { } addressType || !IsStructPointer(addressType, out _)) return null;
             if (LifetimeChecker.VariableKey(operand) is not { } key) return null;

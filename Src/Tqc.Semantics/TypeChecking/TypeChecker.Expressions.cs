@@ -567,6 +567,10 @@ internal sealed partial class TypeChecker
                     || operand is IrReference { Reference: FieldReference { Field: var global } } && _globals.Contains(global)):
                 return (visited, CompilerStd.Types.RefOf(structType));
 
+            // An item of an array of structs by value: where the array has it.
+            case StructTypeReference { Struct: var referred } structItem when !StructSemantics.IsHandle(referred) && operand is IrIndex { Indices.Length: 1 }:
+                return (visited, CompilerStd.Types.RefOf(structItem));
+
             case StructTypeReference { Struct: var referred } when StructSemantics.IsHandle(referred):
                 Error($"'{TypeFormatter.Format(TypeOf(operand)!)}' already is a reference: '&' takes an array, or a variable of a struct by value", addressOf.Location);
                 return (visited, null);
