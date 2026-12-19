@@ -1,0 +1,43 @@
+from Std import { Test }
+
+func undefinedBothBranches(bool c) i32 {
+    let i32 x = ∅
+    if (c) x = 3
+    else x = 4
+    return x
+}
+
+func undefinedOneBranch(bool c) i32 {
+    let i32 x = ∅
+    if (c) x = 3
+    return 1
+}
+
+func undefinedInLoop() i32 {
+    let i32 total = 0
+    let [3]i32 items = [0, 1, 2]
+    for i in items {
+        let i32 v = ∅
+        v = i
+        total = total + v
+    }
+    return total
+}
+
+@public func testUndefined() {
+    Test.newTestUnit("Builtins - undefined - assigned in every branch")
+    {
+        Test.assert(undefinedBothBranches(true), 3)
+        Test.assert(undefinedBothBranches(false), 4)
+    }
+
+    Test.newTestUnit("Builtins - undefined - assigned where it is needed")
+    {
+        Test.assert(undefinedOneBranch(true), 1)
+    }
+
+    Test.newTestUnit("Builtins - undefined - declared again in a loop")
+    {
+        Test.assert(undefinedInLoop(), 3)
+    }
+}

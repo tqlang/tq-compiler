@@ -29,6 +29,15 @@ internal sealed partial class TypeChecker
             Action = new IrDestroy(variable.Location, variable);
         }
 
+        /// <summary>The check that a variable declared with `∅` got a value.</summary>
+        public Owned(object key, IrExpression variable, bool requireValue)
+        {
+            Key = (key, "require");
+            Variable = variable;
+            Action = new IrDestroy(variable.Location, variable) { RequireValue = true };
+            OnlyOnSuccess = requireValue;
+        }
+
         public Owned(IrDefer defer)
         {
             Key = defer;
@@ -48,6 +57,9 @@ internal sealed partial class TypeChecker
 
         /// <summary>An `errdefer`: it does not run where the block is left in any way that is not an error.</summary>
         public bool OnlyOnError { get; }
+
+        /// <summary>It does not run where the function returns an error: a variable that has no value then is no mistake.</summary>
+        public bool OnlyOnSuccess { get; }
     }
 
     private sealed class DestructionScope(bool isLoop, bool isCatch = false)
@@ -85,7 +97,7 @@ internal sealed partial class TypeChecker
             // `try` returns the error from the function: what is alive there is destroyed on the way out, as in a `return`.
             if (node is IrUnary { Operator: UnaryOperator.Try } tried)
             {
-                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList(), errorExit: true).ToArray();
+                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).Where(owned => !owned.OnlyOnSuccess).ToList(), errorExit: true).ToArray();
                 tried.Cleanup = cleanup.Length == 0 ? null : cleanup;
             }
 
@@ -168,7 +180,7 @@ internal sealed partial class TypeChecker
                 {
                     // A variable that is returned goes to the one who called: it is not destroyed here.
                     var returned = returnStatement.ReturnValue != null ? LifetimeChecker.VariableKey(returnStatement.ReturnValue) : null;
-                    var alive = _scopes.SelectMany(scope => scope.Variables).Where(owned => returned == null || !owned.Key.Equals(returned)).ToList();
+                    var alive = _scopes.SelectMany(scope => scope.Variables).Where(owned => (returned == null || !owned.Key.Equals(returned)) && !(returnStatement.Throws && owned.OnlyOnSuccess)).ToList();
                     var cleanup = Destroys(alive, errorExit: true).ToArray();
                     return cleanup.Length == 0 ? returnStatement : returnStatement with { Cleanup = cleanup };
                 }
@@ -217,6 +229,7 @@ internal sealed partial class TypeChecker
 
                 case IrLocal local:
                     Declare(local);
+                    Undefined(local);
 
                     // It has no value yet, so it is only destroyed if one was assigned: the backend keeps a flag, as for `destroy`.
                     if (LifetimeChecker.VariableKey(local) is { } unassigned && IsOwned(unassigned))
@@ -257,6 +270,16 @@ internal sealed partial class TypeChecker
             var reference = new IrReference(local.Location, new LocalReference(local));
             checker.TypeTable.Set(reference, type);
             _scopes[^1].Variables.Add(new Owned(LifetimeChecker.VariableKey(local)!, reference));
+        }
+
+        /// <summary>A variable declared with `∅` that has no value at some way out of the function is checked where it goes out of scope.</summary>
+        private void Undefined(IrLocal local)
+        {
+            if (!local.IsUndefined || LifetimeChecker.VariableKey(local) is not { } key || !_function.UndefinedAtExit.Contains(key)) return;
+
+            var reference = new IrReference(local.Location, new LocalReference(local));
+            if (checker.TypeTable.Get(local) is { } type) checker.TypeTable.Set(reference, type);
+            _scopes[^1].Variables.Add(new Owned(key, reference, requireValue: true));
         }
 
         private bool IsOwned(object key) => _scopes.Any(scope => scope.Variables.Any(owned => owned.Key.Equals(key)));

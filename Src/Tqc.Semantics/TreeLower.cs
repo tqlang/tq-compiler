@@ -847,6 +847,11 @@ public static class TreeLower
             {
                 var location = assignment.GetLoc(ctx.SrcFile);
                 var target = LowerExpression(ctx, assignment.Left);
+
+                // `let T x = ∅`: the declaration, with no value.
+                if (assignment.Right is IdentifierExpressionNode { Value: "∅" } && assignment.Op.Kind == TokenKind.Equals && target is IrLocal undefined)
+                    return undefined with { IsUndefined = true };
+
                 var source = LowerExpression(ctx, assignment.Right);
 
                 // `a += b` is `a = a + b`; the target is evaluated twice.

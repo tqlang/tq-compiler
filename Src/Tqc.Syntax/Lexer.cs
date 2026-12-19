@@ -246,6 +246,9 @@ internal class Lexer(string Source, string Path)
 
         }
 
+        // `∅` (the empty set) is `undefined`: a value that is not there yet. It is the name of one, so it goes where a name does.
+        if (c.Value == 0x2205) return GetTokenValue(TokenKind.Identifier);
+
         // Build identifier token
         if (c.IsIdentifierStart())
         {

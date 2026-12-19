@@ -33,7 +33,7 @@ func firstAbove(i32 limit) i32 {
 
 # Every path assigns `kind` before it is used.
 func assignedLater(i32 v) i32 {
-    let i32 kind
+    let i32 kind = ∅
     if v > 0 { kind = 1 }
     elif v < 0 { kind = 2 }
     else { kind = 3 }
@@ -61,7 +61,7 @@ func assignedLater(i32 v) i32 {
     {
         Test.assert(assignedLater(5) * 100 + assignedLater(-5) * 10 + assignedLater(0), 123)
 
-        let int parsed
+        let int parsed = ∅
         Test.assert(Int32.TryParse("42", &parsed), true)
         Test.assert(parsed, 42)
     }

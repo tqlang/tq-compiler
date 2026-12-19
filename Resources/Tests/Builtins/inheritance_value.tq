@@ -50,7 +50,7 @@ func kindOfRef(*Car car) string => "car"
         car.plate = "new"
         Test.assert(reference.plate, "new")
 
-        let Car later
+        let Car later = ∅
         later = new Car()
         renameRef(&later, "later")
         Test.assert(later.plate, "later")

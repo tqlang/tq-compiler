@@ -102,9 +102,76 @@ internal sealed partial class BodyEmitter
 
     private void SetAlive(IrNode? variable, bool alive)
     {
+        SetInitialized(variable, alive);
         if (AliveFlag(variable) is not { } flag) return;
         _il.Emit(alive ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Stloc, flag);
+    }
+
+    /// <summary>
+    /// The variables declared with `∅` that may have no value at a way out of the function (`TqFunction.UndefinedAtExit`) have a bit in a
+    /// mask: set when they are assigned, read where they go out of scope (`IrDestroy.RequireValue`). A mask is a `ulong`: 64 variables.
+    /// </summary>
+    private readonly Dictionary<object, (VariableDefinition Mask, int Bit)> _initializedBits = [];
+    private readonly List<VariableDefinition> _initializedMasks = [];
+
+    private void DeclareInitializedBit(IrLocal local)
+    {
+        if (!local.IsUndefined || IrVariables.KeyOf(local) is not { } key || !_function.UndefinedAtExit.Contains(key)) return;
+
+        if (!_initializedBits.TryGetValue(key, out var slot))
+        {
+            var index = _initializedBits.Count;
+            if (index / 64 >= _initializedMasks.Count)
+            {
+                var mask = NewVariable(Core("System.UInt64"));
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Stloc, mask);
+                _initializedMasks.Add(mask);
+            }
+
+            slot = (_initializedMasks[index / 64], index % 64);
+            _initializedBits[key] = slot;
+        }
+
+        // Declared again (in a loop): no value yet.
+        SetInitialized(local, false);
+    }
+
+    private void SetInitialized(IrNode? variable, bool initialized)
+    {
+        if (variable == null || IrVariables.KeyOf(variable) is not { } key || !_initializedBits.TryGetValue(key, out var slot)) return;
+
+        _il.Emit(OpCodes.Ldloc, slot.Mask);
+        if (initialized)
+        {
+            _il.Emit(OpCodes.Ldc_I8, 1L << slot.Bit);
+            _il.Emit(OpCodes.Or);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldc_I8, ~(1L << slot.Bit));
+            _il.Emit(OpCodes.And);
+        }
+
+        _il.Emit(OpCodes.Stloc, slot.Mask);
+    }
+
+    /// <summary>Where a variable declared with `∅` goes out of scope: if its bit is not set, it never got a value.</summary>
+    private void EmitRequireValue(IrDestroy destroy)
+    {
+        if (IrVariables.KeyOf(destroy.Variable) is not { } key || !_initializedBits.TryGetValue(key, out var slot)) return;
+
+        var name = destroy.Variable is IrReference { Reference: LocalReference named } ? named.Local.name : "a variable";
+        var ok = _il.Create(OpCodes.Nop);
+        _il.Emit(OpCodes.Ldloc, slot.Mask);
+        _il.Emit(OpCodes.Ldc_I8, 1L << slot.Bit);
+        _il.Emit(OpCodes.And);
+        _il.Emit(OpCodes.Brtrue, ok);
+        _il.Emit(OpCodes.Ldstr, $"'{name}' was declared with ∅ and has no value where it goes out of scope (in '{_function.Name}')");
+        _il.Emit(OpCodes.Newobj, _owner.ExceptionConstructor("System.InvalidOperationException"));
+        _il.Emit(OpCodes.Throw);
+        _il.Append(ok);
     }
 
     public void Emit()
@@ -417,6 +484,12 @@ internal sealed partial class BodyEmitter
     /// </summary>
     private void EmitDestroy(IrDestroy destroy)
     {
+        if (destroy.RequireValue)
+        {
+            EmitRequireValue(destroy);
+            return;
+        }
+
         var skip = _il.Create(OpCodes.Nop);
         if (AliveFlag(destroy.Variable) is { } flag)
         {
@@ -1742,6 +1815,7 @@ internal sealed partial class BodyEmitter
                 }
 
                 // There is no value to destroy until one is assigned.
+                DeclareInitializedBit(local);
                 SetAlive(local, false);
                 return null;
             }

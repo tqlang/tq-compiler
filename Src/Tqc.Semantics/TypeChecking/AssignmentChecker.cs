@@ -34,11 +34,15 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
 
     private readonly HashSet<(string, SourceLocation)> _reported = [];
 
+    /// <summary>The variables that may have no value at a way out of the function: a `return` or its end.</summary>
+    public HashSet<(string, SourceLocation)> AtExit { get; } = [];
+
     public void Check(IrBody body)
     {
         // The state is null where the code cannot get: nothing is used there.
         State? state = new();
         Visit(body, ref state);
+        if (state != null) AtExit.UnionWith(state);
     }
 
     private static (string, SourceLocation) KeyOf(IrLocal local) => (local.name, local.Location);
@@ -63,6 +67,8 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
         switch (node)
         {
             case IrLocal declared:
+                if (!declared.IsUndefined && !declared.IsReadOnly)
+                    report($"'{declared.name}' has no value: give it one, or write `= ∅` to leave it without a value on purpose", declared.Location);
                 if (declared.type == null || TypeExpressions.Raw(declared.type) is not ArrayTypeRef) state.Add(KeyOf(declared));
                 break;
 
@@ -87,6 +93,7 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
 
             case IrReturnStatement returnStatement:
                 if (returnStatement.ReturnValue != null) Visit(returnStatement.ReturnValue, ref state);
+                if (state != null && !returnStatement.Throws) AtExit.UnionWith(state);
                 state = null;
                 return;
 

@@ -61,7 +61,7 @@ func forFind([]i32 items, i32 wanted) int {
 }
 
 func forTracking() {
-    let [2]ForTracked items
+    let [2]ForTracked items = ∅
     for item in items {
         let i32 id = item.id
     }
@@ -149,7 +149,7 @@ func forTracking() {
     {
         let [3]i32 numbers = [1, 2, 3]
         let int turns = 0
-        let [0]i32 none
+        let [0]i32 none = ∅
         for item in none turns = turns + 1
         for item in &none turns = turns + 1
         Test.assert(turns, 0)
@@ -179,7 +179,7 @@ func forTracking() {
 
     Test.newTestUnit("Builtins - for - structs and classes")
     {
-        let [2]ForPoint points
+        let [2]ForPoint points = ∅
         points[0].x = 3
         points[1].x = 4
         let i32 total = 0
@@ -206,7 +206,7 @@ func forTracking() {
         forTracking()
         Test.assert(forDestroyed, 0)
 
-        let [2]ForTracked items
+        let [2]ForTracked items = ∅
         let int turns = 0
         for item in items {
             let local = new ForTracked()

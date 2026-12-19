@@ -107,7 +107,7 @@ struct Cell {
 func makeCell(i32 value) !Cell => new Cell(value)
 
 func fillCells() !i32 {
-    let [2]Cell cells
+    let [2]Cell cells = ∅
     cells[0] = try makeCell(3)
     cells[1] = try makeCell(4)
     return cells[0].value * 10 + cells[1].value

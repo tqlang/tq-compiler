@@ -20,6 +20,9 @@ public class TqFunction(string name, SourceLocation location) : IMethod, ITqMemb
     /// <summary>The variables (locals and parameters) that a `destroy` of the body destroys: the backend keeps a flag of whether each one is alive.</summary>
     public HashSet<object> DeletedVariables { get; set; } = [];
 
+    /// <summary>The variables declared with `∅` that have no value at some way out of the function (see `AssignmentChecker`): a bit of the mask says if they got one.</summary>
+    public HashSet<object> UndefinedAtExit { get; set; } = [];
+
     /// <summary>How each local that is a `*T` of a struct by value is kept, by the key of <c>LifetimeChecker.VariableKey</c>.</summary>
     public Dictionary<object, PointerSite> PointerLocals { get; } = [];
 

@@ -67,7 +67,14 @@ public record IrContinue(SourceLocation Location, IrStatement[]? Cleanup = null)
 /// The destruction of a variable that the type checker adds where the variable goes out of scope (the end of its block, `return`, `break`):
 /// what `destroy` does, but only if the variable was not deleted already.
 /// </summary>
-public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStatement(Location);
+public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStatement(Location)
+{
+    /// <summary>
+    /// Not a destruction: where a variable declared with `∅` goes out of scope, it has to have got a value, or the function throws. The
+    /// backend keeps a bit for each of these variables (a mask of `ulong`), set when it is assigned.
+    /// </summary>
+    public bool RequireValue { get; init; }
+}
 
 /// <summary>`destroy value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
 public record IrDelete(SourceLocation Location, IrExpression Operand) : IrStatement(Location);
@@ -192,6 +199,9 @@ public record IrLocal(SourceLocation Location, IrExpression? type, string name) 
 {
     /// <summary>A variable the code cannot write, as the ones a `for` declares: it does not own the value it holds.</summary>
     public bool IsReadOnly { get; init; }
+
+    /// <summary>`let T x = ∅`: declared with no value, on purpose. Without it a declaration needs a value.</summary>
+    public bool IsUndefined { get; init; }
 } 
 
 public sealed record IrStringConstant(SourceLocation Location, string Value) : IrExpression(Location);
