@@ -35,7 +35,6 @@ internal sealed partial class TypeChecker
             Key = (key, "require");
             Variable = variable;
             Action = new IrDestroy(variable.Location, variable) { RequireValue = true };
-            OnlyOnSuccess = requireValue;
         }
 
         public Owned(IrDefer defer)
@@ -59,7 +58,6 @@ internal sealed partial class TypeChecker
         public bool OnlyOnError { get; }
 
         /// <summary>It does not run where the function returns an error: a variable that has no value then is no mistake.</summary>
-        public bool OnlyOnSuccess { get; }
     }
 
     private sealed class DestructionScope(bool isLoop, bool isCatch = false)
@@ -97,7 +95,7 @@ internal sealed partial class TypeChecker
             // `try` returns the error from the function: what is alive there is destroyed on the way out, as in a `return`.
             if (node is IrUnary { Operator: UnaryOperator.Try } tried)
             {
-                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).Where(owned => !owned.OnlyOnSuccess).ToList(), errorExit: true).ToArray();
+                var cleanup = Destroys(_scopes.SelectMany(scope => scope.Variables).ToList(), errorExit: true).ToArray();
                 tried.Cleanup = cleanup.Length == 0 ? null : cleanup;
             }
 
@@ -180,7 +178,7 @@ internal sealed partial class TypeChecker
                 {
                     // A variable that is returned goes to the one who called: it is not destroyed here.
                     var returned = returnStatement.ReturnValue != null ? LifetimeChecker.VariableKey(returnStatement.ReturnValue) : null;
-                    var alive = _scopes.SelectMany(scope => scope.Variables).Where(owned => (returned == null || !owned.Key.Equals(returned)) && !(returnStatement.Throws && owned.OnlyOnSuccess)).ToList();
+                    var alive = _scopes.SelectMany(scope => scope.Variables).Where(owned => (returned == null || !owned.Key.Equals(returned))).ToList();
                     var cleanup = Destroys(alive, errorExit: true).ToArray();
                     return cleanup.Length == 0 ? returnStatement : returnStatement with { Cleanup = cleanup };
                 }

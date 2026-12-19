@@ -93,7 +93,7 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
 
             case IrReturnStatement returnStatement:
                 if (returnStatement.ReturnValue != null) Visit(returnStatement.ReturnValue, ref state);
-                if (state != null && !returnStatement.Throws) AtExit.UnionWith(state);
+                if (state != null) AtExit.UnionWith(state);
                 state = null;
                 return;
 
