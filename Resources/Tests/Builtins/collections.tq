@@ -132,17 +132,18 @@ func sumOf([]i32 view) i32 {
         Test.assert(part.len, 2)
     }
 
-    Test.newTestUnit("Builtins - stack arrays - an array that is declared in a loop is zeroed again and does not grow the stack")
+    Test.newTestUnit("Builtins - stack arrays - an array that is declared in a loop does not grow the stack")
     {
         let int turn = 0
         let int dirty = 0
         while turn < 200000 {
             let [1024]u8 buffer = ∅
-            if buffer[0] != 0 {
+            for position in 0..1024 buffer[position] = 1
+
+            if buffer[0] != 1 {
                 dirty = dirty + 1
             }
 
-            buffer[0] = 1
             turn = turn + 1
         }
 

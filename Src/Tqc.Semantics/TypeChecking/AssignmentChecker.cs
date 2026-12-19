@@ -37,12 +37,19 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
     /// <summary>The variables that may have no value at a way out of the function: a `return` or its end.</summary>
     public HashSet<(string, SourceLocation)> AtExit { get; } = [];
 
+    /// <summary>The arrays declared with `∅`, and those of them used as a whole (passed, sliced, iterated): what fills them is not known.</summary>
+    private readonly HashSet<(string, SourceLocation)> _arrays = [];
+    private readonly HashSet<(string, SourceLocation)> _usedWhole = [];
+
     public void Check(IrBody body)
     {
         // The state is null where the code cannot get: nothing is used there.
         State? state = new();
         Visit(body, ref state);
         if (state != null) AtExit.UnionWith(state);
+
+        // An array that something else may fill is not checked: only the ones assigned element by element.
+        AtExit.ExceptWith(_usedWhole);
     }
 
     private static (string, SourceLocation) KeyOf(IrLocal local) => (local.name, local.Location);
@@ -70,6 +77,13 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
                 if (!declared.IsUndefined && !declared.IsReadOnly)
                     report($"'{declared.name}' has no value: give it one, or write `= ∅` to leave it without a value on purpose", declared.Location);
                 if (declared.type == null || TypeExpressions.Raw(declared.type) is not ArrayTypeRef) state.Add(KeyOf(declared));
+
+                // The elements of an array are assigned one by one, by indices that are not known: the check is when it goes out of scope.
+                else if (declared.IsUndefined)
+                {
+                    AtExit.Add(KeyOf(declared));
+                    _arrays.Add(KeyOf(declared));
+                }
                 break;
 
             case IrAssign { Target: IrLocal declared } assign:
@@ -82,7 +96,20 @@ internal sealed class AssignmentChecker(Action<string, SourceLocation> report, F
                 state?.Remove(KeyOf(local.Local));
                 break;
 
+            // A field of an element is a part of it: which of the elements it fills is not tracked.
+            case IrAccess { baseExpr: IrIndex { Target: IrReference { Reference: LocalReference array } } } when _arrays.Contains(KeyOf(array.Local)):
+                _usedWhole.Add(KeyOf(array.Local));
+                foreach (var child in ChildrenOf(node)) Visit(child, ref state);
+                return;
+
+            // An element of an array declared with `∅`: the array is not used as a whole.
+            case IrIndex { Target: IrReference { Reference: LocalReference array }, Indices.Length: 1 } element
+                when _arrays.Contains(KeyOf(array.Local)) && typeOf(element) is not SliceTypeRef:
+                foreach (var index in element.Indices) Visit(index, ref state);
+                return;
+
             case IrReference { Reference: LocalReference local } reference:
+                if (_arrays.Contains(KeyOf(local.Local))) _usedWhole.Add(KeyOf(local.Local));
                 if (state.Contains(KeyOf(local.Local)) && _reported.Add((local.Local.name, reference.Location)))
                     report($"'{local.Local.name}' is used before a value is assigned to it", reference.Location);
                 break;

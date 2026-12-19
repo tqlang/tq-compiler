@@ -115,8 +115,60 @@ internal sealed partial class BodyEmitter
     private readonly Dictionary<object, (VariableDefinition Mask, int Bit)> _initializedBits = [];
     private readonly List<VariableDefinition> _initializedMasks = [];
 
+    /// <summary>The elements of the arrays declared with `∅`: a `ulong[]` with one bit for each, set when the element is assigned.</summary>
+    private readonly Dictionary<object, (VariableDefinition Bits, int Length)> _elementBits = [];
+    private VariableDefinition? _elementIndex;
+
+    private void DeclareElementBits(IrLocal local)
+    {
+        if (!local.IsUndefined || IrVariables.KeyOf(local) is not { } key || !_function.UndefinedAtExit.Contains(key)) return;
+        if (local.type == null || TypeExpressions.Raw(local.type) is not ArrayTypeRef { Length: var length }) return;
+
+        if (!_elementBits.TryGetValue(key, out var slot))
+        {
+            slot = (NewVariable(new ArrayType(Core("System.UInt64"))), length);
+            _elementBits[key] = slot;
+        }
+
+        // Declared again (in a loop): no element has a value yet.
+        _il.Emit(OpCodes.Ldc_I4, (length + 63) / 64);
+        _il.Emit(OpCodes.Newarr, Core("System.UInt64"));
+        _il.Emit(OpCodes.Stloc, slot.Bits);
+    }
+
+    /// <summary>Right after the index of an element that is going to be assigned is on the stack: keeps it to set the bit of the element.</summary>
+    private void KeepElementIndex(IrIndex index)
+    {
+        if (IrVariables.KeyOf(index.Target) is not { } key || !_elementBits.ContainsKey(key)) return;
+        _elementIndex ??= NewVariable(Core("System.Int32"));
+        _il.Emit(OpCodes.Dup);
+        _il.Emit(OpCodes.Stloc, _elementIndex);
+    }
+
+    private void SetElementInitialized(IrIndex index)
+    {
+        if (_elementIndex == null || IrVariables.KeyOf(index.Target) is not { } key || !_elementBits.TryGetValue(key, out var slot)) return;
+
+        // bits[i >> 6] |= 1UL << (i & 63)
+        _il.Emit(OpCodes.Ldloc, slot.Bits);
+        _il.Emit(OpCodes.Ldloc, _elementIndex);
+        _il.Emit(OpCodes.Ldc_I4_6);
+        _il.Emit(OpCodes.Shr);
+        _il.Emit(OpCodes.Ldelema, Core("System.UInt64"));
+        _il.Emit(OpCodes.Dup);
+        _il.Emit(OpCodes.Ldind_I8);
+        _il.Emit(OpCodes.Ldc_I8, 1L);
+        _il.Emit(OpCodes.Ldloc, _elementIndex);
+        _il.Emit(OpCodes.Ldc_I4, 63);
+        _il.Emit(OpCodes.And);
+        _il.Emit(OpCodes.Shl);
+        _il.Emit(OpCodes.Or);
+        _il.Emit(OpCodes.Stind_I8);
+    }
+
     private void DeclareInitializedBit(IrLocal local)
     {
+        DeclareElementBits(local);
         if (!local.IsUndefined || IrVariables.KeyOf(local) is not { } key || !_function.UndefinedAtExit.Contains(key)) return;
 
         if (!_initializedBits.TryGetValue(key, out var slot))
@@ -140,6 +192,12 @@ internal sealed partial class BodyEmitter
 
     private void SetInitialized(IrNode? variable, bool initialized)
     {
+        if (initialized && variable is IrIndex { Indices.Length: 1 } element)
+        {
+            SetElementInitialized(element);
+            return;
+        }
+
         if (variable == null || IrVariables.KeyOf(variable) is not { } key || !_initializedBits.TryGetValue(key, out var slot)) return;
 
         _il.Emit(OpCodes.Ldloc, slot.Mask);
@@ -157,9 +215,61 @@ internal sealed partial class BodyEmitter
         _il.Emit(OpCodes.Stloc, slot.Mask);
     }
 
+    /// <summary>Where an array declared with `∅` goes out of scope: every element must have got a value.</summary>
+    private void EmitRequireElements(IrDestroy destroy, VariableDefinition bits, int length)
+    {
+        var name = destroy.Variable is IrReference { Reference: LocalReference named } ? named.Local.name : "an array";
+        var position = NewVariable(Core("System.Int32"));
+        var loop = _il.Create(OpCodes.Nop);
+        var next = _il.Create(OpCodes.Nop);
+        var fail = _il.Create(OpCodes.Nop);
+        var done = _il.Create(OpCodes.Nop);
+
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Stloc, position);
+        _il.Append(loop);
+        _il.Emit(OpCodes.Ldloc, position);
+        _il.Emit(OpCodes.Ldc_I4, length);
+        _il.Emit(OpCodes.Bge, done);
+
+        // (bits[i >> 6] >> (i & 63)) & 1
+        _il.Emit(OpCodes.Ldloc, bits);
+        _il.Emit(OpCodes.Ldloc, position);
+        _il.Emit(OpCodes.Ldc_I4_6);
+        _il.Emit(OpCodes.Shr);
+        _il.Emit(OpCodes.Ldelem_I8);
+        _il.Emit(OpCodes.Ldloc, position);
+        _il.Emit(OpCodes.Ldc_I4, 63);
+        _il.Emit(OpCodes.And);
+        _il.Emit(OpCodes.Shr_Un);
+        _il.Emit(OpCodes.Ldc_I8, 1L);
+        _il.Emit(OpCodes.And);
+        _il.Emit(OpCodes.Brfalse, fail);
+        _il.Emit(OpCodes.Br, next);
+
+        _il.Append(fail);
+        _il.Emit(OpCodes.Ldstr, $"Element of '{name}' was declared with ∅ and has no value where it goes out of scope (in '{_function.Name}')");
+        _il.Emit(OpCodes.Newobj, _owner.ExceptionConstructor("System.InvalidOperationException"));
+        _il.Emit(OpCodes.Throw);
+
+        _il.Append(next);
+        _il.Emit(OpCodes.Ldloc, position);
+        _il.Emit(OpCodes.Ldc_I4_1);
+        _il.Emit(OpCodes.Add);
+        _il.Emit(OpCodes.Stloc, position);
+        _il.Emit(OpCodes.Br, loop);
+        _il.Append(done);
+    }
+
     /// <summary>Where a variable declared with `∅` goes out of scope: if its bit is not set, it never got a value.</summary>
     private void EmitRequireValue(IrDestroy destroy)
     {
+        if (IrVariables.KeyOf(destroy.Variable) is { } arrayKey && _elementBits.TryGetValue(arrayKey, out var elements))
+        {
+            EmitRequireElements(destroy, elements.Bits, elements.Length);
+            return;
+        }
+
         if (IrVariables.KeyOf(destroy.Variable) is not { } key || !_initializedBits.TryGetValue(key, out var slot)) return;
 
         var name = destroy.Variable is IrReference { Reference: LocalReference named } ? named.Local.name : "a variable";
@@ -4675,7 +4785,11 @@ internal sealed partial class BodyEmitter
                 if (StackBlockOf(index.Target) is { } blockTarget)
                 {
                     return new Target(blockTarget.Element, 1,
-                        () => EmitBlockElement(blockTarget, () => EmitValue(index.Indices[0], Core("System.Int32"))),
+                        () => EmitBlockElement(blockTarget, () =>
+                        {
+                            EmitValue(index.Indices[0], Core("System.Int32"));
+                            KeepElementIndex(index);
+                        }),
                         () => _il.Emit(OpCodes.Stobj, blockTarget.Element),
                         () => _il.Emit(OpCodes.Ldobj, blockTarget.Element)
                     );
@@ -4697,6 +4811,7 @@ internal sealed partial class BodyEmitter
                     {
                         EmitValue(index.Target, null);
                         EmitValue(index.Indices[0], Core("System.Int32"));
+                        KeepElementIndex(index);
                     },
                     () => _il.Emit(OpCodes.Stelem_Any, element),
                     () => _il.Emit(OpCodes.Ldelem_Any, element)
