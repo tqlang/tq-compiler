@@ -20,8 +20,8 @@
     <Project Path="Src/Protocols/Tqc.Lsp.Protocol/Tqc.Lsp.Protocol.csproj" />
   </Folder>
   <Folder Name="/Rust/">
-    <File Path="Src/Tqc.Backend.Rust/Spike/README.md" />
-    <File Path="Src/Tqc.Backend.Rust/Spike/run.sh" />
+    <File Path="Src/Rust/Tqc.Backend.Rust/Spike/README.md" />
+    <File Path="Src/Rust/Tqc.Backend.Rust/Spike/run.sh" />
   </Folder>
   <Folder Name="/Tests/" />
 </Solution>
