@@ -32,6 +32,14 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
     private readonly Stack<List<State>> _given = new();
     private readonly Dictionary<object, string> _names = [];
 
+    /// <summary>
+    /// The variables that are the same value: `let u = t` makes `u` another name for what `t` has (it does not own it), so a `destroy` of one
+    /// destroys what the others point to. A variable leaves its group where a new value is assigned to it.
+    /// </summary>
+    private readonly Dictionary<object, HashSet<object>> _groups = [];
+    /// <summary>For a variable that a `destroy` of another one destroyed: the name of the one that was destroyed.</summary>
+    private readonly Dictionary<object, string> _through = [];
+
     public void Check(TqFunction function)
     {
         if (function.Body == null) return;
@@ -150,7 +158,16 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
                 VisitNode(@delete.Operand, ref state);
                 if (key != null) Deleted.Add(key);
-                if (key != null && state != null) state[key] = true;
+                if (key != null && state != null)
+                {
+                    state[key] = true;
+                    if (_groups.TryGetValue(key, out var group))
+                        foreach (var other in group.Where(other => !other.Equals(key)))
+                        {
+                            state[other] = true;
+                            _through[other] = name;
+                        }
+                }
                 return;
             }
 
@@ -178,13 +195,24 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                 if (state == null) return;
 
                 // What is assigned to a variable is a new value: the variable is alive.
-                if (KeyOf(assign.Target, out _) is { } key) state.Remove(key);
+                if (KeyOf(assign.Target, out var targetName) is { } key)
+                {
+                    state.Remove(key);
+                    _through.Remove(key);
+                    Leave(key);
+                    _names[key] = targetName;
+
+                    // `let u = t`: another name for the value of `t`.
+                    if (KeyOf(Unconverted(assign.Source), out _) is { } source && !source.Equals(key)) Alias(source, key);
+                }
                 else VisitNode(assign.Target, ref state);
                 return;
             }
 
             case IrLocal declared:
                 state.Remove((declared.name, declared.Location));
+                _through.Remove((declared.name, declared.Location));
+                Leave((declared.name, declared.Location));
                 return;
 
             case IrMatch match:
@@ -214,7 +242,13 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
             case IrReference reference:
                 if (KeyOf(node, out var used) is { } usedKey && state.TryGetValue(usedKey, out var deleted))
-                    Report(deleted ? $"'{used}' was deleted and cannot be used" : $"'{used}' may have been deleted and cannot be used", reference.Location);
+                {
+                    if (_through.TryGetValue(usedKey, out var destroyed))
+                        Report(deleted ? $"'{used}' is another name for '{destroyed}', which was destroyed: it cannot be used"
+                                       : $"'{used}' is another name for '{destroyed}', which may have been destroyed: it cannot be used", reference.Location);
+                    else
+                        Report(deleted ? $"'{used}' was deleted and cannot be used" : $"'{used}' may have been deleted and cannot be used", reference.Location);
+                }
                 return;
 
             default:
@@ -225,6 +259,22 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                 }
                 return;
         }
+    }
+
+    private static IrNode Unconverted(IrExpression expression) => expression is IrConvert convert ? Unconverted(convert.Expression) : expression;
+
+    private void Leave(object key)
+    {
+        if (!_groups.TryGetValue(key, out var group)) return;
+        group.Remove(key);
+        _groups.Remove(key);
+    }
+
+    private void Alias(object source, object alias)
+    {
+        if (!_groups.TryGetValue(source, out var group)) _groups[source] = group = [source];
+        group.Add(alias);
+        _groups[alias] = group;
     }
 
     private void VisitAlternatives(IEnumerable<IrNode> alternatives, ref State? state)

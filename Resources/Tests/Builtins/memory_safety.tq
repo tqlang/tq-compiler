@@ -1,0 +1,66 @@
+from Std import { Test }
+
+# What the compiler refuses is in the messages of `SliceEscapeChecker` and `LifetimeChecker`: a slice of an array of the function that goes
+# out of it, and a name of a value that `destroy` destroyed. These are the forms that are fine and must go on compiling.
+let int memoryLog = 0
+
+struct MemoryTally {
+    let int amount = 0
+
+    destructor() {
+        memoryLog = memoryLog * 10 + amount
+    }
+}
+
+func memoryFirstTwo([]i32 items) []i32 => items[0..2]
+
+func memorySum([]i32 items) i32 {
+    let i32 total = 0
+    for item in items total = total + item
+    return total
+}
+
+func slicesStayInside() i32 {
+    let [4]i32 numbers = [1, 2, 3, 4]
+    let []i32 all = &numbers
+    let part = memoryFirstTwo(all)
+    return memorySum(part) + memorySum(numbers[2..4])
+}
+
+func aliasBeforeDestroy() int {
+    let value = new MemoryTally()
+    value.amount = 4
+    let same = value
+    let seen = same.amount
+    destroy value
+    return seen
+}
+
+func aliasIsAnotherValue() int {
+    let value = new MemoryTally()
+    value.amount = 5
+    let other = value
+    other = new MemoryTally()
+    other.amount = 6
+    destroy value
+    return other.amount
+}
+
+@public func testMemorySafety() {
+    Test.newTestUnit("Builtins - memory safety - slices of an array stay in the function that has it")
+    {
+        Test.assert(slicesStayInside(), 10)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - another name is fine until the value is destroyed")
+    {
+        memoryLog = 0
+        Test.assert(aliasBeforeDestroy(), 4)
+        Test.assert(memoryLog, 4)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a name that got another value is not the destroyed one")
+    {
+        Test.assert(aliasIsAnotherValue(), 6)
+    }
+}
