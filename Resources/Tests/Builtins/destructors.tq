@@ -108,6 +108,20 @@ func copiesValue(int amount) {
     copy.amount = amount
 }
 
+func passesTemporary(int amount) {
+    byValue(makeTally(amount))
+}
+
+func readsTemporary(int amount) int {
+    let read = makeTally(amount).amount
+    return read
+}
+
+func assignsItself(int amount) {
+    let value = makeTally(amount)
+    value = value
+}
+
 func ofClass(int id) {
     let handle = new Handle()
     handle.id = id
@@ -258,6 +272,27 @@ func ofClass(int id) {
     {
         destroyed = 0
         copiesValue(5)
+        Test.assert(destroyed, 5)
+    }
+
+    Test.newTestUnit("Builtins - destructors - a value of a call passed by value is destroyed right after the statement")
+    {
+        destroyed = 0
+        passesTemporary(2)
+        Test.assert(destroyed, 82)
+    }
+
+    Test.newTestUnit("Builtins - destructors - a field read from the value of a call destroys the value after the statement")
+    {
+        destroyed = 0
+        Test.assert(readsTemporary(7) as i32, 7)
+        Test.assert(destroyed, 7)
+    }
+
+    Test.newTestUnit("Builtins - destructors - a variable that gets itself is not destroyed twice")
+    {
+        destroyed = 0
+        assignsItself(5)
         Test.assert(destroyed, 5)
     }
 

@@ -81,6 +81,11 @@ internal sealed partial class TypeChecker
 
         private readonly HashSet<IrBody> _catches = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>The temporaries of the statement that is done: what makes them goes before it, and their destruction goes after it.</summary>
+        private readonly List<IrNode> _before = [];
+        private readonly List<IrNode> _after = [];
+        private int _temporaries;
+
         /// <summary>A statement of a block: the blocks of the `catch`es of its expressions are done where it is.</summary>
         private IrNode Statement(IrNode node)
         {
@@ -109,7 +114,19 @@ internal sealed partial class TypeChecker
             if (first != null) scope.Variables.AddRange(first);
             _scopes.Add(scope);
 
-            for (var index = 0; index < body.Children.Count; index++) body.Children[index] = Statement(body.Children[index]);
+            var children = new List<IrNode>();
+            foreach (var child in body.Children)
+            {
+                var done = Statement(child);
+                children.AddRange(_before);
+                children.Add(done);
+                children.AddRange(_after);
+                _before.Clear();
+                _after.Clear();
+            }
+
+            body.Children.Clear();
+            body.Children.AddRange(children);
 
             _scopes.RemoveAt(_scopes.Count - 1);
             if (body.Children.Count == 0 || body.Children[^1] is not (IrReturnStatement or IrBreak or IrContinue))
@@ -136,10 +153,16 @@ internal sealed partial class TypeChecker
             _scopes.Add(scope);
             var rewritten = (IrStatement)Statement(statement);
             _scopes.RemoveAt(_scopes.Count - 1);
-            if (scope.Variables.Count == 0 && !isLoop) return rewritten;
+            var before = _before.ToArray();
+            var after = _after.ToArray();
+            _before.Clear();
+            _after.Clear();
+            if (scope.Variables.Count == 0 && !isLoop && before.Length == 0 && after.Length == 0) return rewritten;
 
             var block = new IrBody(statement.Location);
+            block.Children.AddRange(before);
             block.Children.Add(rewritten);
+            block.Children.AddRange(after);
             if (rewritten is not (IrReturnStatement or IrBreak or IrContinue)) block.Children.AddRange(Destroys(scope.Variables));
             return block;
         }
@@ -220,10 +243,15 @@ internal sealed partial class TypeChecker
                 // The value of a call that nobody keeps is destroyed at once.
                 case IrExpressionStatement { Expression: var call and (IrCall or IrCatch) }
                     when checker.TypeTable.Get(call) is { } resultType && Destructors.IsByValue(resultType) && Destructors.Has(resultType):
-                    return new IrDestroy(call.Location, call);
+                    return new IrDestroy(call.Location, Hoist(call));
 
                 case IrExpressionStatement statement:
-                    return statement with { Expression = (IrExpression)Node(statement.Expression) };
+                {
+                    var made = Node(statement.Expression);
+                    if (made is not IrExpression expression) return made;
+                    var hoisted = Temporaries(expression);
+                    return hoisted == statement.Expression ? statement with { Expression = expression } : statement with { Expression = hoisted };
+                }
 
                 case IrLocal local:
                     Declare(local);
@@ -236,11 +264,20 @@ internal sealed partial class TypeChecker
 
                 // What a variable is made from a place that exists is a copy, which does not destroy: the variable that has the value does.
                 case IrAssign { Target: IrLocal local } assign:
+                {
                     if (!IsPlace(assign.Source)) Declare(local);
-                    return assign;
+                    return Temporaries(assign);
+                }
+
+                // A variable that gets what it already has: it is its own alias, so nothing happens.
+                case IrAssign assign when IsSamePlace(assign.Target, assign.Source):
+                    return new IrBody(assign.Location);
 
                 case IrAssign assign when LifetimeChecker.VariableKey(assign.Target) is { } key && IsOwned(key):
-                    return assign with { DestroyOld = true };
+                    return Temporaries(assign with { DestroyOld = true });
+
+                case IrAssign assign:
+                    return Temporaries(assign);
 
                 case IrMatch match:
                     return match with
@@ -251,6 +288,102 @@ internal sealed partial class TypeChecker
                 default:
                     return node;
             }
+        }
+
+        private static bool IsSamePlace(IrExpression first, IrExpression second) => (first, second) switch
+        {
+            (IrReference { Reference: LocalReference or ParameterReference } a, IrReference { Reference: LocalReference or ParameterReference } b) =>
+                LifetimeChecker.VariableKey(a) is { } key && key.Equals(LifetimeChecker.VariableKey(b)),
+            (IrAccess { access.Reference: FieldReference { Field: var a } } left, IrAccess { access.Reference: FieldReference { Field: var b } } right) =>
+                ReferenceEquals(a, b) && IsSamePlace(left.baseExpr, right.baseExpr),
+            _ => false,
+        };
+
+        /// <summary>
+        /// The value that a call or a `new` makes, where nobody keeps it (an argument passed by value, what a field or a function is taken from),
+        /// is a local that this statement makes: it is destroyed right after the statement.
+        /// </summary>
+        private IrExpression Temporaries(IrExpression expression)
+        {
+            var hoisted = Hoist(expression);
+            return hoisted;
+        }
+
+        private IrExpression Hoist(IrExpression expression)
+        {
+            switch (expression)
+            {
+                case IrCall call:
+                {
+                    var callee = Hoist(call.callee);
+                    HoistArguments(call.ArgumentsList);
+                    return callee == call.callee ? call : Keep(call, call with { callee = callee });
+                }
+
+                case IrNew @new:
+                    HoistArguments(@new.ArgumentsList);
+                    return @new;
+
+                case IrAccess access:
+                {
+                    var @base = Temporary(Hoist(access.baseExpr));
+                    return @base == access.baseExpr ? access : Keep(access, access with { baseExpr = @base });
+                }
+
+                case IrConvert convert:
+                {
+                    var inner = Hoist(convert.Expression);
+                    return inner == convert.Expression ? convert : Keep(convert, convert with { Expression = inner });
+                }
+
+                case IrAssign assign:
+                {
+                    var source = Hoist(assign.Source);
+                    return source == assign.Source ? assign : Keep(assign, assign with { Source = source });
+                }
+
+                case IrBinary binary:
+                {
+                    var left = Hoist(binary.Left);
+                    var right = Hoist(binary.Right);
+                    return left == binary.Left && right == binary.Right ? binary : Keep(binary, binary with { Left = left, Right = right });
+                }
+
+                default:
+                    return expression;
+            }
+        }
+
+        private void HoistArguments(IrArgumentsList list)
+        {
+            for (var index = 0; index < list.arguments.Length; index++) list.arguments[index] = Temporary(Hoist(list.arguments[index]));
+        }
+
+        private IrExpression Keep(IrExpression old, IrExpression made)
+        {
+            if (checker.TypeTable.Get(old) is { } type) checker.TypeTable.Set(made, type);
+            return made;
+        }
+
+        /// <summary>A call or a `new` that has a destructor becomes a local of this statement; any other expression is as it is.</summary>
+        private IrExpression Temporary(IrExpression expression)
+        {
+            if (expression is not (IrCall or IrNew { Allocator: null })
+                || checker.TypeTable.Get(expression) is not { } type || !Destructors.IsByValue(type) || !Destructors.Has(type))
+                return expression;
+
+            var local = new IrLocal(expression.Location, null, $"__temporary{++_temporaries}");
+            checker.TypeTable.Set(local, type);
+            var declaration = new IrAssign(expression.Location, local, expression);
+            checker.TypeTable.Set(declaration, type);
+            _before.Add(declaration);
+
+            var reference = new IrReference(expression.Location, new LocalReference(local));
+            checker.TypeTable.Set(reference, type);
+            var destroyed = new IrReference(expression.Location, new LocalReference(local));
+            checker.TypeTable.Set(destroyed, type);
+            _after.Insert(0, new IrDestroy(expression.Location, destroyed));
+            return reference;
         }
 
         private static bool IsPlace(IrExpression expression) => expression switch
