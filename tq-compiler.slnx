@@ -11,10 +11,10 @@
     <Project Path="Src/Tqc.Syntax/Tqc.Syntax.csproj" />
   </Folder>
   <Folder Name="/Src/Dotnet/">
-    <Project Path="Src/Tqc.Backend.Cecil/Tqc.Backend.Cecil.csproj" />
-    <Project Path="Src/Tqc.Backend.Cecil.Runtime/Tqc.Backend.Cecil.Runtime.csproj" />
-    <Project Path="Src/Tqc.Dotnet/Tqc.Dotnet.csproj" />
-    <Project Path="Src/Tqc.Nuget/Tqc.Nuget.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Backend.Cecil/Tqc.Backend.Cecil.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Backend.Cecil.Runtime/Tqc.Backend.Cecil.Runtime.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Dotnet/Tqc.Dotnet.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Nuget/Tqc.Nuget.csproj" />
   </Folder>
   <Folder Name="/Src/Protocols/">
     <Project Path="Src/Protocols/Tqc.Lsp.Protocol/Tqc.Lsp.Protocol.csproj" />
