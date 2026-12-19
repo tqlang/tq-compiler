@@ -7,6 +7,8 @@ struct RefPoint { @public let i32 x = 0
   @virtual func name() string => "shape" }
 struct RefRound extends RefShape { @override func name() string => "round" }
 
+struct RefOuter { @public let RefPoint point = new RefPoint() }
+
 func refX(*RefPoint p) i32 { return p.x }
 func refSet(*RefPoint p, i32 v) { p.x = v }
 func refForward(*RefPoint p, i32 v) { refSet(p, v + 1) }
@@ -78,5 +80,14 @@ func refName(*RefShape s) string => s.name()
         Test.assert(points[1].x, 4)
         Test.assert(points[2].x, 9)
         Test.assert(refX(&points[0]), 0)
+    }
+
+    Test.newTestUnit("Builtins - ref parameters - the address of a field is the field")
+    {
+        let RefOuter outer = new RefOuter()
+        let *RefPoint inner = &outer.point
+        inner.x = 5
+        refSet(&outer.point, refX(inner) + 1)
+        Test.assert(outer.point.x, 6)
     }
 }

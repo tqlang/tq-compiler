@@ -571,6 +571,11 @@ internal sealed partial class TypeChecker
             case StructTypeReference { Struct: var referred } structItem when !StructSemantics.IsHandle(referred) && operand is IrIndex { Indices.Length: 1 }:
                 return (visited, CompilerStd.Types.RefOf(structItem));
 
+            // A field that is a struct by value (`&object.field`): where the object has it.
+            case StructTypeReference { Struct: var referred } structField when !StructSemantics.IsHandle(referred)
+                && operand is IrAccess { access.Reference: FieldReference { Field: TqField } }:
+                return (visited, CompilerStd.Types.RefOf(structField));
+
             case StructTypeReference { Struct: var referred } when StructSemantics.IsHandle(referred):
                 Error($"'{TypeFormatter.Format(TypeOf(operand)!)}' already is a reference: '&' takes an array, or a variable of a struct by value", addressOf.Location);
                 return (visited, null);

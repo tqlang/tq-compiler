@@ -2316,6 +2316,14 @@ internal sealed partial class BodyEmitter
             return new ByReferenceType(itemType);
         }
 
+        // `&object.field`: where the object has the field, a managed pointer (a `Box` cannot point to it for the same reason).
+        if (addressOf.Operand is IrAccess { access.Reference: IrField { Field: TqField } } && _types.Get(addressOf.Operand) is StructTypeReference
+            && TypeOfNode(addressOf.Operand) is { } fieldType and not (ArrayType or ByReferenceType))
+        {
+            EmitAddress(addressOf.Operand);
+            return new ByReferenceType(fieldType);
+        }
+
         var actual = Emit(addressOf.Operand, null);
 
         // The array of a block of the stack already is a slice.
