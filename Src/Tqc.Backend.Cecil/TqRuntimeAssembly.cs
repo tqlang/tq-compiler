@@ -40,6 +40,8 @@ internal sealed class TqRuntimeAssembly
 
     /// <summary>`UnsafeOps.At&lt;T&gt;(T*, int, int)`: the `ref T` of an element of memory whose length is known.</summary>
     public MethodDefinition UnsafeAt { get; }
+    public MethodDefinition DisposeElements { get; }
+    public MethodDefinition DisposeBlock { get; }
     
     // The methods of `TqFormatter` that give the text of a value of an interpolated string.
     public MethodDefinition FormatterFormatObject { get; }
@@ -75,6 +77,8 @@ internal sealed class TqRuntimeAssembly
         Range      = RoleType(TqRoleName.Range);
         Ops        = RoleType(TqRoleName.Ops);
 
+        DisposeElements = RoleMethod(TqRoleName.DisposeElements);
+        DisposeBlock = RoleMethod(TqRoleName.DisposeBlock);
         UnsafeAt = RoleMethod(TqRoleName.ElementAt);
         Unsafe = UnsafeAt.DeclaringType;
 
@@ -136,5 +140,5 @@ internal static class TqRoleName
     public const string Failable = nameof(Failable), FailableOf = nameof(FailableOf), Error = nameof(Error), Slice = nameof(Slice),
         Range = nameof(Range), Ops = nameof(Ops), Formatter = nameof(Formatter), FormatObject = nameof(FormatObject),
         FormatBool = nameof(FormatBool), FormatNullableBool = nameof(FormatNullableBool), FormatArray = nameof(FormatArray),
-        FormatValue = nameof(FormatValue), FormatFormattable = nameof(FormatFormattable), FormatValueSpec = nameof(FormatValueSpec), FormatArraySpec = nameof(FormatArraySpec), ElementAt = nameof(ElementAt);
+        FormatValue = nameof(FormatValue), FormatFormattable = nameof(FormatFormattable), FormatValueSpec = nameof(FormatValueSpec), FormatArraySpec = nameof(FormatArraySpec), ElementAt = nameof(ElementAt), DisposeElements = nameof(DisposeElements), DisposeBlock = nameof(DisposeBlock);
 }

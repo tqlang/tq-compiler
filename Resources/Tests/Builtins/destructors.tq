@@ -127,6 +127,15 @@ func ofClass(int id) {
     handle.id = id
 }
 
+# An array declared with `∅` destroys the elements that have a value: the one that is replaced, and all of them (from the last) where it ends.
+func arrayOfTallies() {
+    let [3]Tally items = ∅
+    items[0] = makeTally(1)
+    items[2] = makeTally(3)
+    items[1] = makeTally(2)
+    items[0] = makeTally(4)
+}
+
 @public func testDestructors() {
     Test.newTestUnit("Builtins - destructors - destroy calls the destructor of a struct")
     {
@@ -338,6 +347,13 @@ func ofClass(int id) {
         destroyed = 0
         endOfFunctionDeleted()
         Test.assert(destroyed, 5)
+    }
+
+    Test.newTestUnit("Builtins - destructors - an array destroys the elements that have a value")
+    {
+        destroyed = 0
+        arrayOfTallies()
+        Test.assert(destroyed, 1324)
     }
 }
 

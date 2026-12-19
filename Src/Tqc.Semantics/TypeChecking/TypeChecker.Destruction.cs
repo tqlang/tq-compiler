@@ -273,6 +273,11 @@ internal sealed partial class TypeChecker
                 case IrAssign assign when IsSamePlace(assign.Target, assign.Source):
                     return new IrBody(assign.Location);
 
+                // An element that has a value is destroyed before the new one takes its place.
+                case IrAssign { Target: IrIndex { Target: IrReference { Reference: LocalReference array }, Indices.Length: 1 } } assign
+                    when LifetimeChecker.VariableKey(array.Local) is { } arrayKey && _destructibleArrays.Contains(arrayKey):
+                    return assign with { DestroyOld = true };
+
                 case IrAssign assign when LifetimeChecker.VariableKey(assign.Target) is { } key && IsOwned(key):
                     return Temporaries(assign with { DestroyOld = true });
 
@@ -411,7 +416,17 @@ internal sealed partial class TypeChecker
             var reference = new IrReference(local.Location, new LocalReference(local));
             if (checker.TypeTable.Get(local) is { } type) checker.TypeTable.Set(reference, type);
             _scopes[^1].Variables.Add(new Owned(key, reference, requireValue: true));
+
+            // The elements that have a destructor are destroyed where the array goes out of scope: those that have a value.
+            if (local.type != null && TypeExpressions.Raw(local.type) is ArrayTypeRef { Element: var element } && Destructors.Has(element))
+            {
+                _destructibleArrays.Add(key);
+                _scopes[^1].Variables.Add(new Owned((key, "elements"), reference));
+            }
         }
+
+        /// <summary>The arrays declared with `∅` whose elements have a destructor.</summary>
+        private readonly HashSet<object> _destructibleArrays = [];
 
         private bool IsOwned(object key) => _scopes.Any(scope => scope.Variables.Any(owned => owned.Key.Equals(key)));
     }

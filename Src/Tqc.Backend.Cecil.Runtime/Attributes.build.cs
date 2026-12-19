@@ -58,6 +58,10 @@ public enum TqRoleKind
     FormatArraySpec,
     /// <summary>The element of memory whose length is known, by reference: `ref T At&lt;T&gt;(T*, int, int)`.</summary>
     ElementAt,
+    /// <summary>`DisposeElements&lt;T&gt;(T[], ulong[])`: destroys the elements of an array that have a value.</summary>
+    DisposeElements,
+    /// <summary>`DisposeBlock&lt;T&gt;(T*, int, ulong[])`: the same for a block of the stack.</summary>
+    DisposeBlock,
 }
 
 /// <summary>What the member is for. See <see cref="TqRoleKind"/>.</summary>

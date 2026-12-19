@@ -600,6 +600,8 @@ internal sealed partial class BodyEmitter
             return;
         }
 
+        if (EmitDestroyElements(destroy)) return;
+
         var skip = _il.Create(OpCodes.Nop);
         if (AliveFlag(destroy.Variable) is { } flag)
         {
@@ -609,6 +611,61 @@ internal sealed partial class BodyEmitter
 
         EmitDispose(destroy.Variable, skipNull: true);
         _il.Append(skip);
+    }
+
+    /// <summary>
+    /// The elements of an array declared with `∅` that have a destructor: the whole array is destroyed by a helper of the runtime that
+    /// goes through the elements that have a value; an element that is replaced is destroyed if it has one.
+    /// </summary>
+    private bool EmitDestroyElements(IrDestroy destroy)
+    {
+        var runtime = _owner.Backend.Runtime;
+
+        // An element that is going to be replaced: its bit says if there is a value to destroy.
+        if (destroy.Variable is IrIndex { Indices.Length: 1 } element)
+        {
+            if (_elementIndex == null || IrVariables.KeyOf(element.Target) is not { } elementKey || !_elementBits.TryGetValue(elementKey, out var slot))
+                return false;
+
+            var skip = _il.Create(OpCodes.Nop);
+            _il.Emit(OpCodes.Ldloc, slot.Bits);
+            _il.Emit(OpCodes.Ldloc, _elementIndex);
+            _il.Emit(OpCodes.Ldc_I4_6);
+            _il.Emit(OpCodes.Shr);
+            _il.Emit(OpCodes.Ldelem_I8);
+            _il.Emit(OpCodes.Ldloc, _elementIndex);
+            _il.Emit(OpCodes.Ldc_I4, 63);
+            _il.Emit(OpCodes.And);
+            _il.Emit(OpCodes.Shr_Un);
+            _il.Emit(OpCodes.Ldc_I8, 1L);
+            _il.Emit(OpCodes.And);
+            _il.Emit(OpCodes.Brfalse, skip);
+            EmitDispose(destroy.Variable, skipNull: true);
+            _il.Append(skip);
+            return true;
+        }
+
+        if (destroy.RequireValue || IrVariables.KeyOf(destroy.Variable) is not { } key || !_elementBits.TryGetValue(key, out var bits)) return false;
+
+        if (StackBlockOf(destroy.Variable) is { } block)
+        {
+            var dispose = new GenericInstanceMethod(_target.ImportReference(runtime.DisposeBlock));
+            dispose.GenericArguments.Add(block.Element);
+            _il.Emit(OpCodes.Ldloc, block.Pointer);
+            _il.Emit(OpCodes.Ldc_I4, block.Length);
+            _il.Emit(OpCodes.Ldloc, bits.Bits);
+            _il.Emit(OpCodes.Call, dispose);
+            return true;
+        }
+
+        if (TypeOfNode(destroy.Variable) is not ArrayType array) return false;
+
+        var elements = new GenericInstanceMethod(_target.ImportReference(runtime.DisposeElements));
+        elements.GenericArguments.Add(array.ElementType);
+        EmitValue(destroy.Variable, null);
+        _il.Emit(OpCodes.Ldloc, bits.Bits);
+        _il.Emit(OpCodes.Call, elements);
+        return true;
     }
 
     private void EmitDispose(IrExpression operand, bool skipNull)
