@@ -62,6 +62,26 @@ func passesIt() int {
     return seen
 }
 
+# A value that is moved is destroyed once, by the place that has it now.
+struct MemoryHolder {
+    let MemoryTally inner
+}
+
+func movesIntoField(int amount) {
+    let value = new MemoryTally()
+    value.amount = amount
+    let holder = new MemoryHolder()
+    holder.inner = value
+}
+
+func movesToAnotherVariable() {
+    let first = new MemoryTally()
+    first.amount = 1
+    let second = new MemoryTally()
+    second.amount = 2
+    first = second
+}
+
 @public func testMemorySafety() {
     Test.newTestUnit("Builtins - memory safety - slices of an array stay in the function that has it")
     {
@@ -85,5 +105,19 @@ func passesIt() int {
         memoryLog = 0
         Test.assert(passesIt(), 8)
         Test.assert(memoryLog, 8)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a value moved into a field is destroyed once, with the holder")
+    {
+        memoryLog = 0
+        movesIntoField(9)
+        Test.assert(memoryLog, 9)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a value moved to another variable destroys the old one and is destroyed once")
+    {
+        memoryLog = 0
+        movesToAnotherVariable()
+        Test.assert(memoryLog, 12)
     }
 }

@@ -356,6 +356,10 @@ internal sealed partial class TypeChecker(
             case IrDefer deferStatement:
                 return CheckDefer(deferStatement);
 
+            // A value that was moved: the type checker made it, so it is known to be right.
+            case IrDelete { Moved: true } moved:
+                return moved;
+
             case IrDelete deleteStatement:
             {
                 var operand = VisitPerSize(deleteStatement.Operand);

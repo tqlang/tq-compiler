@@ -5,20 +5,40 @@ using Tqc.IR.References;
 namespace Tqc.Semantics;
 
 /// <summary>
-/// A value whose type has a destructor cannot be copied: the copy would have the same resource, and only one of them is destroyed. What a
-/// function may do with such a value is to use it by name (`let h = g` makes `h` another name for `g`), pass it to a call (the callee does
-/// not own it), give a new one (`new T()`, the result of a call) and return a variable it owns (the value goes to the caller). Everything
-/// that would keep the value in another place is a copy, and is reported: `a = b`, `this.f = b`, `array[i] = b`, `[b]`, and a `return`
-/// of something the function does not own (a parameter, a field, an element, another name of a value).
+/// A value whose type has a destructor has one owner: copying it would give two owners of the same resource, and each would destroy it.
+/// What a function may do with one:
+/// <list type="bullet">
+/// <item>use it by name (`let h = g` makes `h` another name for `g`), pass it to a call (the callee does not own it) and read it;</item>
+/// <item>give it a new value (`new T()`, a call);</item>
+/// <item><b>move</b> a variable it owns to another place (`a = b`, `this.f = b`, `array[i] = b`, `[b]`) or return it: the owner is the new place,
+/// and the variable is dead from then on, as after `destroy` but without the destructor. The checker adds that as `IrDelete { Moved: true }`
+/// after the statement, so the lifetime checker and the backends handle it as they do a `destroy`.</item>
+/// </list>
+/// What is not owned by the function (a parameter, a field, an element, another name of a value) cannot be moved: the one that owns it would
+/// destroy it too.
 /// </summary>
 internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<IrExpression, ITypeRef?> typeOf)
 {
     /// <summary>The locals that are another name for a value: `let h = g`.</summary>
     private readonly HashSet<object> _aliases = [];
 
-    public void Check(IrNode body) => Visit(body);
+    public void Check(IrBody body) => VisitBody(body);
 
-    private void Visit(IrNode node)
+    private void VisitBody(IrBody body)
+    {
+        for (var i = 0; i < body.Children.Count; i++)
+        {
+            var moved = new List<IrExpression>();
+            VisitStatement(body.Children[i], moved);
+
+            // The variable that was moved is dead after the statement.
+            foreach (var source in moved.DistinctBy(source => LifetimeChecker.VariableKey(source)))
+                body.Children.Insert(++i, new IrDelete(source.Location, source, Moved: true));
+        }
+    }
+
+    /// <summary>`moved` gets the variables that the expressions of this statement move; the nested statements have their own.</summary>
+    private void VisitStatement(IrNode node, List<IrExpression> moved)
     {
         switch (node)
         {
@@ -34,28 +54,60 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
             // `a = a` does nothing.
             case IrAssign assign when HasDestructor(assign.Source) && IsPlace(assign.Source)
                                       && !(LifetimeChecker.VariableKey(assign.Target) is { } target && target.Equals(LifetimeChecker.VariableKey(assign.Source))):
-                Report(assign.Source, "kept in another place");
+                Move(assign.Source, moved);
                 break;
 
+            // What `return` gives is the owner's to give: the function does not destroy it.
             case IrReturnStatement { Throws: false, ReturnValue: { } value } when HasDestructor(value) && IsPlace(value) && !IsOwnedLocal(value):
-                Report(value, "returned");
+                Report(value);
                 break;
 
             case IrArray array:
                 foreach (var element in array.Elements)
-                    if (HasDestructor(element) && IsPlace(element)) Report(element, "put in an array");
+                    if (HasDestructor(element) && IsPlace(element)) Move(element, moved);
                 break;
         }
 
-        if (node is IrBody body)
-            foreach (var child in body.Children) Visit(child);
-        else
-            foreach (var child in LifetimeChecker.ChildrenOf(node)) Visit(child);
+        foreach (var child in node is IrBody body ? body.Children : LifetimeChecker.ChildrenOf(node))
+        {
+            switch (child)
+            {
+                case IrBody nested:
+                    VisitBody(nested);
+                    break;
+
+                // A branch or the body of a loop that is not a block: there is nowhere to put what a move leaves after it.
+                case IrStatement nestedStatement when node is not IrBody and not IrExpressionStatement:
+                {
+                    var inner = new List<IrExpression>();
+                    VisitStatement(nestedStatement, inner);
+                    if (inner.Count > 0) report("A value that is moved here must be in a block ({ }), so the variable is marked as moved after it", inner[0].Location);
+                    break;
+                }
+
+                default:
+                    VisitStatement(child, moved);
+                    break;
+            }
+        }
     }
 
-    private void Report(IrExpression value, string what) =>
-        report($"The type of {Describe(value)} has a destructor, so the value cannot be copied: it would be {what} and destroyed twice. " +
+    private void Move(IrExpression source, List<IrExpression> moved)
+    {
+        if (IsOwnedLocal(source)) moved.Add(source);
+        else Report(source);
+    }
+
+    private void Report(IrExpression value) =>
+        report($"The type of {Describe(value)} has a destructor, and {Whose(value)}: it would be destroyed twice. " +
                "Use it by its name (`let other = value` is another name for it), or give a new value", value.Location);
+
+    private static string Whose(IrExpression value) => value switch
+    {
+        IrReference { Reference: ParameterReference } => "the function does not own it, so it cannot be kept or returned",
+        IrReference { Reference: LocalReference } => "it is another name for a value of somewhere else",
+        _ => "something else owns it, so it cannot be kept or returned",
+    };
 
     private static string Describe(IrExpression value) => value switch
     {

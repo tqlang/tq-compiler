@@ -77,7 +77,7 @@ public record IrDestroy(SourceLocation Location, IrExpression Variable) : IrStat
 }
 
 /// <summary>`destroy value`: calls the destructor of the value (and of its fields). It is the only way a destructor is called.</summary>
-public record IrDelete(SourceLocation Location, IrExpression Operand) : IrStatement(Location);
+public record IrDelete(SourceLocation Location, IrExpression Operand, bool Moved = false) : IrStatement(Location);
 
 /// <summary>
 /// `defer body` / `errdefer (error) body`: an action that runs when the block is left, in the reverse order of the ones registered. Where it is written

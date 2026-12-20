@@ -32,6 +32,9 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
     private readonly Stack<List<State>> _given = new();
     private readonly Dictionary<object, string> _names = [];
 
+    /// <summary>The variables whose value was moved to another place (see <c>IrDelete.Moved</c>): they are dead as the ones destroyed, with another message.</summary>
+    private readonly HashSet<object> _moved = [];
+
     /// <summary>
     /// The variables that are the same value: `let u = t` makes `u` another name for what `t` has (it does not own it), so a `destroy` of one
     /// destroys what the others point to. A variable leaves its group where a new value is assigned to it.
@@ -158,6 +161,7 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
 
                 VisitNode(@delete.Operand, ref state);
                 if (key != null) Deleted.Add(key);
+                if (key != null && @delete.Moved) _moved.Add(key);
                 if (key != null && state != null)
                 {
                     state[key] = true;
@@ -247,7 +251,9 @@ internal sealed class LifetimeChecker(Action<string, SourceLocation> report)
                         Report(deleted ? $"'{used}' is another name for '{destroyed}', which was destroyed: it cannot be used"
                                        : $"'{used}' is another name for '{destroyed}', which may have been destroyed: it cannot be used", reference.Location);
                     else
-                        Report(deleted ? $"'{used}' was deleted and cannot be used" : $"'{used}' may have been deleted and cannot be used", reference.Location);
+                        Report(_moved.Contains(usedKey)
+                            ? (deleted ? $"'{used}' was moved to another place and cannot be used" : $"'{used}' may have been moved to another place and cannot be used")
+                            : deleted ? $"'{used}' was deleted and cannot be used" : $"'{used}' may have been deleted and cannot be used", reference.Location);
                 }
                 return;
 

@@ -584,7 +584,8 @@ internal sealed partial class BodyEmitter
     /// <summary>`destroy value`: the `Dispose` of the value, which is its destructor (a value is disposed in place, not a copy of it).</summary>
     private void EmitDelete(IrDelete @delete)
     {
-        EmitDispose(@delete.Operand, skipNull: false);
+        // A value that was moved to another place is not destroyed here: only the variable stops having it.
+        if (!@delete.Moved) EmitDispose(@delete.Operand, skipNull: false);
         SetAlive(@delete.Operand, false);
     }
 
