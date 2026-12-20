@@ -1,0 +1,15 @@
+# error: E0503 14
+struct Guard {
+	let i32 n = 0
+
+	destructor() {
+		n = 0
+	}
+}
+
+func main() i32 {
+	let g = new Guard()
+	let h = g
+	h.n = 3
+	return g.n + h.n
+}

@@ -16,6 +16,12 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     /// <summary>The variables that something writes to: they are `mut` in Rust.</summary>
     private readonly HashSet<object> _mutated = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// `let h = g` of a struct that is not `Copy`: in Tq `h` is another name for `g`, so it is a reference to it in Rust (`&amp;g`, `&amp;mut g` when
+    /// something is written through it). The place it names is the value.
+    /// </summary>
+    private readonly Dictionary<object, IrExpression> _aliases = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The loops that are open: where `continue` goes (a label to leave the body of a loop that has a step).</summary>
     private readonly List<(string? ContinueLabel, string? BreakLabel)> _loops = [];
     private int _labels;
@@ -96,6 +102,42 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
         }
     }
 
+    private bool IsLentType(ITypeRef? type) => type != null && IsLent(type);
+
+    /// <summary>A thing that has an address: a variable, a field, an element.</summary>
+    private static bool IsPlace(IrExpression expression) => expression switch
+    {
+        IrReference { Reference: LocalReference or ParameterReference or FieldReference } => true,
+        IrAccess { access.Reference: FieldReference } => true,
+        IrIndex => true,
+        _ => false,
+    };
+
+    /// <summary>A variable that is a reference in Rust: a struct parameter that is lent, or an alias.</summary>
+    private bool IsReferenceVariable(IrExpression expression) => expression switch
+    {
+        IrReference { Reference: ParameterReference parameter } => IsLent(TypeExpressions.Raw(parameter.Parameter.Type)),
+        IrReference { Reference: LocalReference local } => _aliases.ContainsKey(local.Local),
+        _ => false,
+    };
+
+    /// <summary>`&amp;place`, `&amp;mut place`; a name that is a reference already is borrowed again (`&amp;*r`).</summary>
+    private RsExpr Borrow(IrExpression place, bool mutable) =>
+        new RsRef(IsReferenceVariable(place) ? new RsUnary("*", Value(place)) : Value(place), mutable);
+
+    /// <summary>
+    /// The value of an expression that is kept or given away by value. A struct that is read from a place that is only borrowed (a parameter,
+    /// an alias, a field) is a copy in Tq: `.clone()` in Rust. One that is a variable the function owns is moved.
+    /// </summary>
+    private RsExpr Owned(IrExpression expression)
+    {
+        var value = Value(expression);
+        if (!IsLentType(Types.Get(expression)) || !IsPlace(expression)) return value;
+        return expression is IrReference { Reference: LocalReference local } && !_aliases.ContainsKey(local.Local)
+            ? value
+            : new RsMethodCall(value, "clone", []);
+    }
+
     private bool IsLent(ITypeRef type) => type is StructTypeReference { Struct: TqStruct } && !owner.IsCopy(type);
 
     /// <summary>The value a field has in a new instance: the one written for it, or zero.</summary>
@@ -133,6 +175,9 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     {
         switch (node)
         {
+            case IrAssign { Target: IrLocal alias, Source: var source } when IsLentType(Types.Get(alias)) && IsPlace(source):
+                _aliases[alias] = source;
+                break;
             case IrAssign assign:
                 MarkWritten(assign.Target, declaration: true);
                 break;
@@ -195,9 +240,12 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 break;
             case IrLocal local:
                 _mutated.Add(local);
+                if (_aliases.TryGetValue(local, out var aliased)) MarkWritten(aliased, declaration: false);
                 break;
             case IrReference { Reference: LocalReference named }:
                 _mutated.Add(named.Local);
+                // Writing through a name is writing to what it names.
+                if (_aliases.TryGetValue(named.Local, out var named2)) MarkWritten(named2, declaration: false);
                 break;
             case IrReference { Reference: ParameterReference parameter }:
                 _mutated.Add(parameter.Parameter);
@@ -241,7 +289,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
 
             case IrReturnStatement @return:
             {
-                var result = @return.ReturnValue == null ? (_inConstructor ? new RsName("this") : null) : Value(@return.ReturnValue);
+                var result = @return.ReturnValue == null ? (_inConstructor ? new RsName("this") : null) : Owned(@return.ReturnValue);
                 var cleanup = new List<RsStmt>();
                 foreach (var step in @return.Cleanup ?? []) Statement(step, cleanup);
 
@@ -328,6 +376,11 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     {
         switch (expression)
         {
+            // `let h = g`: another name for `g`.
+            case IrAssign { Target: IrLocal alias, Source: var source } when _aliases.ContainsKey(alias):
+                output.Add(new RsLet(TypeLowering.Identifier(alias.name), null, Borrow(source, _mutated.Contains(alias)), false, location));
+                break;
+
             // `let x = value`
             case IrAssign { Target: IrLocal local } declaration:
                 output.Add(new RsLet(TypeLowering.Identifier(local.name), LocalType(local), Value(declaration.Source), IsMutable(local), location));
@@ -342,7 +395,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 throw new Unsupported($"The declaration of '{local.name}' has no value", location);
 
             case IrAssign assign:
-                output.Add(new RsExprStmt(new RsAssign(Target(assign.Target), Value(assign.Source)), location));
+                output.Add(new RsExprStmt(new RsAssign(Target(assign.Target), Owned(assign.Source)), location));
                 break;
 
             case IrUnary { Operator: UnaryOperator.Increment or UnaryOperator.Decrement } step:
@@ -504,7 +557,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 return new RsArrayLit(array.Elements.Select(Value).ToArray());
 
             case IrAssign assign:
-                return new RsAssign(Target(assign.Target), Value(assign.Source));
+                return new RsAssign(Target(assign.Target), Owned(assign.Source));
 
             default:
                 throw new Unsupported($"A {expression.GetType().Name} cannot be written for Rust yet", expression.Location);
@@ -593,7 +646,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
             var lent = i < (target.Parameters?.Length ?? 0) && IsLent(TypeExpressions.Raw(target.Parameters![i].Type));
 
             // A parameter that is already a reference is passed on as it is.
-            var alreadyLent = arguments[i] is IrReference { Reference: ParameterReference reference } && IsLent(TypeExpressions.Raw(reference.Parameter.Type));
+            var alreadyLent = IsReferenceVariable(arguments[i]);
             if (lent && !alreadyLent) value = new RsRef(value, owner.BodyOf(target)?.ParameterMutated(i) == true);
             lowered[i] = value;
         }

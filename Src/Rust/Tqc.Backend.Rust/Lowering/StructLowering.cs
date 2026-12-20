@@ -39,7 +39,7 @@ internal sealed class StructLowering(ModuleLowering owner, TqModule module, TqSt
             yield break;
         }
 
-        yield return new RsStruct(Name, lowered, owner.IsCopy(@struct) ? ["Clone", "Copy"] : [], @struct.SourceLocation);
+        yield return new RsStruct(Name, lowered, owner.IsCopy(@struct) ? ["Clone", "Copy"] : ["Clone"], @struct.SourceLocation);
 
         var functions = new List<RsFn>();
 

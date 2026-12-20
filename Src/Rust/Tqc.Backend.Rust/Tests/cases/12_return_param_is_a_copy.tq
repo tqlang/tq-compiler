@@ -1,4 +1,4 @@
-# error: E0308 11
+# exit: 8
 struct Guard {
 	let i32 n = 0
 
@@ -13,6 +13,7 @@ func same(Guard g) Guard {
 
 func main() i32 {
 	let g = new Guard()
+	g.n = 4
 	let h = same(g)
-	return h.n
+	return h.n + g.n
 }

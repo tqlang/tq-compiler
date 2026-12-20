@@ -1,4 +1,4 @@
-# error: E0382 13
+# exit: 6
 struct Guard {
 	let i32 n = 0
 
@@ -9,6 +9,7 @@ struct Guard {
 
 func main() i32 {
 	let g = new Guard()
+	g.n = 3
 	let h = g
 	return g.n + h.n
 }
