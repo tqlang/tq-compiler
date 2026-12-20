@@ -1,18 +1,20 @@
 <Solution>
   <Folder Name="/Src/">
-    <Project Path="Src/Tqc.Backend.Cecil/Tqc.Backend.Cecil.csproj" />
     <Project Path="Src/Tqc.Build.Toml/Tqc.Build.Toml.csproj" />
     <Project Path="Src/Tqc.Build/Tqc.Build.csproj" />
     <Project Path="Src/Tqc.CLI/Tqc.CLI.csproj" />
     <Project Path="Src/Tqc.Core/Tqc.Core.csproj" />
     <Project Path="Src/Tqc.Diagnostics/Tqc.Diagnostics.csproj" />
-    <Project Path="Src/Tqc.Dotnet/Tqc.Dotnet.csproj" />
     <Project Path="Src/Tqc.Incremental/Tqc.Incremental.csproj" />
-    <Project Path="Src/Tqc.Nuget/Tqc.Nuget.csproj" />
     <Project Path="Src/Tqc.IR/Tqc.IR.csproj" />
     <Project Path="Src/Tqc.Semantics/Tqc.Semantics.csproj" />
     <Project Path="Src/Tqc.Syntax/Tqc.Syntax.csproj" />
-    <Project Path="Src\Tqc.Backend.Cecil.Runtime\Tqc.Backend.Cecil.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/Src/Dotnet/">
+    <Project Path="Src/Dotnet/Tqc.Backend.Cecil/Tqc.Backend.Cecil.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Backend.Cecil.Runtime/Tqc.Backend.Cecil.Runtime.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Dotnet/Tqc.Dotnet.csproj" />
+    <Project Path="Src/Dotnet/Tqc.Nuget/Tqc.Nuget.csproj" />
   </Folder>
   <Folder Name="/Src/Protocols/">
     <Project Path="Src/Protocols/Tqc.Lsp.Protocol/Tqc.Lsp.Protocol.csproj" />

@@ -9,9 +9,9 @@
     <ItemGroup>
       <!-- not used by the code of the backend: it is the assembly that the backend reads and completes -->
       <ProjectReference Include="..\Tqc.Backend.Cecil.Runtime\Tqc.Backend.Cecil.Runtime.csproj" />
-      <ProjectReference Include="..\Tqc.Diagnostics\Tqc.Diagnostics.csproj" />
+      <ProjectReference Include="..\..\Tqc.Diagnostics\Tqc.Diagnostics.csproj" />
       <ProjectReference Include="..\Tqc.Dotnet\Tqc.Dotnet.csproj" />
-      <ProjectReference Include="..\Tqc.IR\Tqc.IR.csproj" />
+      <ProjectReference Include="..\..\Tqc.IR\Tqc.IR.csproj" />
     </ItemGroup>
 
     <ItemGroup>
