@@ -187,8 +187,11 @@ internal class Lexer(string Source, string Path)
             case '⋏': return GetTokenValue(TokenKind.BitwiseAnd);
             case '⋎': return GetTokenValue(TokenKind.BitwiseOr);
             case '⊕': return GetTokenValue(TokenKind.BitwiseXor);
+            //case '∅': return GetTokenValue(TokenKind.Undefined);
         }
-         
+        
+        if (c.Value == 0x2205) return GetTokenValue(TokenKind.Identifier);
+        
         if (c.IsDecimalDigit())
         {
             var numBase = 10;
@@ -245,10 +248,7 @@ internal class Lexer(string Source, string Path)
             return GetTokenValue(isFloating ? TokenKind.FloatingNumberLiteral : TokenKind.IntegerNumberLiteral);
 
         }
-
-        // `∅` (the empty set) is `undefined`: a value that is not there yet. It is the name of one, so it goes where a name does.
-        if (c.Value == 0x2205) return GetTokenValue(TokenKind.Identifier);
-
+        
         // Build identifier token
         if (c.IsIdentifierStart())
         {

@@ -55,6 +55,7 @@ public enum TokenKind
     BitwiseAnd, // ⋏
     BitwiseOr,  // ⋎
     BitwiseXor, // ⊕
+    Undefined,  // ∅
     
     Plus,              // +
     Increment,         // ++
