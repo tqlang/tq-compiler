@@ -1,0 +1,19 @@
+# exit: 5
+struct Guard {
+	let i32 n = 0
+
+	destructor() {
+		n = 0
+	}
+}
+
+func use(Guard g) i32 { return g.n + 2 }
+
+func main() i32 {
+	let g = new Guard()
+	g.n = 3
+	let i32 r = use(g)
+	let t = new Guard()
+	destroy t
+	return r
+}

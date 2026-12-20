@@ -1,0 +1,12 @@
+# exit: 7
+struct Box {
+	let i32 a = 0
+	let f64 b
+	let [3]i32 c
+}
+
+func main() i32 {
+	let x = new Box()
+	x.c[1] = 7
+	return x.c[1] + x.a
+}

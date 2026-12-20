@@ -10,8 +10,18 @@ public sealed record RsCrate(string Name, IReadOnlyList<RsItem> Items);
 
 public abstract record RsItem;
 
-/// <summary>`fn name(parameters) -> return { body }`.</summary>
-public sealed record RsFn(string Name, IReadOnlyList<RsParam> Parameters, RsType? Return, RsBlock Body, bool IsPublic = false, SourceLocation? Origin = null) : RsItem;
+public enum RsSelf { None, Ref, RefMut }
+
+/// <summary>`fn name(&self, parameters) -> return { body }`.</summary>
+public sealed record RsFn(string Name, IReadOnlyList<RsParam> Parameters, RsType? Return, RsBlock Body, bool IsPublic = false, SourceLocation? Origin = null, RsSelf Self = RsSelf.None) : RsItem;
+
+public sealed record RsField(string Name, RsType Type);
+
+/// <summary>`#[derive(...)] pub struct Name { fields }`.</summary>
+public sealed record RsStruct(string Name, IReadOnlyList<RsField> Fields, IReadOnlyList<string> Derives, SourceLocation? Origin = null) : RsItem;
+
+/// <summary>`impl Name { functions }` or, with a trait, `impl Trait for Name { functions }`.</summary>
+public sealed record RsImpl(string TypeName, IReadOnlyList<RsFn> Functions, string? Trait = null) : RsItem;
 
 public sealed record RsParam(string Name, RsType Type, bool IsMutable = false);
 
@@ -27,6 +37,9 @@ public sealed record RsArrayType(RsType Element, long Length) : RsType;
 
 /// <summary>`()`</summary>
 public sealed record RsUnitType : RsType;
+
+/// <summary>`&T`, `&mut T`</summary>
+public sealed record RsRefType(RsType Inner, bool IsMutable) : RsType;
 
 // ---- Statements
 
@@ -70,7 +83,16 @@ public sealed record RsAssign(RsExpr Target, RsExpr Value) : RsExpr;
 /// <summary>`target += value` and the like: <c>Operator</c> is `+=`.</summary>
 public sealed record RsCompoundAssign(string Operator, RsExpr Target, RsExpr Value) : RsExpr;
 
+/// <summary>`target.field`</summary>
+public sealed record RsFieldAccess(RsExpr Target, string Name) : RsExpr;
+
+/// <summary>`Type { a: 1, b: 2 }`</summary>
+public sealed record RsStructLit(string Type, IReadOnlyList<(string Name, RsExpr Value)> Fields) : RsExpr;
+
 public sealed record RsIndexExpr(RsExpr Target, RsExpr Index) : RsExpr;
+
+/// <summary>`[value; N]`</summary>
+public sealed record RsArrayRepeat(RsExpr Value, long Length) : RsExpr;
 
 /// <summary>`[a, b, c]`</summary>
 public sealed record RsArrayLit(IReadOnlyList<RsExpr> Elements) : RsExpr;

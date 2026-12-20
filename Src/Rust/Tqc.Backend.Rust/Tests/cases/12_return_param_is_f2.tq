@@ -1,0 +1,18 @@
+# error: E0308 11
+struct Guard {
+	let i32 n = 0
+
+	destructor() {
+		n = 0
+	}
+}
+
+func same(Guard g) Guard {
+	return g
+}
+
+func main() i32 {
+	let g = new Guard()
+	let h = same(g)
+	return h.n
+}

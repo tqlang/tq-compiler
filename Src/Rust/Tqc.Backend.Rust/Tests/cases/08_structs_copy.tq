@@ -1,0 +1,26 @@
+# exit: 115
+struct Point {
+	let i32 x = 0
+	let i32 y = 0
+
+	constructor(i32 x, i32 y) {
+		this.x = x
+		this.y = y
+	}
+
+	func sum() i32 { return x + y }
+	func move(i32 dx) { x = x + dx }
+}
+
+func shift(Point p) i32 {
+	p.x = p.x + 100
+	return p.x
+}
+
+func main() i32 {
+	let a = new Point(1, 2)
+	a.move(10)
+	let b = a
+	let i32 s = shift(b)
+	return a.sum() + b.sum() - s + 200
+}

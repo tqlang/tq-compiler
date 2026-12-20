@@ -25,38 +25,106 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
         public SourceLocation Location { get; } = location;
     }
 
-    public RsFn? Lower(string name)
+    /// <summary>`self` in a method, `this` in a constructor: what the fields of the implicit receiver are read from.</summary>
+    private string _receiver = "self";
+    private bool _inConstructor;
+
+    /// <summary>Whether the function writes to a field of its receiver, or calls something that does: its `self` is `&mut self`.</summary>
+    public bool SelfMutated { get; private set; }
+
+    /// <summary>Whether the parameter is written to (directly or through a callee): a struct passed by reference is then `&mut`.</summary>
+    public bool ParameterMutated(int index) => function.Parameters is { } parameters && index < parameters.Length && _mutated.Contains(parameters[index]);
+
+    /// <summary>Finds what the function writes to. Run until nothing changes: a call depends on what the callee writes to.</summary>
+    public bool Prepare()
+    {
+        var before = _mutated.Count + (SelfMutated ? 1 : 0);
+        if (function.Body != null) ScanWrites(function.Body);
+        return _mutated.Count + (SelfMutated ? 1 : 0) != before;
+    }
+
+    public RsFn? Lower(string name) => Build(name, RsSelf.None, constructor: null);
+
+    /// <summary>A function of a struct: a static one has no `self`; the others read it by `&amp;self`, or `&amp;mut self` if they write to it.</summary>
+    public RsFn? LowerMethod(string name, bool forceMutable = false) =>
+        Build(name, function.IsStatic ? RsSelf.None : forceMutable || SelfMutated ? RsSelf.RefMut : RsSelf.Ref, constructor: null);
+
+    public RsFn? LowerConstructor(string name, string structName, IReadOnlyList<TqField> fields) =>
+        Build(name, RsSelf.None, (structName, fields));
+
+    private RsFn? Build(string name, RsSelf self, (string Struct, IReadOnlyList<TqField> Fields)? constructor)
     {
         if (function.Body == null) return null;
 
         try
         {
-            ScanWrites(function.Body);
+            _inConstructor = constructor != null;
+            _receiver = _inConstructor ? "this" : "self";
 
             var parameters = new List<RsParam>();
             foreach (var parameter in function.Parameters ?? [])
             {
-                var type = TypeLowering.Lower(TypeExpressions.Raw(parameter.Type))
-                           ?? throw new Unsupported($"The type '{TypeExpressions.Raw(parameter.Type)}' of the parameter '{parameter.Name}' cannot be written for Rust yet", function.SourceLocation);
-                parameters.Add(new RsParam(TypeLowering.Identifier(parameter.Name), type, _mutated.Contains(parameter)));
+                var raw = TypeExpressions.Raw(parameter.Type);
+                var type = owner.LowerType(raw)
+                           ?? throw new Unsupported($"The type '{raw}' of the parameter '{parameter.Name}' cannot be written for Rust yet", function.SourceLocation);
+
+                // A struct that is not `Copy` is lent: a copy of it in Tq is a move here.
+                if (IsLent(raw)) parameters.Add(new RsParam(TypeLowering.Identifier(parameter.Name), new RsRefType(type, _mutated.Contains(parameter))));
+                else parameters.Add(new RsParam(TypeLowering.Identifier(parameter.Name), type, _mutated.Contains(parameter)));
             }
 
             RsType? returns = null;
-            if (function.ReturnType != null)
+            if (constructor != null) returns = new RsPathType(constructor.Value.Struct);
+            else if (function.ReturnType != null)
             {
                 var raw = TypeExpressions.Raw(function.ReturnType);
-                returns = TypeLowering.Lower(raw) ?? throw new Unsupported($"The return type '{raw}' cannot be written for Rust yet", function.SourceLocation);
+                returns = owner.LowerType(raw) ?? throw new Unsupported($"The return type '{raw}' cannot be written for Rust yet", function.SourceLocation);
             }
 
             var statements = new List<RsStmt>();
+            if (constructor != null)
+                statements.Add(new RsLet("this", null, new RsStructLit(constructor.Value.Struct, constructor.Value.Fields.Select(field => (TypeLowering.Identifier(field.Name), FieldValue(field))).ToList()), true));
+
             foreach (var statement in function.Body.Children) Statement(statement, statements);
-            return new RsFn(name, parameters, returns, new RsBlock(statements), IsPublic: false, function.SourceLocation);
+            if (constructor != null) statements.Add(new RsTail(new RsName("this")));
+            return new RsFn(name, parameters, returns, new RsBlock(statements), IsPublic: false, function.SourceLocation, self);
         }
         catch (Unsupported unsupported)
         {
             diagnostics.ReportError(new RustBackendError(unsupported.Message, unsupported.Location));
             return null;
         }
+    }
+
+    private bool IsLent(ITypeRef type) => type is StructTypeReference { Struct: TqStruct } && !owner.IsCopy(type);
+
+    /// <summary>The value a field has in a new instance: the one written for it, or zero.</summary>
+    public RsExpr FieldValue(TqField field)
+    {
+        try
+        {
+            if (field.Value != null) return Value(field.Value);
+            var type = ModuleLowering.FieldType(field) ?? throw new Unsupported($"The type of the field '{field.Name}' cannot be written for Rust yet", field.SourceLocation);
+            return Zero(type, field.SourceLocation);
+        }
+        catch (Unsupported unsupported)
+        {
+            diagnostics.ReportError(new RustBackendError(unsupported.Message, unsupported.Location));
+            return new RsLit("0");
+        }
+    }
+
+    private RsExpr Zero(ITypeRef type, SourceLocation location)
+    {
+        if (TypeLowering.PrimitiveName(type) is { } name)
+            return new RsLit(name == "bool" ? "false" : name[0] == 'f' ? $"0.0_{name}" : $"0_{name}");
+
+        return type switch
+        {
+            ArrayTypeRef array => new RsArrayRepeat(Zero(array.Element, location), array.Length),
+            StructTypeReference { Struct: TqStruct { Constructors.Count: 0 } inner } when owner.NameOf(inner) is { } structName => new RsCall(new RsName($"{structName}::new"), []),
+            _ => throw new Unsupported($"A field of the type '{type}' has no value to start with in Rust yet", location),
+        };
     }
 
     // ---- Which variables are written
@@ -71,9 +139,45 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
             case IrUnary { Operator: UnaryOperator.Increment or UnaryOperator.Decrement } step:
                 MarkWritten(step.Operand, declaration: false);
                 break;
+            case IrCall call:
+                ScanCall(call);
+                break;
+            case IrNew { Constructor: TqFunction constructor } created:
+                ScanArguments(constructor, created.ArgumentsList.arguments);
+                break;
         }
 
         foreach (var child in Children(node)) ScanWrites(child);
+    }
+
+    /// <summary>The function and the receiver of a call: `f(x)`, `this.f(x)` (receiver null: the implicit `this`), `value.f(x)`, `Type.f(x)` (static).</summary>
+    private static (TqFunction Function, IrExpression? Receiver, bool Implicit)? Target(IrCall call) => call.callee switch
+    {
+        IrReference { Reference: FunctionTypeReference { Function: TqFunction target } } => (target, null, true),
+        IrAccess { access.Reference: FunctionTypeReference { Function: TqFunction target }, baseExpr: var receiver } => (target, receiver, false),
+        _ => null,
+    };
+
+    private void ScanCall(IrCall call)
+    {
+        if (Target(call) is not { } found) return;
+        var (target, receiver, isImplicit) = found;
+
+        if (!target.IsStatic && target.Owner != null && owner.BodyOf(target) is { SelfMutated: true })
+        {
+            if (isImplicit) SelfMutated = true;
+            else MarkWritten(receiver!, declaration: false);
+        }
+
+        ScanArguments(target, call.ArgumentsList.arguments);
+    }
+
+    private void ScanArguments(TqFunction target, IrExpression[] arguments)
+    {
+        if (owner.BodyOf(target) is not { } callee) return;
+        for (var i = 0; i < arguments.Length && i < (target.Parameters?.Length ?? 0); i++)
+            if (callee.ParameterMutated(i) && IsLent(TypeExpressions.Raw(target.Parameters![i].Type)))
+                MarkWritten(arguments[i], declaration: false);
     }
 
     private IEnumerable<IrNode> Children(IrNode node) => node switch
@@ -100,6 +204,12 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 break;
             case IrIndex index:
                 MarkWritten(index.Target, declaration: false);
+                break;
+            case IrAccess access:
+                MarkWritten(access.baseExpr, declaration: false);
+                break;
+            case IrReference { Reference: FieldReference or ThisReference }:
+                SelfMutated = true;
                 break;
         }
     }
@@ -129,11 +239,36 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
             case IrReturnStatement { Throws: true } @throw:
                 throw new Unsupported("`throw` cannot be written for Rust yet (phase 5 of the plan)", @throw.Location);
 
-            case IrReturnStatement { Cleanup.Length: > 0 } cleaned:
-                throw new Unsupported("A return that destroys variables cannot be written for Rust yet (phase 2 of the plan)", cleaned.Location);
-
             case IrReturnStatement @return:
-                output.Add(new RsExprStmt(new RsReturn(@return.ReturnValue == null ? null : Value(@return.ReturnValue)), @return.Location));
+            {
+                var result = @return.ReturnValue == null ? (_inConstructor ? new RsName("this") : null) : Value(@return.ReturnValue);
+                var cleanup = new List<RsStmt>();
+                foreach (var step in @return.Cleanup ?? []) Statement(step, cleanup);
+
+                // What is returned is worked out before the temporaries go.
+                if (cleanup.Count > 0 && result != null)
+                {
+                    output.Add(new RsLet("__result", null, result, false, @return.Location));
+                    result = new RsName("__result");
+                }
+
+                output.AddRange(cleanup);
+                output.Add(new RsExprStmt(new RsReturn(result), @return.Location));
+                break;
+            }
+
+            // The destruction the compiler adds where a variable goes out of scope is Rust's own (`Drop`, where the value is not moved): only the
+            // temporaries, which Tq destroys at the end of the statement, are dropped by hand. A variable that must have a value is checked by `rustc`.
+            case IrDestroy { RequireValue: true }:
+                break;
+
+            case IrDestroy { Variable: var variable }:
+                if (VariableName(variable) is { } destroyed && destroyed.StartsWith("__temporary", StringComparison.Ordinal))
+                    output.Add(new RsExprStmt(new RsCall(new RsName("drop"), [new RsName(TypeLowering.Identifier(destroyed))]), Where(node)));
+                break;
+
+            case IrDelete delete:
+                output.Add(new RsExprStmt(new RsCall(new RsName("drop"), [Value(delete.Operand)]), delete.Location));
                 break;
 
             case IrIf @if:
@@ -148,17 +283,16 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 For(@for, output);
                 break;
 
-            case IrBreak { Cleanup.Length: > 0 } or IrBreak { Value: not null }:
+            case IrBreak { Value: not null }:
                 throw new Unsupported("This `break` cannot be written for Rust yet", ((IrBreak)node).Location);
 
             case IrBreak @break:
+                foreach (var step in @break.Cleanup ?? []) Statement(step, output);
                 output.Add(new RsExprStmt(new RsBreak(_loops.Count > 0 ? _loops[^1].BreakLabel : null), @break.Location));
                 break;
 
-            case IrContinue { Cleanup.Length: > 0 } cleanedContinue:
-                throw new Unsupported("This `continue` cannot be written for Rust yet", cleanedContinue.Location);
-
             case IrContinue @continue:
+                foreach (var step in @continue.Cleanup ?? []) Statement(step, output);
                 output.Add(new RsExprStmt(_loops.Count > 0 && _loops[^1].ContinueLabel is { } label ? new RsBreak(label) : new RsContinue(), @continue.Location));
                 break;
 
@@ -166,6 +300,13 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 throw new Unsupported($"A {node.GetType().Name} cannot be written for Rust yet", Where(node));
         }
     }
+
+    private static string? VariableName(IrExpression variable) => variable switch
+    {
+        IrLocal local => local.name,
+        IrReference { Reference: LocalReference local } => local.Local.name,
+        _ => null,
+    };
 
     private static SourceLocation Where(IrNode node) => node switch
     {
@@ -215,7 +356,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     }
 
     private RsType? LocalType(IrLocal local) =>
-        TypeLowering.Lower(Types.Get(local)) ?? throw new Unsupported($"The type '{Types.Get(local)?.ToString() ?? "?"}' of '{local.name}' cannot be written for Rust yet", local.Location);
+        owner.LowerType(Types.Get(local)) ?? throw new Unsupported($"The type '{Types.Get(local)?.ToString() ?? "?"}' of '{local.name}' cannot be written for Rust yet", local.Location);
 
     private RsExpr If(IrIf @if) =>
         new RsIf(Value(@if.Condition), BlockOf(@if.Then), @if.Else switch
@@ -296,7 +437,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
 
     private RsExpr Target(IrExpression target) => target switch
     {
-        IrReference or IrIndex => Value(target),
+        IrReference or IrIndex or IrAccess => Value(target),
         _ => throw new Unsupported($"Writing to a {target.GetType().Name} cannot be written for Rust yet", target.Location),
     };
 
@@ -321,6 +462,19 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
 
             case IrReference { Reference: ParameterReference parameter }:
                 return new RsName(TypeLowering.Identifier(parameter.Parameter.Name));
+
+            // A field of the implicit `this`.
+            case IrReference { Reference: FieldReference field }:
+                return new RsFieldAccess(new RsName(_receiver), TypeLowering.Identifier(field.Field.Name));
+
+            case IrReference { Reference: ThisReference }:
+                return new RsName(_receiver);
+
+            case IrAccess { access.Reference: FieldReference field } access:
+                return new RsFieldAccess(Value(access.baseExpr), TypeLowering.Identifier(field.Field.Name));
+
+            case IrNew created:
+                return New(created);
 
             case IrConvert convert:
                 return Convert(convert);
@@ -429,11 +583,52 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
         throw new Unsupported($"The operator '{binary.Operator}' cannot be written for Rust yet", binary.Location);
     }
 
+    /// <summary>The arguments of a call: a struct that is not `Copy` is lent (`&amp;x`, `&amp;mut x`), the rest is passed as it is.</summary>
+    private RsExpr[] Arguments(TqFunction target, IrExpression[] arguments)
+    {
+        var lowered = new RsExpr[arguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var value = Value(arguments[i]);
+            var lent = i < (target.Parameters?.Length ?? 0) && IsLent(TypeExpressions.Raw(target.Parameters![i].Type));
+
+            // A parameter that is already a reference is passed on as it is.
+            var alreadyLent = arguments[i] is IrReference { Reference: ParameterReference reference } && IsLent(TypeExpressions.Raw(reference.Parameter.Type));
+            if (lent && !alreadyLent) value = new RsRef(value, owner.BodyOf(target)?.ParameterMutated(i) == true);
+            lowered[i] = value;
+        }
+
+        return lowered;
+    }
+
+    private RsExpr New(IrNew created)
+    {
+        if (created.Constructor is not TqFunction constructor || constructor.Owner is not TqStruct @struct || owner.NameOf(@struct) is not { } name)
+        {
+            // A struct with no constructor of its own: `new T()` gives its default.
+            if (created.Constructor == null && Types.Get(created) is StructTypeReference { Struct: TqStruct { Constructors.Count: 0 } plain } && owner.NameOf(plain) is { } plainName)
+                return new RsCall(new RsName($"{plainName}::new"), []);
+
+            throw new Unsupported("This `new` cannot be written for Rust yet", created.Location);
+        }
+
+        var index = @struct.Constructors.ToList().IndexOf((TqConstructor)constructor);
+        return new RsCall(new RsName($"{name}::{(@struct.Constructors.Count == 1 ? "new" : $"new_{index}")}"), Arguments(constructor, created.ArgumentsList.arguments));
+    }
+
     private RsExpr Call(IrCall call)
     {
-        if (call.callee is not IrReference { Reference: FunctionTypeReference { Function: TqFunction target } } || !owner.Knows(target))
+        if (Target(call) is not { } found || !owner.Knows(found.Function))
             throw new Unsupported("Only the calls to the functions of the module can be written for Rust yet", call.Location);
 
-        return new RsCall(new RsName(owner.NameOf(target)), call.ArgumentsList.arguments.Select(Value).ToArray());
+        var (target, receiver, isImplicit) = found;
+        var arguments = Arguments(target, call.ArgumentsList.arguments);
+
+        // A function of a namespace.
+        if (target.Owner is not TqStruct @struct) return new RsCall(new RsName(owner.NameOf(target)), arguments);
+
+        var name = owner.MethodName(target);
+        if (target.IsStatic) return new RsCall(new RsName($"{owner.NameOf(@struct)}::{name}"), arguments);
+        return new RsMethodCall(isImplicit ? new RsName(_receiver) : Value(receiver!), name, arguments);
     }
 }

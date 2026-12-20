@@ -1,0 +1,14 @@
+# error: E0382 13
+struct Guard {
+	let i32 n = 0
+
+	destructor() {
+		n = 0
+	}
+}
+
+func main() i32 {
+	let g = new Guard()
+	let h = g
+	return g.n + h.n
+}

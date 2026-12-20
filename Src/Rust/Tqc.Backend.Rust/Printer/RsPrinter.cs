@@ -43,15 +43,40 @@ public sealed class RsPrinter
         switch (item)
         {
             case RsFn function:
-            {
-                var parameters = string.Join(", ", function.Parameters.Select(p => $"{(p.IsMutable ? "mut " : "")}{p.Name}: {Type(p.Type)}"));
-                var returns = function.Return is null or RsUnitType ? "" : $" -> {Type(function.Return)}";
-                Line($"{(function.IsPublic ? "pub " : "")}fn {function.Name}({parameters}){returns} {{", function.Origin);
-                Block(function.Body.Statements, closing: "}");
+                Function(function);
                 break;
-            }
+
+            case RsStruct @struct:
+                if (@struct.Derives.Count > 0) Line($"#[derive({string.Join(", ", @struct.Derives)})]");
+                Line($"struct {@struct.Name} {{", @struct.Origin);
+                _indent++;
+                foreach (var field in @struct.Fields) Line($"{field.Name}: {Type(field.Type)},");
+                _indent--;
+                Line("}");
+                break;
+
+            case RsImpl impl:
+                Line(impl.Trait == null ? $"impl {impl.TypeName} {{" : $"impl {impl.Trait} for {impl.TypeName} {{");
+                _indent++;
+                for (var i = 0; i < impl.Functions.Count; i++)
+                {
+                    if (i > 0) Line();
+                    Function(impl.Functions[i]);
+                }
+                _indent--;
+                Line("}");
+                break;
             default: throw new NotSupportedException(item.GetType().Name);
         }
+    }
+
+    private void Function(RsFn function)
+    {
+        var parameters = function.Parameters.Select(p => $"{(p.IsMutable ? "mut " : "")}{p.Name}: {Type(p.Type)}").ToList();
+        if (function.Self != RsSelf.None) parameters.Insert(0, function.Self == RsSelf.RefMut ? "&mut self" : "&self");
+        var returns = function.Return is null or RsUnitType ? "" : $" -> {Type(function.Return)}";
+        Line($"{(function.IsPublic ? "pub " : "")}fn {function.Name}({string.Join(", ", parameters)}){returns} {{", function.Origin);
+        Block(function.Body.Statements, closing: "}");
     }
 
     // ---- Statements
@@ -165,6 +190,7 @@ public sealed class RsPrinter
         RsPathType path => path.Name,
         RsArrayType array => $"[{Type(array.Element)}; {array.Length}]",
         RsUnitType => "()",
+        RsRefType reference => $"&{(reference.IsMutable ? "mut " : "")}{Type(reference.Inner)}",
         _ => throw new NotSupportedException(type.GetType().Name),
     };
 
@@ -184,7 +210,10 @@ public sealed class RsPrinter
         RsMethodCall call => $"{Operand(call.Receiver)}.{call.Method}({string.Join(", ", call.Arguments.Select(Expr))})",
         RsAssign assign => $"{Expr(assign.Target)} = {Expr(assign.Value)}",
         RsCompoundAssign assign => $"{Expr(assign.Target)} {assign.Operator} {Expr(assign.Value)}",
+        RsFieldAccess access => $"{Operand(access.Target)}.{access.Name}",
+        RsStructLit literal => $"{literal.Type} {{ {string.Join(", ", literal.Fields.Select(f => $"{f.Name}: {Expr(f.Value)}"))} }}",
         RsIndexExpr index => $"{Operand(index.Target)}[{Expr(index.Index)}]",
+        RsArrayRepeat repeat => $"[{Expr(repeat.Value)}; {repeat.Length}]",
         RsArrayLit array => $"[{string.Join(", ", array.Elements.Select(Expr))}]",
         RsRange range => $"{(range.From == null ? "" : Operand(range.From))}{(range.Inclusive ? "..=" : "..")}{(range.To == null ? "" : Operand(range.To))}",
         RsRef reference => $"&{(reference.IsMutable ? "mut " : "")}{Operand(reference.Operand)}",
