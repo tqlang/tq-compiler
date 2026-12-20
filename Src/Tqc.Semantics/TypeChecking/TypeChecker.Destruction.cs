@@ -76,7 +76,19 @@ internal sealed partial class TypeChecker
         public void Function(TqFunction function)
         {
             _function = function;
-            Body(function.Body!, isLoop: false);
+
+            // A parameter that is consumed is the function's: it destroys it where the body ends, unless it was moved or returned.
+            var consumed = new List<Owned>();
+            foreach (var parameter in function.Parameters ?? [])
+            {
+                if (!parameter.Consume || TypeExpressions.Raw(parameter.Type) is not { } type || !Destructors.IsByValue(type) || !Destructors.Has(type)) continue;
+
+                var reference = new IrReference(function.Body!.Location, new ParameterReference(parameter));
+                checker.TypeTable.Set(reference, type);
+                consumed.Add(new Owned(parameter, reference));
+            }
+
+            Body(function.Body!, isLoop: false, consumed);
         }
 
         private readonly HashSet<IrBody> _catches = new(ReferenceEqualityComparer.Instance);
@@ -321,12 +333,12 @@ internal sealed partial class TypeChecker
                 case IrCall call:
                 {
                     var callee = Hoist(call.callee);
-                    HoistArguments(call.ArgumentsList);
+                    HoistArguments(call.ArgumentsList, CopyChecker.ParametersOf(call));
                     return callee == call.callee ? call : Keep(call, call with { callee = callee });
                 }
 
                 case IrNew @new:
-                    HoistArguments(@new.ArgumentsList);
+                    HoistArguments(@new.ArgumentsList, (@new.Constructor as TqFunction)?.Parameters);
                     return @new;
 
                 case IrAccess access:
@@ -359,9 +371,15 @@ internal sealed partial class TypeChecker
             }
         }
 
-        private void HoistArguments(IrArgumentsList list)
+        /// <summary>The value that is given to a parameter that is consumed is the function's to destroy, not a temporary of this statement.</summary>
+        private void HoistArguments(IrArgumentsList list, TqParameter[]? parameters)
         {
-            for (var index = 0; index < list.arguments.Length; index++) list.arguments[index] = Temporary(Hoist(list.arguments[index]));
+            for (var index = 0; index < list.arguments.Length; index++)
+            {
+                var hoisted = Hoist(list.arguments[index]);
+                var consumed = index < (parameters?.Length ?? 0) && parameters![index].Consume;
+                list.arguments[index] = consumed ? hoisted : Temporary(hoisted);
+            }
         }
 
         private IrExpression Keep(IrExpression old, IrExpression made)

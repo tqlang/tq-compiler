@@ -5,6 +5,9 @@ namespace Tqc.IR.ProgramMembers.Tq;
 public record TqParameter
 {
     public bool Lazy { get; init; }
+
+    /// <summary>`@consume`: the function takes the value, which is its own from then on (it destroys it, keeps it or returns it); the variable of the caller is dead after the call.</summary>
+    public bool Consume { get; init; }
     public IrExpression Type { get; set; }
     public string Name { get; init; }
     public IrExpression? DefaultValue { get; set; }

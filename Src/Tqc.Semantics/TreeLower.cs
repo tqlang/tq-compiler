@@ -546,7 +546,13 @@ public static class TreeLower
     }
 
     private static TqParameter[] LowerParameters(STContext ctx, ParametersCollectionNode nodes) =>
-        [.. nodes.Select(node => new TqParameter(LowerExpression(ctx, node.Type), node.Name.Value))];
+        [.. nodes.Select(node =>
+        {
+            if (node.Attribute is { } attribute && attribute.Identifier.Value != "consume")
+                throw Error($"The attribute '@{attribute.Identifier.Value}' does not exist for a parameter; the one there is is '@consume'", attribute.GetLoc(ctx.SrcFile));
+
+            return new TqParameter(LowerExpression(ctx, node.Type), node.Name.Value) { Consume = node.Attribute != null };
+        })];
 
     private static IrBody LowerScope(STContext ctx, ScopeNode scope)
     {

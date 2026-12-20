@@ -302,7 +302,7 @@ public sealed class IrDumper
 
     private string Parameter(TqParameter parameter)
     {
-        var lazy = parameter.Lazy ? "lazy " : "";
+        var lazy = (parameter.Lazy ? "lazy " : "") + (parameter.Consume ? "consume " : "");
         var value = parameter.DefaultValue != null ? $" = {Expr(parameter.DefaultValue)}" : "";
         var pointer = parameter.Pointer != null ? $" @{(parameter.Pointer.IsBox ? "box" : "ref")}" : "";
         return $"{lazy}{TypeExpr(parameter.Type)}{pointer} %{parameter.Name}{value}";

@@ -626,6 +626,14 @@ public class Parser(DiagnosticBag diagnostics)
         {
             if (!AtEnd() && PeekKind() == TokenKind.RightParenthesis) break;
 
+            // `@consume T name`
+            AttributeNode? attribute = null;
+            if (PeekKind() == TokenKind.At)
+            {
+                attribute = ParseAttribute();
+                AdvanceTrivia(_midDeclarationTrivia);
+            }
+
             var type = ParseExpression();
             AdvanceTrivia(_midDeclarationTrivia);
             var name = ParseSingleIdentifier();
@@ -638,7 +646,7 @@ public class Parser(DiagnosticBag diagnostics)
                 AdvanceTrivia(_midDeclarationTrivia);
             }
             
-            parameters.Add((new ParameterNode(type, name), comma));
+            parameters.Add((new ParameterNode(type, name, attribute), comma));
         }
         
         var rightParameters = ExpectNode(TokenKind.RightParenthesis, "close parenthesis (')')");

@@ -1,5 +1,6 @@
 using Tqc.Core;
 using Tqc.IR.Nodes;
+using Tqc.IR.ProgramMembers.Tq;
 using Tqc.IR.References;
 
 namespace Tqc.Semantics;
@@ -62,6 +63,15 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
                 Report(value);
                 break;
 
+            // A parameter that is consumed takes the value: what is given must be moved (or be new), the function that gives it keeps nothing.
+            case IrCall call:
+                Consume(ParametersOf(call), call.ArgumentsList.arguments, moved);
+                break;
+
+            case IrNew { Constructor: TqFunction constructor } created:
+                Consume(constructor.Parameters, created.ArgumentsList.arguments, moved);
+                break;
+
             case IrArray array:
                 foreach (var element in array.Elements)
                     if (HasDestructor(element) && IsPlace(element)) Move(element, moved);
@@ -90,6 +100,20 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
                     break;
             }
         }
+    }
+
+    internal static TqParameter[]? ParametersOf(IrCall call) => call.callee switch
+    {
+        IrReference { Reference: FunctionTypeReference { Function: TqFunction function } } => function.Parameters,
+        IrAccess { access.Reference: FunctionTypeReference { Function: TqFunction function } } => function.Parameters,
+        _ => null,
+    };
+
+    private void Consume(TqParameter[]? parameters, IrExpression[] arguments, List<IrExpression> moved)
+    {
+        for (var i = 0; i < arguments.Length && i < (parameters?.Length ?? 0); i++)
+            if (parameters![i].Consume && HasDestructor(arguments[i]) && IsPlace(arguments[i]))
+                Move(arguments[i], moved);
     }
 
     private void Move(IrExpression source, List<IrExpression> moved)
@@ -122,9 +146,10 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
     /// <summary>A thing that has its own place: a variable, a field, an element (what `new` and a call give is not).</summary>
     private static bool IsPlace(IrExpression expression) => expression is IrReference { Reference: LocalReference or ParameterReference or FieldReference } or IrAccess { access.Reference: FieldReference } or IrIndex;
 
-    /// <summary>A local that the function owns: not a parameter, not another name of a value.</summary>
+    /// <summary>A variable that the function owns: a local that is not another name of a value, or a parameter that is consumed.</summary>
     private bool IsOwnedLocal(IrExpression expression) =>
-        expression is IrReference { Reference: LocalReference } && LifetimeChecker.VariableKey(expression) is { } key && !_aliases.Contains(key);
+        expression is IrReference { Reference: ParameterReference { Parameter.Consume: true } }
+        || expression is IrReference { Reference: LocalReference } && LifetimeChecker.VariableKey(expression) is { } key && !_aliases.Contains(key);
 
     private bool HasDestructor(IrExpression expression) => typeOf(expression) is { } type && HasDestructor(type);
 

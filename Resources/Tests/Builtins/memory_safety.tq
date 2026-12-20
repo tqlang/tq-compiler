@@ -82,6 +82,41 @@ func movesToAnotherVariable() {
     first = second
 }
 
+# `@consume`: the function takes the value. It destroys it, keeps it or returns it, and the variable that gave it is dead.
+func consumes(@consume MemoryTally value) {}
+
+func consumeAndReturn(@consume MemoryTally value) MemoryTally {
+    return value
+}
+
+func consumeAndDestroy(@consume MemoryTally value) {
+    destroy value
+}
+
+func makeMemoryTally(int amount) MemoryTally {
+    let value = new MemoryTally()
+    value.amount = amount
+    return value
+}
+
+func consumesNamed() {
+    let first = makeMemoryTally(3)
+    consumes(first)
+}
+
+func consumesNew() {
+    consumes(makeMemoryTally(4))
+}
+
+func consumesAndReturns() {
+    let back = consumeAndReturn(makeMemoryTally(5))
+}
+
+func consumesAndDestroys() {
+    let value = makeMemoryTally(6)
+    consumeAndDestroy(value)
+}
+
 @public func testMemorySafety() {
     Test.newTestUnit("Builtins - memory safety - slices of an array stay in the function that has it")
     {
@@ -119,5 +154,25 @@ func movesToAnotherVariable() {
         memoryLog = 0
         movesToAnotherVariable()
         Test.assert(memoryLog, 12)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a consumed parameter is destroyed by the function, once")
+    {
+        memoryLog = 0
+        consumesNamed()
+        Test.assert(memoryLog, 3)
+        memoryLog = 0
+        consumesNew()
+        Test.assert(memoryLog, 4)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a consumed parameter can be returned or destroyed by the function, and the new owner destroys it once")
+    {
+        memoryLog = 0
+        consumesAndReturns()
+        Test.assert(memoryLog, 5)
+        memoryLog = 0
+        consumesAndDestroys()
+        Test.assert(memoryLog, 6)
     }
 }
