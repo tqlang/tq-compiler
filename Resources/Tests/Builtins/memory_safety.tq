@@ -46,6 +46,22 @@ func aliasIsAnotherValue() int {
     return other.amount
 }
 
+# A value that has a destructor is never copied: these are what the compiler lets a function do with one.
+func ownedIsReturned(int amount) MemoryTally {
+    let value = new MemoryTally()
+    value.amount = amount
+    return value
+}
+
+func readsIt(MemoryTally value) int => value.amount
+
+func passesIt() int {
+    let value = ownedIsReturned(8)
+    let seen = readsIt(value)
+    value = value
+    return seen
+}
+
 @public func testMemorySafety() {
     Test.newTestUnit("Builtins - memory safety - slices of an array stay in the function that has it")
     {
@@ -62,5 +78,12 @@ func aliasIsAnotherValue() int {
     Test.newTestUnit("Builtins - memory safety - a name that got another value is not the destroyed one")
     {
         Test.assert(aliasIsAnotherValue(), 6)
+    }
+
+    Test.newTestUnit("Builtins - memory safety - a value with a destructor is returned by its owner, passed to a call and used by its name")
+    {
+        memoryLog = 0
+        Test.assert(passesIt(), 8)
+        Test.assert(memoryLog, 8)
     }
 }

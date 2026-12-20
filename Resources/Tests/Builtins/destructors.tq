@@ -184,9 +184,8 @@ func arrayOfTallies() {
         value.amount = 2
         destroy value
 
-        let other = new Tally()
-        other.amount = 5
-        value = other
+        value = new Tally()
+        value.amount = 5
         destroy value
         Test.assert(destroyed, 25)
     }
@@ -200,13 +199,12 @@ func arrayOfTallies() {
         while turn < 3 {
             destroy value
             turn = turn + 1
-            let next = new Tally()
-            next.amount = turn
-            value = next
+            value = new Tally()
+            value.amount = turn
         }
 
-        # Each turn deletes the value and assigns a copy of `next`, which the end of the turn destroys: 1 (deleted), 1 (next), 1 (deleted copy), 2 (next), 2 (deleted copy), 3 (next).
-        Test.assert(destroyed, 111223)
+        # Each turn deletes the value and assigns a new one: 1 (the first), 1 (turn 1), 2 (turn 2); the one of turn 3 is destroyed at the end of the block.
+        Test.assert(destroyed, 112)
     }
 
     Test.newTestUnit("Builtins - destructors - both branches destroy the variable")
@@ -264,9 +262,8 @@ func arrayOfTallies() {
         destroyed = 0
         let value = new Tally()
         value.amount = 1
-        let other = new Tally()
-        other.amount = 2
-        value = other
+        value = new Tally()
+        value.amount = 2
         Test.assert(destroyed, 1)
     }
 
