@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\..\Tqc.Core\Tqc.Core.csproj" />
+      <ProjectReference Include="..\..\Tqc.Diagnostics\Tqc.Diagnostics.csproj" />
+      <ProjectReference Include="..\..\Tqc.IR\Tqc.IR.csproj" />
+    </ItemGroup>
+
+</Project>

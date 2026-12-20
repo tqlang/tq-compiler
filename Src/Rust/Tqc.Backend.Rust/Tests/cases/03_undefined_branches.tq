@@ -1,0 +1,11 @@
+# exit: 7
+func pick(bool c) i32 {
+	let i32 x = ∅
+	if (c) x = 3
+	else x = 4
+	return x
+}
+
+func main() i32 {
+	return pick(true) + pick(false)
+}

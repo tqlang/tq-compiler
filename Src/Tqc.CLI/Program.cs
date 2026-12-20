@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Tqc.Backend.Cecil;
+using Tqc.Backend.Rust;
 using Tqc.Build.Model;
 using Tqc.Build.Toml;
 using Tqc.Diagnostics;
@@ -156,6 +157,20 @@ static class Program
             EmitDotnet(tqModules, dotnetModules, manifest.Project.Root, outDirectory, debug, diagnostics, bundledAssemblies, cache);
         }
 
+        // `target = "rust"` writes each Tq module as a crate of safe Rust in `out-dir` and compiles the entry one with `rustc`: what `rustc`
+        // refuses is reported at the place of the Tq.
+        if (!diagnostics.HasErrors && manifest.Project.Target == "rust")
+        {
+            var outDirectory = Path.Combine(Path.GetDirectoryName(manifestFile)!, manifest.OutDirectory ?? ".tq-out");
+            var rust = new RustBackend(diagnostics);
+            foreach (var (module, name) in tqModules) rust.Emit(module, name, isEntry: name == manifest.Project.Root);
+            if (!diagnostics.HasErrors)
+            {
+                rust.Write(outDirectory);
+                if (!diagnostics.HasErrors) Console.WriteLine($"EMITTED {tqModules.Count} crate(s) to {outDirectory}");
+            }
+        }
+
         PrintDiagnostics(diagnostics);
         return diagnostics.HasErrors ? 1 : 0;
     }
@@ -167,6 +182,7 @@ static class Program
     internal static TargetAbi AbiOf(string? target) => target?.Split('-')[0] switch
     {
         "dotnet" => CecilBackend.Abi,
+        "rust" => RustBackend.Abi,
         _ => TargetAbi.Unknown,
     };
 

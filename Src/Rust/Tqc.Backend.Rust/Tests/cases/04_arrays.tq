@@ -1,0 +1,8 @@
+# exit: 22
+func main() i32 {
+	let [3]i32 a = [1, 2, 3]
+	a[1] = 10
+	let i32 total = 0
+	for item in a total = total + item
+	return total + a[0] + a[2] + 4
+}

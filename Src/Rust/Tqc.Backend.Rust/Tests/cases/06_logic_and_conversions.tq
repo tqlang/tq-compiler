@@ -1,0 +1,8 @@
+# exit: 6
+func main() i32 {
+	let i64 big = 4
+	let u8 small = 2
+	let bool ok = big > 1 and small < 5
+	let i32 result = ok ? ((big as i32) + (small as i32)) : 0
+	return result
+}

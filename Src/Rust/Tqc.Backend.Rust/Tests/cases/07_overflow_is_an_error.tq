@@ -1,0 +1,6 @@
+# error: will overflow 4
+func main() i32 {
+	let i32 a = 2147483647
+	let i32 b = a + 1
+	return b
+}
