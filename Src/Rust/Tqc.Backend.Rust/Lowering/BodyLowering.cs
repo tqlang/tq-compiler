@@ -113,17 +113,16 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
         _ => false,
     };
 
-    /// <summary>A variable that is a reference in Rust: a struct parameter that is lent, or an alias.</summary>
-    private bool IsReferenceVariable(IrExpression expression) => expression switch
+    /// <summary>The place an alias is: `h` after `let h = g` is `g`.</summary>
+    private IrExpression Resolve(IrExpression expression)
     {
-        IrReference { Reference: ParameterReference parameter } => IsLent(TypeExpressions.Raw(parameter.Parameter.Type)),
-        IrReference { Reference: LocalReference local } => _aliases.ContainsKey(local.Local),
-        _ => false,
-    };
+        while (expression is IrReference { Reference: LocalReference local } && _aliases.TryGetValue(local.Local, out var source)) expression = source;
+        return expression;
+    }
 
-    /// <summary>`&amp;place`, `&amp;mut place`; a name that is a reference already is borrowed again (`&amp;*r`).</summary>
-    private RsExpr Borrow(IrExpression place, bool mutable) =>
-        new RsRef(IsReferenceVariable(place) ? new RsUnary("*", Value(place)) : Value(place), mutable);
+    /// <summary>A variable that is a reference in Rust: a struct parameter that is lent.</summary>
+    private bool IsReferenceVariable(IrExpression expression) => Resolve(expression) is IrReference { Reference: ParameterReference parameter }
+                                                                  && IsLent(TypeExpressions.Raw(parameter.Parameter.Type));
 
     /// <summary>
     /// The value of an expression that is kept or given away by value. A struct that is read from a place that is only borrowed (a parameter,
@@ -133,7 +132,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     {
         var value = Value(expression);
         if (!IsLentType(Types.Get(expression)) || !IsPlace(expression)) return value;
-        return expression is IrReference { Reference: LocalReference local } && !_aliases.ContainsKey(local.Local)
+        return Resolve(expression) is IrReference { Reference: LocalReference }
             ? value
             : new RsMethodCall(value, "clone", []);
     }
@@ -175,7 +174,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     {
         switch (node)
         {
-            case IrAssign { Target: IrLocal alias, Source: var source } when IsLentType(Types.Get(alias)) && IsPlace(source):
+            case IrAssign { Target: IrLocal alias, Source: var source } when IsLentType(Types.Get(alias)) && IsPlace(source) && source is not IrIndex:
                 _aliases[alias] = source;
                 break;
             case IrAssign assign:
@@ -376,9 +375,8 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
     {
         switch (expression)
         {
-            // `let h = g`: another name for `g`.
-            case IrAssign { Target: IrLocal alias, Source: var source } when _aliases.ContainsKey(alias):
-                output.Add(new RsLet(TypeLowering.Identifier(alias.name), null, Borrow(source, _mutated.Contains(alias)), false, location));
+            // `let h = g`: `h` is `g` itself, so nothing is declared: every use of `h` is written as `g`.
+            case IrAssign { Target: IrLocal alias } when _aliases.ContainsKey(alias):
                 break;
 
             // `let x = value`
@@ -511,7 +509,7 @@ internal sealed class BodyLowering(ModuleLowering owner, TqModule module, TqFunc
                 return new RsLit(boolean.Value ? "true" : "false");
 
             case IrReference { Reference: LocalReference local }:
-                return new RsName(TypeLowering.Identifier(local.Local.name));
+                return _aliases.TryGetValue(local.Local, out var named) ? Value(named) : new RsName(TypeLowering.Identifier(local.Local.name));
 
             case IrReference { Reference: ParameterReference parameter }:
                 return new RsName(TypeLowering.Identifier(parameter.Parameter.Name));

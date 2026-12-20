@@ -1,4 +1,4 @@
-# error: E0503 14
+# exit: 6
 struct Guard {
 	let i32 n = 0
 
