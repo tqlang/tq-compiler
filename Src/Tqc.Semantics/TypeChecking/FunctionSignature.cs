@@ -46,6 +46,27 @@ internal sealed class FunctionSignature(IReadOnlyList<ITypeRef?> parameters, ITy
     /// <summary>Same parameters and the same return type: one can replace the other.</summary>
     public bool IsSameAs(FunctionSignature other) => HasSameParametersAs(other) && Compatible(Return, other.Return);
 
+    /// <summary>
+    /// Same parameters and the same return type, where the protocol writes its own type (`self`) the type that implements it is the same:
+    /// `func clone() self` of `Cloneable` is implemented by `func clone() Buffer`.
+    /// </summary>
+    public bool IsSameAs(FunctionSignature required, IMemberContainer protocol, IMemberContainer implementer)
+    {
+        bool Same(ITypeRef? candidate, ITypeRef? wanted) =>
+            Compatible(candidate, wanted) || IsTypeOf(wanted, protocol) && IsTypeOf(candidate, implementer);
+
+        return Parameters.Count == required.Parameters.Count
+               && Parameters.Zip(required.Parameters).All(pair => Same(pair.First, pair.Second))
+               && Same(Return, required.Return);
+    }
+
+    private static bool IsTypeOf(ITypeRef? type, IMemberContainer container) => type switch
+    {
+        StructTypeReference { Struct: var found } => ReferenceEquals(found, container),
+        ProtocolTypeReference { Protocol: var found } => ReferenceEquals(found, container),
+        _ => false,
+    };
+
     private static bool Compatible(ITypeRef? a, ITypeRef? b) =>
         a == null || b == null || DependsOnTypeParameter(a) || DependsOnTypeParameter(b) || a.Equals(b);
 

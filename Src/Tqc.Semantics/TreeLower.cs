@@ -483,6 +483,7 @@ public static class TreeLower
         }
 
         var lowered = LowerMembers(ctx, structNode.Body.Children, MemberScope.Struct);
+        AddGeneratedClone(ctx, structNode, attributes, lowered);
 
         var structure = new TqStruct(structNode.Name.Value, structNode.GetLoc(ctx.SrcFile))
         {
@@ -503,6 +504,38 @@ public static class TreeLower
         if (structure.Destructor != null) structure.Destructor.Owner = structure;
 
         return structure;
+    }
+
+    /// <summary>
+    /// A struct by value that implements `Cloneable` and does not write its `clone` gets the one that copies it as it is: `func clone() self => this`.
+    /// What the struct writes is used instead (a deep copy of what it points to, say). A struct that has a destructor cannot implement `Cloneable`,
+    /// which the inheritance checker reports.
+    /// </summary>
+    private static void AddGeneratedClone(STContext ctx, StructDeclarationNode structNode, TqAttribute[] attributes, LoweredMembers lowered)
+    {
+        if (structNode.IsProtocol || structNode.Implements == null || lowered.Members.ContainsKey("clone")) return;
+        if (attributes.OfType<TqBuiltinAttribute>().Any(attribute => attribute.Kind == BuiltinAttribute.RefOnly)) return;
+
+        // The protocol is only a name here: the binder has not resolved it.
+        static string? LastName(IrExpression expression) => expression switch
+        {
+            IrReference { Reference: UnsolvedRef unsolved } => unsolved.Value,
+            IrAccess { access: IrReference { Reference: UnsolvedRef unsolved } } => unsolved.Value,
+            _ => null,
+        };
+
+        if (!structNode.Implements.Protocols.Any(protocol => LastName(LowerExpression(ctx, protocol.node)) == "Cloneable")) return;
+
+        var location = structNode.GetLoc(ctx.SrcFile);
+        var clone = new TqFunction("clone", location)
+        {
+            Parameters = [],
+            ReturnType = new IrReference(location, new UnsolvedRef("self")),
+            Attributes = [new TqBuiltinAttribute(BuiltinAttribute.Override, "override", [], location)],
+            Body = new IrBody(location),
+        };
+        clone.Body.Children.Add(new IrReturnStatement(location, new IrReference(location, new UnsolvedRef("this"))));
+        lowered.Members["clone"] = clone;
     }
 
     private static void SetOwner(IObjectType owner, IEnumerable<IMember> members)

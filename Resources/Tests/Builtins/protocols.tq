@@ -13,6 +13,20 @@ struct Person implements Named, Aged {
     @override func age() int => 30
 }
 
+# `self` is the type that implements the protocol.
+protocol Duplicable {
+    func duplicate() self
+}
+
+struct DuplicableCounter implements Duplicable {
+    let i32 amount = 0
+    @override func duplicate() DuplicableCounter {
+        let copy = new DuplicableCounter()
+        copy.amount = amount + 1
+        return copy
+    }
+}
+
 let sharedPerson = new Person()
 
 func sharedNamed() *Named => &sharedPerson
@@ -42,5 +56,12 @@ func ageOf(Aged aged) int => aged.age()
         Test.assert(nameOfRef(&person), "ana")
         Test.assert(nameOfRef(sharedNamed()), "ana")
         Test.assert(sharedNamed().name(), "ana")
+    }
+
+    Test.newTestUnit("Builtins - protocols - `self` in a protocol is the type that implements it")
+    {
+        let first = new DuplicableCounter()
+        let second = first.duplicate()
+        Test.assert(second.amount, 1)
     }
 }

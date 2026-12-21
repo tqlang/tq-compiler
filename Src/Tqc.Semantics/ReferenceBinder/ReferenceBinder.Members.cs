@@ -109,6 +109,9 @@ internal static partial class ReferenceBinder
         foreach (var member in structure.Members.Values) ctx.Add(member);
         ctx.Add("this", new ThisReference(structure));
 
+        // `self` is the type that is being declared: what a protocol writes for "the type that implements me".
+        ctx.Add("self", structure.GetReference());
+
         InsideOf(ctx, structure, () =>
         {
             foreach (var member in structure.Members.Values) BindMember(ctx, member);

@@ -1,0 +1,32 @@
+from Std import { Test, Cloneable }
+
+struct PlainClonable implements Cloneable {
+    let i32 amount = 4
+}
+
+struct CustomClonable implements Cloneable {
+    let i32 amount = 1
+
+    @override func clone() CustomClonable {
+        let copy = new CustomClonable()
+        copy.amount = amount + 10
+        return copy
+    }
+}
+
+@public func testCloneable() {
+    Test.newTestUnit("Builtins - cloneable - a struct that does not write `clone` gets one that copies it")
+    {
+        let plain = new PlainClonable()
+        plain.amount = 7
+        let copy = plain.clone()
+        plain.amount = 8
+        Test.assert(copy.amount, 7)
+    }
+
+    Test.newTestUnit("Builtins - cloneable - the `clone` the struct writes is the one that runs")
+    {
+        let custom = new CustomClonable()
+        Test.assert(custom.clone().amount, 11)
+    }
+}

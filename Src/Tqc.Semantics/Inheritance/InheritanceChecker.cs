@@ -89,7 +89,24 @@ internal sealed class InheritanceChecker(DiagnosticBag diagnostics)
         }
 
         if (!structure.IsAbstract) CheckImplemented(structure);
+        CheckCloneable(structure);
     }
+
+    /// <summary>
+    /// `Cloneable` (of the Std) says that a value can be copied. What has a destructor cannot: the copy would have the same resource and only
+    /// one of them is destroyed. Such a type is moved (`@consume`), or lent.
+    /// </summary>
+    private void CheckCloneable(TqStruct structure)
+    {
+        if (structure.IsInterface || !structure.Protocols.Any(IsCloneable)) return;
+        if (structure.Destructor == null && Destructors.Analyze(structure).Count == 0) return;
+
+        Error($"'{structure.Name}' has a destructor, so it cannot implement 'Cloneable': a copy of it would have the same resource, and only one of them is destroyed",
+            structure.SourceLocation);
+    }
+
+    private static bool IsCloneable(IMemberContainer protocol) =>
+        protocol is TqStruct { Name: "Cloneable" } declared && Path.GetFileName(declared.SourceLocation.filePath).Equals("cloneable.tq", StringComparison.OrdinalIgnoreCase);
 
     private void CheckExtends(TqStruct structure)
     {
@@ -175,7 +192,8 @@ internal sealed class InheritanceChecker(DiagnosticBag diagnostics)
         foreach (var ancestor in Ancestors(structure))
         foreach (var candidate in MethodsNamed(ancestor, name))
         {
-            if (FunctionSignature.Of(candidate) is { } other && other.IsSameAs(signature)) return (candidate, ancestor);
+            // What a protocol writes as `self` is the type that implements it.
+            if (FunctionSignature.Of(candidate) is { } other && signature.IsSameAs(other, ancestor, structure)) return (candidate, ancestor);
         }
 
         return null;
@@ -200,7 +218,7 @@ internal sealed class InheritanceChecker(DiagnosticBag diagnostics)
                 if (signature == null) continue;
 
                 var implemented = chain.Any(descendant => MethodsNamed(descendant, method.Name)
-                    .Any(candidate => !candidate.IsAbstract && FunctionSignature.Of(candidate)!.IsSameAs(signature)));
+                    .Any(candidate => !candidate.IsAbstract && FunctionSignature.Of(candidate)!.IsSameAs(signature, ancestor, structure)));
 
                 if (!implemented)
                     Error($"'{structure.Name}' must implement '{method.Name}{signature}' of '{NameOf(ancestor)}', or be '@abstract'",

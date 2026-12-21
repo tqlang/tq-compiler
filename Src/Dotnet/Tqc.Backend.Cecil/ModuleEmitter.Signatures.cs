@@ -385,8 +385,14 @@ internal sealed partial class ModuleEmitter
                     || definition is not MethodDefinition { IsStatic: false, HasGenericParameters: false, DeclaringType.HasGenericParameters: false } declared)
                     continue;
 
+                // What a protocol writes as `self` is the type that implements it: `Cloneable.clone` is implemented by a `clone` that returns the struct.
+                var weight = 0;
+                var selfToken = TypeToken(new StructTypeReference(protocol), function, ref weight);
+
                 var found = implementations.FirstOrDefault(candidate => _backend.Shapes.TryGetValue(candidate, out var shape)
-                    && shape.Name == wanted.Name && shape.Tokens == wanted.Tokens && shape.ReturnToken == wanted.ReturnToken);
+                    && shape.Name == wanted.Name && shape.Tokens == wanted.Tokens
+                    && (shape.ReturnToken == wanted.ReturnToken
+                        || wanted.ReturnToken == selfToken && candidate.Owner is TqStruct owner && shape.ReturnToken == TypeToken(new StructTypeReference(owner), candidate, ref weight)));
                 if (found == null) continue;
 
                 var shapeFound = _backend.Shapes[found];
@@ -404,9 +410,9 @@ internal sealed partial class ModuleEmitter
     {
         var bridge = new MethodDefinition($"{declared.DeclaringType.Name}.{declared.Name}__{target.Name}",
             MethodAttributes.Private | MethodAttributes.Final | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.HideBySig,
-            declared.ReturnType);
+            _module.ImportReference(declared.ReturnType));
         foreach (var parameter in declared.Parameters)
-            bridge.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes, parameter.ParameterType));
+            bridge.Parameters.Add(new ParameterDefinition(parameter.Name, parameter.Attributes, _module.ImportReference(parameter.ParameterType)));
         bridge.Overrides.Add(Use(declared));
 
         var wantsOut = _backend.OutResults.TryGetValue(declared, out var wantedResult);
@@ -441,6 +447,14 @@ internal sealed partial class ModuleEmitter
         il.Emit(target.DeclaringType.IsValueType ? OpCodes.Call : OpCodes.Callvirt, Use(target));
         if (temp != null) il.Emit(OpCodes.Ldloc, temp);
         if (wantsOut && !givesOut) il.Emit(OpCodes.Stobj, wantedResult);
+
+        // A struct by value that goes where its protocol is expected is boxed.
+        if (!wantsOut)
+        {
+            var produced = givesOut ? givenResult : target.ReturnType;
+            if (produced != null && produced.IsValueType && !declared.ReturnType.IsValueType) il.Emit(OpCodes.Box, produced);
+        }
+
         il.Emit(OpCodes.Ret);
         return bridge;
     }
