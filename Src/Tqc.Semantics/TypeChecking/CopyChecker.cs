@@ -119,15 +119,13 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
     }
 
     /// <summary>
-    /// `a = b` and `return b` copy a value: a struct that says `implements Cloneable` is copied with the `clone` it writes, so that is what is called.
+    /// `a = b` copies a value (`return b` does not: it moves what it gives): a struct that says `implements Cloneable` is copied with the `clone` it writes, so that is what is called.
     /// A struct that says nothing is copied as it is, and the backend does that by itself (one that needs more, as Rust, asks for the call).
     /// </summary>
-    private IrNode WithClones(IrNode statement) => WithClones2(statement);
-    private IrNode WithClones2(IrNode statement) => statement switch
+    private IrNode WithClones(IrNode statement) => statement switch
     {
         IrExpressionStatement { Expression: IrAssign } wrapper => wrapper with { Expression = (IrExpression)WithClones(wrapper.Expression) },
         IrAssign assign when CloneOf(assign.Source) is { } call => assign with { Source = call },
-        IrReturnStatement { Throws: false, ReturnValue: { } value } @return when !IsOwnedLocal(value) && CloneOf(value) is { } call => @return with { ReturnValue = call },
         _ => statement,
     };
 
