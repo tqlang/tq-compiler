@@ -1702,7 +1702,7 @@ public class Parser(DiagnosticBag diagnostics)
         
         if (PeekKind() is TokenKind.FloatingNumberLiteral)
             return ParseNumber(token => new DecimalLiteralExpressionNode(token));
-            
+        
         if (Check(TokenKind.Identifier))
             return ParseSingleIdentifier();
         
