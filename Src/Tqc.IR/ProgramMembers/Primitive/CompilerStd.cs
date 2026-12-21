@@ -37,6 +37,13 @@ public sealed class StdTypes
     public PrimitiveStruct NoReturn { get; } = new("NoReturn");
     public PrimitiveStruct Label { get; } = new("Label");
 
+    /// <summary>
+    /// `Cloneable`: what can be copied. Every type with no destructor is, with nothing written; a struct can say it too (`implements Cloneable`) to
+    /// write the `clone()` that a copy of it is made with. `x.clone()` is the copy: a copy of the value as it is, or the `clone` that the struct writes.
+    /// What has a destructor is not: a copy would have the same resource, and only one of them is destroyed.
+    /// </summary>
+    public PrimitiveStruct Cloneable { get; } = new("Cloneable");
+
     /// <summary>`error`: the base of the errors.</summary>
     public PrimitiveStruct Error { get; } = new ErrorStruct();
 
@@ -120,6 +127,9 @@ public sealed class StdTypes
             new IntrinsicProperty("value", Nullable, maybe),
         ];
 
+        // `x.clone()` of what has no `clone` of its own: the value as it is (the backend decides what that means).
+        Cloneable.Members = [new IntrinsicMethodGroup("clone", [new IntrinsicMethod("clone", Cloneable, [], null)])];
+
         // `!void` has nothing to keep, so what `ignored` gives there is a `?void`, which is nothing.
         var result = new GenericParameterTypeRef(Failable.Parameters[0]);
         Failable.Members =
@@ -130,7 +140,7 @@ public sealed class StdTypes
 
     public IEnumerable<IMember> All =>
     [
-        Bool, Char, String, Void, Opaque, NoReturn, Label, Type, AnyType, Error,
+        Bool, Char, String, Void, Opaque, NoReturn, Label, Cloneable, Type, AnyType, Error,
         NaturalInteger, NativeInteger, Integer, Float, Const, Ref, Failable, Nullable, UnsafePtr, Range,
     ];
 

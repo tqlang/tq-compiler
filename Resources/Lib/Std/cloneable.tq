@@ -1,5 +1,0 @@
-# A value that can be copied. The copy is a value of its own, with nothing shared with the original.
-# A type that has a destructor cannot implement it: a copy would have the same resource, and only one of them is destroyed.
-@public protocol Cloneable {
-	func clone() self
-}

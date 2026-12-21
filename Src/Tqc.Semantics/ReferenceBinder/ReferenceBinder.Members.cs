@@ -1,3 +1,5 @@
+using Tqc.IR.ProgramMembers.Primitive;
+using Tqc.IR.References;
 using Tqc.Core;
 using Tqc.IR.Nodes;
 using Tqc.IR.ProgramMembers;
@@ -169,6 +171,13 @@ internal static partial class ReferenceBinder
         foreach (var written in structure.Implements)
         {
             if (written is IrReference { Reference: UnsolvedRef }) continue;
+
+            // `Cloneable` is made by the compiler: it is not an interface that something implements, but what the struct says about copying itself.
+            if (written is IrReference { Reference: TypeMetaReference { Type: PrimitiveStruct cloneable } } && ReferenceEquals(cloneable, CompilerStd.Types.Cloneable))
+            {
+                structure.DeclaresCloneable = true;
+                continue;
+            }
 
             var protocol = Ancestry.ProtocolOf(written);
             if (written is IrReference { Reference: TypeMetaReference { Type: IStruct { Parameters.Count: > 0 } generic } })

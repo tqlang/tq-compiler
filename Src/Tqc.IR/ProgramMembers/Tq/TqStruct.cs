@@ -44,6 +44,9 @@ public class TqStruct(string name, SourceLocation location) : IStruct, ITqMember
     public IReadOnlyList<TqField>? DestroyedFields { get; set; }
 
     /// <summary>Whether the struct has a destructor of its own: the one it declares, or the one that destroys its fields.</summary>
+    /// <summary>`implements Cloneable`: the struct writes the `clone` that a copy of it is made with.</summary>
+    public bool DeclaresCloneable { get; set; }
+
     public bool DeclaresDestructor => Destructor != null || DestroyedFields is { Count: > 0 };
 
     public IEnumerable<IMember> OwnMembers => Members.Values;

@@ -1,3 +1,4 @@
+using Tqc.IR.References;
 using Tqc.Core;
 using Tqc.Diagnostics;
 using Tqc.Dotnet.ProgramMembers;
@@ -93,20 +94,35 @@ internal sealed class InheritanceChecker(DiagnosticBag diagnostics)
     }
 
     /// <summary>
-    /// `Cloneable` (of the Std) says that a value can be copied. What has a destructor cannot: the copy would have the same resource and only
-    /// one of them is destroyed. Such a type is moved (`@consume`), or lent.
+    /// `Cloneable` says that the struct writes its own `clone`: it has to be there, give no parameters and return the struct. What has a
+    /// destructor cannot say it: a copy of it would have the same resource, and only one of them is destroyed.
     /// </summary>
     private void CheckCloneable(TqStruct structure)
     {
-        if (structure.IsInterface || !structure.Protocols.Any(IsCloneable)) return;
-        if (structure.Destructor == null && Destructors.Analyze(structure).Count == 0) return;
+        if (!structure.DeclaresCloneable) return;
 
-        Error($"'{structure.Name}' has a destructor, so it cannot implement 'Cloneable': a copy of it would have the same resource, and only one of them is destroyed",
-            structure.SourceLocation);
+        if (structure.Destructor != null || Destructors.Analyze(structure).Count > 0)
+        {
+            Error($"'{structure.Name}' has a destructor, so it cannot be 'Cloneable': a copy of it would have the same resource, and only one of them is destroyed",
+                structure.SourceLocation);
+            return;
+        }
+
+        var clone = structure.Members.GetValueOrDefault("clone") switch
+        {
+            TqFunctionGroup group => group.Functions.FirstOrDefault(),
+            TqFunction function => function,
+            _ => null,
+        };
+        if (clone == null)
+        {
+            Error($"'{structure.Name}' says it is 'Cloneable' but has no 'clone()': write it, or leave 'Cloneable' out to copy it as it is", structure.SourceLocation);
+            return;
+        }
+
+        if ((clone.Parameters?.Length ?? 0) > 0 || clone.ReturnType == null || TypeExpressions.Raw(clone.ReturnType) is not StructTypeReference { Struct: var returned } || !ReferenceEquals(returned, structure))
+            Error($"The 'clone' of '{structure.Name}' has to take nothing and return a '{structure.Name}'", clone.SourceLocation);
     }
-
-    private static bool IsCloneable(IMemberContainer protocol) =>
-        protocol is TqStruct { Name: "Cloneable" } declared && Path.GetFileName(declared.SourceLocation.filePath).Equals("cloneable.tq", StringComparison.OrdinalIgnoreCase);
 
     private void CheckExtends(TqStruct structure)
     {

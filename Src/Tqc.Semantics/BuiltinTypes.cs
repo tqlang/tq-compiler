@@ -21,6 +21,7 @@ internal static class BuiltinTypes
 
         switch (name)
         {
+            case "Cloneable": return types.Cloneable.GetReference();
             case "bool":   return types.Bool.GetReference();
             case "char":   return types.Char.GetReference();
             case "string": return types.String.GetReference();

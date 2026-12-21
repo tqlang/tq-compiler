@@ -3868,6 +3868,10 @@ internal sealed partial class BodyEmitter
             case ("Failable", "ignored"):
                 return EmitIgnored(new IrUnary(location, UnaryOperator.Ignored, operand));
 
+            // A copy of the value as it is: what is loaded is a copy already.
+            case ("Cloneable", "clone"):
+                return EmitValue(operand, null);
+
             default:
                 Report($"The intrinsic '{owner}.{member}' is not known by this backend", location);
                 return null;

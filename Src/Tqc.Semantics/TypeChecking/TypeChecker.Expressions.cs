@@ -648,6 +648,20 @@ internal sealed partial class TypeChecker
         if (container == null) return (visited, null);
 
         var member = container.TryGetMember(name.Value);
+
+        // `x.clone()` of a type that has no `clone` of its own: the value as it is. What has a destructor cannot be copied.
+        if (member == null && name.Value == "clone" && !asTarget && TypeOf(baseExpr) is { } cloned && CompilerStd.Types.Cloneable.TryGetMember("clone") is { } cloneMember)
+        {
+            if (Destructors.IsByValue(cloned) && Destructors.Has(cloned))
+            {
+                Error($"The type '{TypeFormatter.Format(cloned)}' has a destructor, so it cannot be copied: a copy would have the same resource, and only one of them is destroyed",
+                    access.access.Location);
+                return (visited, null);
+            }
+
+            return (visited with { access = new IrReference(access.access.Location, cloneMember.GetReference()) }, null);
+        }
+
         if (member == null)
         {
             if (ListsMembers(container))
@@ -856,6 +870,11 @@ internal sealed partial class TypeChecker
         }
 
         var returnType = ReturnTypeOf(visited.callee, visited.ArgumentsList.arguments);
+
+        // `x.clone()` is a value of the type of `x`.
+        if (visited.callee is IrAccess { baseExpr: var cloned } && CalleeReference(visited.callee) is FunctionTypeReference { Function: IntrinsicMethod { Owner: var cloneOwner } }
+            && ReferenceEquals(cloneOwner, CompilerStd.Types.Cloneable))
+            returnType = TypeOf(cloned);
 
         // `[TqReturnsSelf]`: what is returned is the reference the call was made on, not the protocol the method says.
         if (returnType != null && viaValue && CalleeReference(visited.callee) is FunctionTypeReference { Function: DotnetMethod { Role: MethodRole.ReturnsSelf, IsStatic: false } }
