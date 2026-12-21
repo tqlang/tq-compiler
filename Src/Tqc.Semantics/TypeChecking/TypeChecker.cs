@@ -257,7 +257,7 @@ internal sealed partial class TypeChecker(
             assignments.Check(function.Body);
             function.UndefinedAtExit = [.. assignments.AtExit.Cast<object>()];
             new SliceEscapeChecker(Error, TypeOf).Check(function.Body);
-            new CopyChecker(Error, TypeOf).Check(function.Body);
+            new CopyChecker(Error, TypeOf, (node, type) => types.Set(node, type)).Check(function.Body);
             var lifetimes = new LifetimeChecker(Error);
             lifetimes.Check(function);
             function.DeletedVariables = lifetimes.Deleted;

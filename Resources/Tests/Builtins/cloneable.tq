@@ -29,4 +29,13 @@ struct CustomClonable implements Cloneable {
         let custom = new CustomClonable()
         Test.assert(custom.clone().amount, 11)
     }
+
+    Test.newTestUnit("Builtins - cloneable - a copy of a struct that writes `clone` calls it, in an assignment")
+    {
+        let custom = new CustomClonable()
+        let copied = new CustomClonable()
+        custom.amount = 5
+        copied = custom
+        Test.assert(copied.amount, 15)
+    }
 }

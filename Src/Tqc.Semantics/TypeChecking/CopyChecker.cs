@@ -18,7 +18,7 @@ namespace Tqc.Semantics;
 /// What is not owned by the function (a parameter, a field, an element, another name of a value) cannot be moved: the one that owns it would
 /// destroy it too.
 /// </summary>
-internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<IrExpression, ITypeRef?> typeOf)
+internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<IrExpression, ITypeRef?> typeOf, Action<IrExpression, ITypeRef> setType)
 {
     /// <summary>The locals that are another name for a value: `let h = g`.</summary>
     private readonly HashSet<object> _aliases = [];
@@ -30,7 +30,9 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
         for (var i = 0; i < body.Children.Count; i++)
         {
             var moved = new List<IrExpression>();
-            VisitStatement(body.Children[i], moved);
+            if (body.Children[i] is IrBody block) VisitBody(block);
+            else VisitStatement(body.Children[i], moved);
+            body.Children[i] = WithClones(body.Children[i]);
 
             // The variable that was moved is dead after the statement.
             foreach (var source in moved.DistinctBy(source => LifetimeChecker.VariableKey(source)))
@@ -114,6 +116,36 @@ internal sealed class CopyChecker(Action<string, SourceLocation> report, Func<Ir
         for (var i = 0; i < arguments.Length && i < (parameters?.Length ?? 0); i++)
             if (parameters![i].Consume && HasDestructor(arguments[i]) && IsPlace(arguments[i]))
                 Move(arguments[i], moved);
+    }
+
+    /// <summary>
+    /// `a = b` and `return b` copy a value: a struct that says `implements Cloneable` is copied with the `clone` it writes, so that is what is called.
+    /// A struct that says nothing is copied as it is, and the backend does that by itself (one that needs more, as Rust, asks for the call).
+    /// </summary>
+    private IrNode WithClones(IrNode statement) => WithClones2(statement);
+    private IrNode WithClones2(IrNode statement) => statement switch
+    {
+        IrExpressionStatement { Expression: IrAssign } wrapper => wrapper with { Expression = (IrExpression)WithClones(wrapper.Expression) },
+        IrAssign assign when CloneOf(assign.Source) is { } call => assign with { Source = call },
+        IrReturnStatement { Throws: false, ReturnValue: { } value } @return when !IsOwnedLocal(value) && CloneOf(value) is { } call => @return with { ReturnValue = call },
+        _ => statement,
+    };
+
+    private IrExpression? CloneOf(IrExpression source)
+    {
+        if (!IsPlace(source) || typeOf(source) is not StructTypeReference { Struct: TqStruct { DeclaresCloneable: true } structure } type) return null;
+        var clone = structure.Members.GetValueOrDefault("clone") switch
+        {
+            TqFunctionGroup group => group.Functions.FirstOrDefault(),
+            TqFunction function => function,
+            _ => null,
+        };
+        if (clone == null) return null;
+
+        var location = source.Location;
+        var call = new IrCall(location, new IrAccess(location, source, new IrReference(location, new FunctionTypeReference(clone))), new IrArgumentsList(location, []));
+        setType(call, type);
+        return call;
     }
 
     private void Move(IrExpression source, List<IrExpression> moved)
