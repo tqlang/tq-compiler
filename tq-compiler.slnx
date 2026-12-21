@@ -1,5 +1,4 @@
 <Solution>
-  <Folder Name="/Src/">
     <Project Path="Src/Tqc.Build.Toml/Tqc.Build.Toml.csproj" />
     <Project Path="Src/Tqc.Build/Tqc.Build.csproj" />
     <Project Path="Src/Tqc.CLI/Tqc.CLI.csproj" />
@@ -9,14 +8,14 @@
     <Project Path="Src/Tqc.IR/Tqc.IR.csproj" />
     <Project Path="Src/Tqc.Semantics/Tqc.Semantics.csproj" />
     <Project Path="Src/Tqc.Syntax/Tqc.Syntax.csproj" />
-  </Folder>
-  <Folder Name="/Src/Dotnet/">
+
+  <Folder Name="/Dotnet/">
     <Project Path="Src/Dotnet/Tqc.Backend.Cecil/Tqc.Backend.Cecil.csproj" />
     <Project Path="Src/Dotnet/Tqc.Backend.Cecil.Runtime/Tqc.Backend.Cecil.Runtime.csproj" />
     <Project Path="Src/Dotnet/Tqc.Dotnet/Tqc.Dotnet.csproj" />
     <Project Path="Src/Dotnet/Tqc.Nuget/Tqc.Nuget.csproj" />
   </Folder>
-  <Folder Name="/Src/Protocols/">
+  <Folder Name="/Protocols/">
     <Project Path="Src/Protocols/Tqc.Lsp.Protocol/Tqc.Lsp.Protocol.csproj" />
   </Folder>
   <Folder Name="/Tests/" />
