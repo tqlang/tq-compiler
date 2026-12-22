@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # `for item in collection` and `for item, index in collection`, over arrays and slices.
 let [3]i32 forGlobal = [7, 8, 9]

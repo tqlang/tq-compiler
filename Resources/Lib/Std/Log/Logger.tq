@@ -1,4 +1,4 @@
-from Std import { Console }
+import Std.{ Console }
 
 @public struct Logger {
 

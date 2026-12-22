@@ -1,6 +1,6 @@
-from Std import { Test }
-from Std.Io import { TextWriter }
-from Std.Fmt import { Formattable, FormatSpec, StringBuilder }
+import Std.{ Test }
+import Std.Io.{ TextWriter }
+import Std.Fmt.{ Formattable, FormatSpec, StringBuilder }
 
 # What implements `Formattable` is written by its `format` inside `"\{...}"`, not by the name of its type.
 struct Dot implements Formattable {

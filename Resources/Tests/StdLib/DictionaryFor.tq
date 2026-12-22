@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Collections import
+import Std.{ Test }
+import Std.Collections.{ Dictionary }
 
 @public func testDictionaryFor() {
 	Test.newTestUnit("Std.Collections.Dictionary - for over the pairs")

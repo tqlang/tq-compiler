@@ -1,6 +1,6 @@
-from Std import { Test }
-from Dotnet.System import { Action, EventArgs }
-from Dotnet.System.ComponentModel import { Component }
+import Std.{ Test }
+import Dotnet.System.{ Action, EventArgs }
+import Dotnet.System.ComponentModel.{ Component }
 
 let int hits = 0
 let int disposals = 0

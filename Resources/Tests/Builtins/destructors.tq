@@ -1,6 +1,6 @@
-from Std import { Test }
-from Dotnet.System import { EventArgs }
-from Dotnet.System.ComponentModel import { Component }
+import Std.{ Test }
+import Dotnet.System.{ EventArgs }
+import Dotnet.System.ComponentModel.{ Component }
 
 # The destructor of a type is the Dispose of the IDisposable that the type implements. It is called by `destroy`, and by the compiler where a
 # variable goes out of scope (the end of its block, before `return` and `break`) and when a new value replaces the one it has.

@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # The temporaries of the compiler are given back at the end of each statement and taken by the next ones: a statement that needs
 # several of the same type, one inside another, must not share them.

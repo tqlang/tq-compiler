@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 @public func testArithmeticU8() {
 	let u8 zero = 0

@@ -1,6 +1,6 @@
-from Std import { Test }
-from Std.Collections import { DynamicArray, HashSet }
-from StdLib import { Inventory }
+import Std.{ Test }
+import Std.Collections.{ DynamicArray, HashSet }
+import StdLib.{ Inventory }
 
 # A constant that is a type is a name of it, only while compiling: it has no storage.
 const IntList = DynamicArray(i32)

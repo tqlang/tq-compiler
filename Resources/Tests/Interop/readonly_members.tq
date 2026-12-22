@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { TimeSpan }
+import Std.{ Test }
+import Dotnet.System.{ TimeSpan }
 
 struct SpanHolder {
     @public let ?TimeSpan span = null

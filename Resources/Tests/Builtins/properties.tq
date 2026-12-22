@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # properties of a namespace are static
 let int counter { get; set }

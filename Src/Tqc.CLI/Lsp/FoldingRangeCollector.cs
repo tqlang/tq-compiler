@@ -19,12 +19,19 @@ internal static class FoldingRangeCollector
     /// <param name="Char">The opening bracket, or the quote of a string.</param>
     private readonly record struct Frame(FrameKind Kind, char Char, int Line, string? RangeKind = null);
 
+    /// <summary>A `{` on a line that starts with `import` (`import Std.{`), or inside a list like that (`Collections.{`).</summary>
+    private static bool IsImportList(string text, int brace, List<Frame> stack)
+    {
+        if (stack.Count > 0 && stack[^1].RangeKind == FoldingRangeKind.Imports) return true;
+        var start = text.LastIndexOf('\n', Math.Max(brace - 1, 0)) + 1;
+        return text.AsSpan(start, brace - start).TrimStart().StartsWith("import ");
+    }
+
     public static FoldingRange[] Collect(string text)
     {
         var ranges = new List<FoldingRange>();
         var stack = new List<Frame>();     // brackets, expressions in strings (`\{ }`) and strings that are open: the last is where the text is
         var word = new StringBuilder();    // the name being read
-        var previous = "";                 // the last name read, when nothing but spaces came after it: a `{` after `import` is an import list
 
         var line = 0;
         var lineHasCode = false;           // something that is not a comment came before on this line
@@ -62,7 +69,7 @@ internal static class FoldingRangeCollector
                 continue;
             }
 
-            if (c is ' ' or '\t' or '\r') { if (word.Length > 0) previous = word.ToString(); word.Clear(); continue; }
+            if (c is ' ' or '\t' or '\r') { word.Clear(); continue; }
 
             if (c == '#')
             {
@@ -98,7 +105,6 @@ internal static class FoldingRangeCollector
 
             if (char.IsLetterOrDigit(c) || c == '_') { word.Append(c); continue; }
 
-            if (word.Length > 0) previous = word.ToString();
             word.Clear();
 
             switch (c)
@@ -108,7 +114,7 @@ internal static class FoldingRangeCollector
                     break;
 
                 case '{' or '[' or '(':
-                    stack.Add(new Frame(FrameKind.Bracket, c, line, c == '{' && previous == "import" ? FoldingRangeKind.Imports : null));
+                    stack.Add(new Frame(FrameKind.Bracket, c, line, c == '{' && IsImportList(text, i, stack) ? FoldingRangeKind.Imports : null));
                     break;
 
                 case '}' or ']' or ')':
@@ -123,7 +129,6 @@ internal static class FoldingRangeCollector
                     break;
             }
 
-            previous = "";
         }
 
         EndRun();

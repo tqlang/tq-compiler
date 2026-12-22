@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 @public func testChar() {
     Test.newTestUnit("Builtins - char - literals")

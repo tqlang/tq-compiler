@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { Int32 }
+import Std.{ Test }
+import Dotnet.System.{ Int32 }
 
 let int calls = 0
 

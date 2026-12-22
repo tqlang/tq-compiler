@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # What the compiler refuses is in the messages of `SliceEscapeChecker` and `LifetimeChecker`: a slice of an array of the function that goes
 # out of it, and a name of a value that `destroy` destroyed. These are the forms that are fine and must go on compiling.

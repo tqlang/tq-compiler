@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System.Collections.Generic import { List }
+import Std.{ Test }
+import Dotnet.System.Collections.Generic.{ List }
 
 @public func testContinue() {
     Test.newTestUnit("continue - while runs the step before the next turn")

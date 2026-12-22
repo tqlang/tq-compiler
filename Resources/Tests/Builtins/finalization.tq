@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # What goes out of scope is destroyed on every way out of the function (the end, `return`, `throw` and the error that `try` returns), all of them
 # through the same code of finalization. `trail` is a log: each destructor writes its own number at the end.

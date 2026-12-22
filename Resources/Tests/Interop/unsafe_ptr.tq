@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System.Runtime.InteropServices import { NativeMemory }
+import Std.{ Test }
+import Dotnet.System.Runtime.InteropServices.{ NativeMemory }
 
 # `T*` of .NET is `UnsafePtr(T)` (`void*` is `UnsafePtr(Opaque)`); the only value of it that Tq writes is `null`.
 @public func testUnsafePtr() {

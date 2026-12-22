@@ -1,5 +1,4 @@
-from Std import { Test }
-from Std.Collections import
+import Std.{ Test }
 
 const size = 3
 

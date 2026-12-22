@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Memory import { Allocator, GcAllocator }
+import Std.{ Test }
+import Std.Memory.{ Allocator, GcAllocator }
 
 # `allocator.create(T)` creates a `T` on the heap without running a constructor; `allocator.create(T)(...)` runs the one that the arguments choose.
 @refonly struct HeapCounter {

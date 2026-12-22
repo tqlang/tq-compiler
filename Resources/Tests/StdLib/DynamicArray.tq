@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Collections import
+import Std.{ Test }
+import Std.Collections.{ DynamicArray }
 
 @public func testDynamicArray() {
     let list = new DynamicArray(u32)()

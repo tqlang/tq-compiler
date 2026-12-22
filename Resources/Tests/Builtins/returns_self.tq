@@ -1,7 +1,7 @@
-from Std import { Test }
-from Std.Console import
-from Std.Io import { TextWriter }
-from Std.Fmt import { StringBuilder }
+import Std.{ Test }
+import Std.Console.{ out }
+import Std.Io.{ TextWriter }
+import Std.Fmt.{ StringBuilder }
 
 # `write` and `writeLine` are `[TqReturnsSelf]` in `TextWriter`: what they give back is the type they were called on.
 

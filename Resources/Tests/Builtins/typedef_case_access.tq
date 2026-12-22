@@ -1,5 +1,5 @@
-from Std import { Test }
-from Tests.StdLib import { Shade }
+import Std.{ Test }
+import Tests.StdLib.{ Shade }
 
 @public func testTypedefCaseAccess() {
     Test.newTestUnit("Builtins - typedef case access - cases of a typedef from another namespace")

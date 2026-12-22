@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # A struct by value only has a `Box` (the object `&x` is) when its reference is taken; otherwise it is a local of the method.
 

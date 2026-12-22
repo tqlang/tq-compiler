@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # `?T == ?T` of a value type: nothing equals nothing, a value equals the same value, and nothing else.
 

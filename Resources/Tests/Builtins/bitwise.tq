@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # ⋏ and, ⋎ or, ⊕ xor, ~ not, << and >> shifts, <<% and >>% shifts that take the amount modulo the size of the type.
 # Only integers with a type: a literal gives no type (`5 ⋏ 3` is an error), but it takes the one of its partner.

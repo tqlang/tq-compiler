@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Collections import
+import Std.{ Test }
+import Std.Collections.{ DynamicArray, Dictionary }
 
 func useFirst() int {
 	let s = new Stack(int)()

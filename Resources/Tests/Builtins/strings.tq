@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Types import { Range }
+import Std.{ Test }
+import Std.Types.{ Range }
 
 @public func testStrings() {
     let int number = 5

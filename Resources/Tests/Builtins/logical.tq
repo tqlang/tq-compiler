@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { Object, EventArgs }
+import Std.{ Test }
+import Dotnet.System.{ Object, EventArgs }
 
 let i32 sideEffects = 0
 

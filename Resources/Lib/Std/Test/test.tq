@@ -1,5 +1,5 @@
 ###    TQ STANDARD LIBRARY SCRIPT    ###
-from Std import { Memory, Console, Log, Process }
+import Std.{ Memory, Console, Log, Process }
 
 let uint testCount = 0
 const logger = new Log.Logger("Test")

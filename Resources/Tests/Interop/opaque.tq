@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { Object }
+import Std.{ Test }
+import Dotnet.System.{ Object }
 
 @refonly struct Crate {
     let i32 value = 7

@@ -1,7 +1,7 @@
-from Std import { Test }
-from Std.Memory import { Unsafe }
-from Std.Types import { Opaque }
-from Dotnet.System.Runtime.InteropServices import { NativeMemory }
+import Std.{ Test }
+import Std.Memory.{ Unsafe }
+import Std.Types.{ Opaque }
+import Dotnet.System.Runtime.InteropServices.{ NativeMemory }
 
 # `Std.Memory.Unsafe`: what the language does not do with a pointer by itself. Nothing in it is checked.
 # Only types with a size of their own are used here: the sizes of `int` and `iptr` are the target's.

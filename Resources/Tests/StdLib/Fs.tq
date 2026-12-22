@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Fs import { Path }
+import Std.{ Test }
+import Std.Fs.{ Path }
 
 @public func testFsPath() {
 	Test.newTestUnit("Std.Fs.Path - a namespace inside the namespace of Std.Fs")

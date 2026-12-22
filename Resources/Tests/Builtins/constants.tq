@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 const answer = 42
 const greeting = "hi" + "!"

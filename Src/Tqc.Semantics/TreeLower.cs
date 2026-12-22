@@ -105,10 +105,10 @@ public static class TreeLower
                 {
                     case ImportDirectiveNode importNode:
                     {
-                        var import = LowerImportMember(ctx, importNode);
+                        var imports = LowerImportMembers(ctx, importNode);
                         if (attributes.Count > 0)
                             throw Error("Attributes cannot be applied to import directive", importNode.GetLoc(ctx.SrcFile));
-                        result.Imports.Add(import);
+                        result.Imports.AddRange(imports);
                     }
                     break;
 
@@ -281,38 +281,45 @@ public static class TreeLower
         return [.. attributes];
     }
     
-    private static TqImportMember LowerImportMember(STContext ctx, ImportDirectiveNode importNode)
+    /// <summary>
+    /// The tree of an import becomes one import for each name it brings: `import Std.{ Test, Collections.{ self, List as L } }` is
+    /// `Std.Test`, `Std.Collections` and `Std.Collections.List` (as `L`). A path brings its last name; `self` brings the path of its group.
+    /// </summary>
+    private static IEnumerable<TqImportMember> LowerImportMembers(STContext ctx, ImportDirectiveNode importNode)
     {
-        var baseNamespace = importNode.NamespaceIdentifier.Value;
-        Dictionary<string, (SourceLocation, string)>? importMap = null;
-
-        if (importNode.ImportMembers != null)
-        {
-            importMap = [];
-            foreach (var (i, _) in importNode.ImportMembers.Identifiers)
-            {
-                switch (i)
-                {
-                    case MembersCollectionPureItemNode pureItem:
-                    {
-                        var name = pureItem.value.Value;
-                        importMap.Add(name, (pureItem.GetLoc(ctx.SrcFile), name));
-                    } break;
-                    
-                    case MembersCollectionAliasedItemNode aliasedItem:
-                    {
-                        var alias = aliasedItem.alias.Value;
-                        var name = aliasedItem.value.Value;
-                        importMap.Add(alias, (aliasedItem.GetLoc(ctx.SrcFile), name));
-                    } break;
-                    
-                    default: throw new NotImplementedException();
-                }
-            }
-        }
-        
-        return new TqImportMember(importNode.GetLoc(ctx.SrcFile), baseNamespace, importMap);
+        var result = new List<TqImportMember>();
+        var locals = new HashSet<string>();
+        LowerImportTree(ctx, importNode.Tree, [], result, locals);
+        return result;
     }
+
+    private static void LowerImportTree(STContext ctx, ImportTreeNode tree, string[] prefix, List<TqImportMember> result, HashSet<string> locals)
+    {
+        var location = tree.GetLoc(ctx.SrcFile);
+        var segments = tree.Segments;
+
+        // `self` is the path of the group it is in.
+        var isSelf = segments is ["self"] && tree.Group == null;
+        if (isSelf && prefix.Length == 0) throw Error("'self' is the namespace of a group: it has to be inside one ('import Std.{ self }')", location);
+
+        var full = isSelf ? prefix : [.. prefix, .. segments];
+
+        if (tree.Group != null)
+        {
+            if (tree.Group.Items.Length == 0) throw Error($"The group '{string.Join('.', full)}.{{ }}' is empty: write the names to import", tree.Group.GetLoc(ctx.SrcFile));
+            foreach (var (item, _) in tree.Group.Items) LowerImportTree(ctx, item, full, result, locals);
+            return;
+        }
+
+        if (full.Length < 2) throw Error($"'{string.Join('.', full)}' is only a module: write what to import from it ('{full[0]}.Name' or '{full[0]}.{{ Name }}')", location);
+
+        var name = full[^1];
+        var alias = tree.Alias?.Value ?? name;
+        if (!locals.Add(alias)) throw Error($"'{alias}' is imported twice: rename one of them with 'as'", location);
+
+        result.Add(new TqImportMember(location, full[..^1], new Dictionary<string, (SourceLocation, string)> { [alias] = (location, name) }));
+    }
+
     private static TqField LowerFieldMember(STContext ctx, TqAttribute[] attributes, FieldDeclarationNode fieldNode)
     {
         var type = fieldNode.Type != null ? LowerExpression(ctx, fieldNode.Type) : null;

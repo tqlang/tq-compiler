@@ -1,6 +1,6 @@
-from Std import { Test }
-from Std.Collections import
-from Std.Memory import { Allocator, GcAllocator }
+import Std.{ Test }
+import Std.Collections.{ DynamicArray }
+import Std.Memory.{ Allocator, GcAllocator }
 
 @public @abstract struct MyStruct {}
 @public struct MyChild extends MyStruct {

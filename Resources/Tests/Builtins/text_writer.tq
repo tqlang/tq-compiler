@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Fmt import { StringBuilder }
+import Std.{ Test }
+import Std.Fmt.{ StringBuilder }
 
 # The writer takes strings; the numbers go in through interpolation.
 @public func testTextWriterNumbers() {

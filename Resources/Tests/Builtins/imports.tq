@@ -1,0 +1,31 @@
+import Std.{ Test, Collections.{ self, DynamicArray as Array }, Io.TextWriter }
+import Std.Collections.Dictionary
+import Std.Fmt as Format
+
+@public func testImports() {
+	Test.newTestUnit("Builtins - imports - a path inside a group brings its last name, `as` renames it")
+	{
+		let list = new Array(u32)()
+		list.append(7)
+		Test.assert(list[0], 7)
+	}
+
+	Test.newTestUnit("Builtins - imports - `self` brings the namespace of the group")
+	{
+		let list = new Collections.DynamicArray(u32)()
+		list.append(8)
+		Test.assert(list[0], 8)
+	}
+
+	Test.newTestUnit("Builtins - imports - one name by its path, and a namespace renamed")
+	{
+		let values = new Dictionary(u32, u32)()
+		values.put(1, 9)
+		Test.assert(values[1], 9)
+
+		let *Format.StringBuilder text = new Format.StringBuilder()
+		let *TextWriter writer = text
+		writer.write("ab")
+		Test.assert(text.toOwnedString(), "ab")
+	}
+}

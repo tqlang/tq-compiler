@@ -1,13 +1,15 @@
-from Std.Console import
-from Std.Process import
+import Std.Process.{ exit }
 
-from Dotnet.System import
-from Dotnet.System.Collections.Generic import
+import Dotnet.System.{ Console }
+import Dotnet.System.Collections.Generic.{ IEnumerator }
 
-from Silk.Silk.NET.Windowing import
-from Silk.Silk.NET.Input import
-from Silk.Silk.NET.OpenGL import
-from Silk.Silk.NET.Maths import { Vector2D }
+import Silk.Silk.NET.Windowing.{ IWindow, Window, WindowOptions }
+import Silk.Silk.NET.Input.{ IInputContext, IKeyboard, Key }
+import Silk.Silk.NET.OpenGL.{
+    GL, GLEnum, BufferTargetARB, BufferUsageARB, ClearBufferMask, DrawElementsType, PrimitiveType,
+    ProgramPropertyARB, ShaderParameterName, ShaderType, VertexAttribPointerType,
+}
+import Silk.Silk.NET.Maths.{ Vector2D }
 
 let *IWindow window
 let *GL gl

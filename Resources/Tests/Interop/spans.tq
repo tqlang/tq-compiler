@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { BitConverter }
+import Std.{ Test }
+import Dotnet.System.{ BitConverter }
 
 # A slice (`&array`, or a `[]T`) goes where .NET asks for `Span(T)`, `ReadOnlySpan(T)`, `Memory(T)` or `ReadOnlyMemory(T)`;
 # only in the arguments of a call.

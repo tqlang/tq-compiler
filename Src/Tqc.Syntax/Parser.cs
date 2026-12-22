@@ -74,7 +74,8 @@ public class Parser(DiagnosticBag diagnostics)
         if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Field) && (CheckKeyword("let") || CheckKeyword("const"))) return ParseFieldDeclaration();
         if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Field) && CheckKeyword("const")) return ParseFieldDeclaration();
         
-        if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Import) && CheckKeyword("from")) return parseImportDefinition();
+        if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Import) && CheckKeyword("import")) return parseImportDefinition();
+        if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Import) && CheckKeyword("from")) throw Error(Peek()!.Value, "'from X import' is not written anymore: write 'import X.{ ... }' (a name, a path or a group with braces)");
         if (CheckKeyword("func")) return ParseFunctionDeclaration();
         if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Struct) && (CheckKeyword("struct") || CheckKeyword("protocol"))) return ParseStructDeclaration();
         if (allowedDeclarations.HasFlag(ScopeAllowedDeclarations.Typedef) && CheckKeyword("typedef")) return ParseTypedefDeclaration();
@@ -91,52 +92,63 @@ public class Parser(DiagnosticBag diagnostics)
     #region declarations - entities
     private ImportDirectiveNode parseImportDefinition()
     {
-        var fromKeyword = ExpectNode("from", "'from' keyword");
-        AdvanceTrivia(TokenKind.Whitespace);
-        var namespaceIdentifier = ParseCompoundIdentifier();
-        AdvanceTrivia(_midDeclarationTrivia);
         var importKeyword = ExpectNode("import", "'import' keyword");
         AdvanceTrivia(TokenKind.Whitespace);
+        var tree = ParseImportTree(_midDeclarationTrivia);
+        return new ImportDirectiveNode(importKeyword, tree, ConsumeDeclarationsLeadingTrivia());
+    }
 
-        if (!Check(TokenKind.LeftBrace))
+    /// <summary>`a.b.c`, `a.b as x`, or `a.b.{ item, item }` where an item is a tree too (and `self` is the path of the group).</summary>
+    private ImportTreeNode ParseImportTree(TokenKind[] trivia)
+    {
+        List<(TokenNode, TokenNode?)> path = [];
+        ImportGroupNode? group = null;
+        while (true)
         {
-            return new ImportDirectiveNode(
-                fromKeyword,
-                namespaceIdentifier,
-                importKeyword,
-                null,
-                ConsumeDeclarationsLeadingTrivia()
-            );
+            var name = ExpectNode(TokenKind.Identifier, "identifier");
+            AdvanceTrivia(trivia);
+            TokenNode? dot = null;
+            if (Check(TokenKind.Dot))
+            {
+                dot = AdvanceNode();
+                AdvanceTrivia(trivia);
+            }
+
+            path.Add((name, dot));
+            if (dot == null) break;
+
+            if (Check(TokenKind.LeftBrace))
+            {
+                group = ParseImportGroup();
+                AdvanceTrivia(trivia);
+                break;
+            }
         }
 
+        TokenNode? asKeyword = null;
+        IdentifierExpressionNode? alias = null;
+        if (group == null && CheckKeyword("as"))
+        {
+            asKeyword = AdvanceNode();
+            AdvanceTrivia(trivia);
+            alias = ParseSingleIdentifier();
+            AdvanceTrivia(trivia);
+        }
+
+        return new ImportTreeNode([.. path], group, asKeyword, alias);
+    }
+
+    /// <summary>The items are separated by commas or by lines.</summary>
+    private ImportGroupNode ParseImportGroup()
+    {
         var leftBrace = ExpectNode(TokenKind.LeftBrace, "open brace ('{')");
         AdvanceTrivia(_midExpressionTrivia);
 
-        List<(MembersCollectionItemNode node, TokenNode? comma)> items = [];
-        while (!AtEnd())
+        List<(ImportTreeNode, TokenNode?)> items = [];
+        while (!AtEnd() && !Check(TokenKind.RightBrace))
         {
-            if (PeekKind() == TokenKind.LeftParenthesis) break;
-            var firstIdentifier = ParseSingleIdentifier();
-            AdvanceTrivia(_midExpressionTrivia);
-
-            MembersCollectionItemNode item;
-
-            if (CheckKeyword("as"))
-            {
-                var asKeyword = AdvanceNode();
-                AdvanceTrivia(_midExpressionTrivia);
-                var identifier = ParseSingleIdentifier();
-                item = new MembersCollectionAliasedItemNode(firstIdentifier, asKeyword, identifier);
-            }
-            else
-            {
-                item = new MembersCollectionPureItemNode(firstIdentifier);
-            }
-
-            AdvanceTrivia(_midExpressionTrivia);
-
+            var item = ParseImportTree(_midExpressionTrivia);
             TokenNode? comma = null;
-
             if (Check(TokenKind.Comma))
             {
                 comma = AdvanceNode();
@@ -144,22 +156,13 @@ public class Parser(DiagnosticBag diagnostics)
             }
 
             items.Add((item, comma));
-
-            if (Check(TokenKind.RightBrace)) break;
         }
-    
+
         AdvanceTrivia(_midExpressionTrivia);
         var rightBrace = ExpectNode(TokenKind.RightBrace, "close brace ('}')");
-        var imports = new MembersCollectionNode(leftBrace, [.. items], rightBrace);
-        
-        return new ImportDirectiveNode(
-            fromKeyword,
-            namespaceIdentifier,
-            importKeyword,
-            imports, 
-            ConsumeDeclarationsLeadingTrivia()
-        );
+        return new ImportGroupNode(leftBrace, [.. items], rightBrace);
     }
+
     private FunctionDeclarationNode ParseFunctionDeclaration()
     {
         var funcKeyword = ExpectNode("func", "'func' keyword");

@@ -1,6 +1,6 @@
-from Std import { Test }
-from Std.Io import { TextWriter }
-from Std.Fmt import { Formattable, FormatSpec, StringBuilder }
+import Std.{ Test }
+import Std.Io.{ TextWriter }
+import Std.Fmt.{ Formattable, FormatSpec, StringBuilder }
 
 # A struct that writes itself with the format of its items: what `items()` gives is the next stage of the interpolation.
 struct FmtPair implements Formattable {

@@ -1,4 +1,4 @@
-from Std import { Test }
+import Std.{ Test }
 
 # `defer` runs when its block is left, the last one first; `errdefer` only when the function returns an error.
 # `trail` is a log: each action writes its own digit at the end.

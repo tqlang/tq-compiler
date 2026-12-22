@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System.Collections.Generic import {
+import Std.{ Test }
+import Dotnet.System.Collections.Generic.{
     List,
     Dictionary,
     HashSet,

@@ -1,5 +1,5 @@
-from Std import { Test }
-from Dotnet.System import { Func }
+import Std.{ Test }
+import Dotnet.System.{ Func }
 
 # The values a namespace or `@static` field starts with, written before what they need.
 let i32 startTotal = startSum() + startOffset

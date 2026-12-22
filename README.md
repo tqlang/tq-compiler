@@ -76,7 +76,7 @@ import = ["./Model", "./Lib/Json/build.toml"]
 O nome de um módulo é um caminho: `Tqc.Build.Toml` é o namespace `Toml`, dentro de `Build`, dentro de `Tqc`.
 Os módulos que estão no escopo (o que está sendo compilado e as dependências) formam uma árvore só, então
 `Tqc`, `Tqc.Syntax`, `Tqc.Build` e `Tqc.Build.Toml` não colidem: `Tqc` é um namespace com o que o módulo `Tqc`
-declara mais os namespaces `Syntax` e `Build`. Dá para escrever `from Tqc.Build import { Manifest }` ou `Tqc.Build.Manifest`.
+declara mais os namespaces `Syntax` e `Build`. Dá para escrever `import Tqc.Build.{ Manifest }` ou `Tqc.Build.Manifest`.
 
 - Só o que está em `dependencies` entra no escopo, como antes.
 - Duas declarações com o mesmo nome no mesmo namespace mesclado são erro (inclusive um membro do módulo `Tqc` com o nome
@@ -176,6 +176,21 @@ Cada módulo emitido (`Nome.dll`) ganha um `Nome.pdb` portável ao lado (`Portab
 - **Variáveis e escopos:** o nome de cada variável do programa (não as temporárias do compilador) e o bloco `{ }` em que vale: um escopo por bloco que declara variáveis (ou que tem um bloco com variáveis dentro), da primeira à última instrução do bloco; os parâmetros têm o nome no próprio `.dll`. Uma variável `[N]T` na stack aparece como o ponteiro para o bloco.
 
 - **Assemblies para depuração:** `tqc build_toml ... --debug` marca cada assembly com `[assembly: Debuggable(Default | DisableOptimizations)]` (o que o C# faz em Debug): o JIT não otimiza o código e o depurador do .NET para nos breakpoints dos `.tq`. Sem a flag a saída é a de sempre; os `.pdb` saem nos dois casos. Com `--debug`, cada array local (`[N]T`) aparece no depurador como um `Slice<T>` com o nome da variável (em vez de um ponteiro pro primeiro elemento), e todo `Slice<T>` é mostrado como `Length = N` com os elementos listados ao expandir.
+
+## Imports
+
+```
+import Std.Test                                   # um nome, pelo caminho
+import Std.{ Test, Process }                      # vários nomes de um namespace
+import Std.{ Test, Collections.{ self, DynamicArray as Array }, Io.TextWriter }
+import Std.Fmt as Format                          # um namespace com outro nome
+```
+
+- O primeiro nome do caminho é o módulo (`Std`, `Dotnet`...). `import Std` sozinho é erro: diga o que importar.
+- Um caminho traz só o último nome (`Io.TextWriter` traz `TextWriter`); `as` renomeia qualquer item.
+- `self` traz o próprio namespace do grupo: `Collections.{ self, DynamicArray }` permite `Collections.X` e `DynamicArray`.
+- Os itens de um grupo se separam por vírgula ou por linha. Não existe importar tudo: sempre se listam os nomes.
+- É erro: grupo vazio, `self` fora de um grupo, o mesmo nome local duas vezes, um caminho que não existe. O antigo `from X import` dá um erro que explica a troca.
 
 ## O módulo Std do compilador
 
@@ -405,7 +420,7 @@ início..*            início..*:passo
 
 - O fim não entra: `0..10` são 10 valores. Sem início, começa em 0; `*` diz que não há fim. O passo é um `int` (1 se não
   escrito), pode ser negativo (`5..0:-1`) e não pode ser 0 (erro de compilação se for literal, exceção se não).
-- O valor é um `Range(T)` (`from Std.Types import { Range }`; no .NET, a struct `Tq.Range<T>`, que é um `IEnumerable<T>`).
+- O valor é um `Range(T)` (`import Std.Types.{ Range }`; no .NET, a struct `Tq.Range<T>`, que é um `IEnumerable<T>`).
   `T` é o tipo inteiro comum dos extremos, `int` se os dois são literais; um intervalo escrito num lugar que pede outro
   `Range(U)` ganha esse tipo, como um literal.
 - `for i in 0..n` percorre um intervalo. Sem fim, vai até o último valor de `T`, sem dar a volta.
@@ -865,7 +880,7 @@ usado com ou sem um módulo `dotnet` que o liste.
   funções ou campos dentro de `typedef`, `for`/`continue`.
 
 **Tipos genéricos do .NET (etapa 1a):** o nome de um tipo genérico não leva a aridade, então `Span<T>` é `Span` e
-`from Dotnet.System import { Span }` funciona. Se um nome tem várias aridades (`Action`, `Action<T>`...), a de menos
+`import Dotnet.System.{ Span }` funciona. Se um nome tem várias aridades (`Action`, `Action<T>`...), a de menos
 parâmetros fica com o nome e as outras viram `` Nome`N `` (N = número de parâmetros). Usar o tipo ainda dá erro claro
 no backend ("The generic type 'Span' of .NET..."): instanciar com `Span(i8)` é a etapa 1b.
 

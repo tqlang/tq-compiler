@@ -1,5 +1,5 @@
-from Std.Io import { TextReader, TextWriter }
-from Std.Console import { StdinReader, StdoutWriter, StderrWriter }
+import Std.Io.{ TextReader, TextWriter }
+import Std.Console.{ StdinReader, StdoutWriter, StderrWriter }
 
 let _in = new StdinReader()
 @public let *TextReader in = &_in

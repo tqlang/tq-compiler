@@ -1,5 +1,5 @@
-from Std import { Test, Process }
-from Std.Collections import { DynamicArray }
+import Std.{ Test, Process }
+import Std.Collections.{ DynamicArray }
 
 struct Point {
     @public let i32 x = 0

@@ -1,5 +1,5 @@
-from Std import { Test }
-from Std.Collections import
+import Std.{ Test }
+import Std.Collections.{ Dictionary }
 
 @public func testDictionaries() {
 	let i2s_dict = new Dictionary(int, string)()

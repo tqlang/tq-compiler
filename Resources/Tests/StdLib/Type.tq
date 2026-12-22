@@ -1,4 +1,4 @@
-from Std import { Test, Type }
+import Std.{ Test, Type }
 
 struct SizePair {
 	let i32 first

@@ -1,4 +1,4 @@
-from Tests import {
+import Tests.{
     Builtins
     Interop
     StdLib
@@ -28,6 +28,7 @@ from Tests import {
     Builtins.testArrayFields()
     Builtins.testProtocols()
     Builtins.testCloneable()
+    Builtins.testImports()
     Builtins.testAllocator()
     Builtins.testTextWriterNumbers()
     Builtins.testFormattableInterpolation()

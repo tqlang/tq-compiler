@@ -1,5 +1,5 @@
-from Std import { Test, Process }
-from Std.Types import { Linkage }
+import Std.{ Test, Process }
+import Std.Types.{ Linkage }
 
 @linkage(Linkage.weak) func defaultAnswer() i32 => 1
 @linkage(Linkage.strong) func fixedAnswer() i32 => 2
